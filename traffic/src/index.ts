@@ -1,14 +1,10 @@
-/** Traffic patterns the traffic script will send to the demo shop (phase 2). */
-export const TRAFFIC_PATTERNS = [
-  "student-rush",
-  "bot-flood",
-  "scanner",
-  "password-guessing",
-  "quiet",
-] as const;
-
-export type TrafficPattern = (typeof TRAFFIC_PATTERNS)[number];
-
-export function isTrafficPattern(value: string): value is TrafficPattern {
-  return (TRAFFIC_PATTERNS as readonly string[]).includes(value);
-}
+/** The traffic generator: real-looking rushes and attacks against the demo shop. */
+export { TRAFFIC_PATTERNS, isTrafficPattern, type TrafficPattern } from "@night-watch/shared";
+export { RateLimiter, RequestBudget, Semaphore } from "./limiter.js";
+export { isLocalTarget, parseOptions, type TrafficOptions } from "./options.js";
+export { planWave, requestCount, type WavePlan } from "./patterns.js";
+export { createRng, deriveSeed } from "./rng.js";
+export { planRun, runTraffic } from "./run.js";
+export { runWave, type WaveResult } from "./runner.js";
+export { planSchedule } from "./schedule.js";
+export { TRUTH_FILE, appendTruth } from "./truth.js";

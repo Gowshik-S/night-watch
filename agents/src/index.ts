@@ -1,3 +1,5 @@
+import { createId } from "@future-agi/omega-core";
+
 /** The Night Watch agent team. Phase 3 builds the agents themselves on Omega. */
 export const SERVICE_NAME = "agents";
 export const DEFAULT_PORT = 3002;
@@ -23,4 +25,9 @@ export const AGENT_TEAM = [
 /** The golden rule: AI agents only recommend, plain code takes every action. */
 export function followsGoldenRule(team: readonly AgentRole[]): boolean {
   return team.every((agent) => !(agent.usesAi && agent.takesActions));
+}
+
+/** A new incident ID, made with Omega's own ID helper (`incident_<uuid>`). */
+export function newIncidentId(): string {
+  return createId("incident");
 }
