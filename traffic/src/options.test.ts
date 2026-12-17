@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_MAX_REQUESTS, DEFAULT_MAX_RPS, isLocalTarget, parseOptions } from "./options.js";
+import {
+  DEFAULT_MAX_RPS,
+  DEFAULT_TARGET,
+  HARD_MAX_RPS,
+  isInside,
+  parseOptions,
+} from "./options.js";
+import { DEFAULT_TRUTH_DIR } from "./truth.js";
 
 const seed = () => 99;
 
@@ -9,14 +16,14 @@ function run(argv: string[], env: NodeJS.ProcessEnv = {}) {
   return result.options;
 }
 
-function error(argv: string[]): string {
-  const result = parseOptions(argv, {}, seed);
+function error(argv: string[], env: NodeJS.ProcessEnv = {}): string {
+  const result = parseOptions(argv, env, seed);
   if (result.kind !== "error") throw new Error(`expected an error, got ${result.kind}`);
   return result.message;
 }
 
 describe("options", () => {
-  it("has low, safe defaults", () => {
+  it("has low, safe defaults and sizes the budget from the plan", () => {
     const options = run(["--pattern", "quiet"]);
     expect(options).toMatchObject({
       pattern: "quiet",
@@ -25,14 +32,18 @@ describe("options", () => {
       durationMs: 60_000,
       seed: 99,
       maxRps: DEFAULT_MAX_RPS,
-      maxRequests: DEFAULT_MAX_REQUESTS,
+      maxRequests: undefined,
+      strict: false,
       concurrency: 10,
-      logDir: "logs",
+      truthDir: DEFAULT_TRUTH_DIR,
+      allowRemote: false,
     });
-    expect(options.target.href).toBe("http://127.0.0.1:3000/");
+    expect(options.target.href).toBe(`${DEFAULT_TARGET}/`);
+    expect(DEFAULT_TARGET).toBe("http://127.0.0.1:8080");
+    expect(DEFAULT_MAX_RPS).toBeLessThanOrEqual(HARD_MAX_RPS);
   });
 
-  it("reads every option and NW_LOG_DIR", () => {
+  it("reads every option and NW_TRUTH_DIR", () => {
     const options = run(
       [
         "--schedule",
@@ -42,9 +53,11 @@ describe("options", () => {
         "--seed=5",
         "--max-rps=50",
         "--max-requests=100",
+        "--strict",
         "--concurrency=4",
+        "--allow-remote",
       ],
-      { NW_LOG_DIR: "/var/log/night-watch" },
+      { NW_TRUTH_DIR: "/var/lib/night-watch/truth", NW_LOG_DIR: "/var/log/night-watch" },
     );
     expect(options).toMatchObject({
       pattern: undefined,
@@ -54,10 +67,25 @@ describe("options", () => {
       seed: 5,
       maxRps: 50,
       maxRequests: 100,
+      strict: true,
       concurrency: 4,
-      logDir: "/var/log/night-watch",
+      truthDir: "/var/lib/night-watch/truth",
+      allowRemote: true,
     });
-    expect(run(["--pattern", "quiet", "--log-dir", "out"], { NW_LOG_DIR: "x" }).logDir).toBe("out");
+    expect(run(["--pattern", "quiet", "--truth-dir", "out"], { NW_TRUTH_DIR: "x" }).truthDir).toBe(
+      "out",
+    );
+  });
+
+  it("never puts the truth file inside the request-log folder", () => {
+    expect(error(["--pattern", "quiet"], { NW_LOG_DIR: "runs" })).toMatch(/inside the request-log/);
+    expect(
+      error(["--pattern", "quiet", "--truth-dir", "/var/log/nw/truth"], {
+        NW_LOG_DIR: "/var/log/nw",
+      }),
+    ).toMatch(/inside the request-log/);
+    expect(error(["--pattern", "quiet", "--truth-dir", "logs"])).toMatch(/inside the request-log/);
+    expect(run(["--pattern", "quiet", "--truth-dir", "logs-truth"]).truthDir).toBe("logs-truth");
   });
 
   it("asks for help", () => {
@@ -72,35 +100,17 @@ describe("options", () => {
   it("rejects bad values and unknown flags", () => {
     expect(error(["--pattern", "ddos"])).toMatch(/pattern/);
     expect(error(["--pattern", "quiet", "--intensity", "11"])).toMatch(/intensity/);
-    expect(error(["--pattern", "quiet", "--max-rps", "100000"])).toMatch(/max-rps/);
+    expect(error(["--pattern", "quiet", "--max-rps", String(HARD_MAX_RPS + 1)])).toMatch(/max-rps/);
+    expect(error(["--pattern", "quiet", "--max-requests", "0"])).toMatch(/max-requests/);
     expect(error(["--pattern", "quiet", "--target", "ftp://127.0.0.1"])).toMatch(/target/);
     expect(error(["--pattern", "quiet", "--nope"])).toMatch(/nope/);
+    expect(error(["--pattern", "quiet", "--log-dir", "x"])).toMatch(/log-dir/);
   });
 
-  it("refuses non-local targets unless --allow-remote is passed", () => {
-    expect(error(["--pattern", "quiet", "--target", "https://shop.example.com"])).toMatch(
-      /allow-remote/,
-    );
-    expect(error(["--pattern", "quiet", "--target", "http://198.51.100.7"])).toMatch(
-      /allow-remote/,
-    );
-    expect(
-      run(["--pattern", "quiet", "--target", "https://shop.example.com", "--allow-remote"]).target
-        .host,
-    ).toBe("shop.example.com");
-  });
-
-  it.each([
-    ["http://localhost:3000", true],
-    ["http://127.0.0.1", true],
-    ["http://127.8.9.10", true],
-    ["http://[::1]:3000", true],
-    ["http://app.localhost", true],
-    ["http://demo-shop:3000", true],
-    ["http://example.com", false],
-    ["http://10.0.0.5", false],
-    ["http://2130706433", true],
-  ])("treats %s as local: %s", (url, local) => {
-    expect(isLocalTarget(new URL(url))).toBe(local);
+  it("checks folder nesting by resolved path", () => {
+    expect(isInside("a/b", "a")).toBe(true);
+    expect(isInside("a", "a")).toBe(true);
+    expect(isInside("a/../b", "a")).toBe(false);
+    expect(isInside("ab", "a")).toBe(false);
   });
 });

@@ -18,15 +18,24 @@ export interface ValidationIssue {
   readonly message: string;
 }
 
+/**
+ * One issue as the client sees it. Unknown keys are reported without their names (the names come
+ * from the client, so echoing them would reflect attacker input), and so are record keys.
+ */
+export function describeIssue(issue: z.core.$ZodIssue): ValidationIssue {
+  // A bad record key is the last part of its own path: leave it out.
+  const parts = issue.code === "invalid_key" ? issue.path.slice(0, -1) : issue.path;
+  const path = parts.map((part) => (typeof part === "string" ? part : "[]")).join(".");
+  if (issue.code === "unrecognized_keys") return { path, message: "unknown field(s)" };
+  if (issue.code === "invalid_key") return { path, message: "invalid key" };
+  return { path, message: issue.message };
+}
+
 /** Parses `value` with `schema`, or throws a 400 listing what's wrong (never the input itself). */
 export function validate<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
   if (result.success) return result.data;
-  const details = result.error.issues.map((issue) => ({
-    path: issue.path.map(String).join("."),
-    message: issue.message,
-  }));
-  throw new HttpError(400, "invalid_request", details);
+  throw new HttpError(400, "invalid_request", result.error.issues.map(describeIssue));
 }
 
 const STATUS_CODES: Readonly<Record<number, string>> = {
@@ -38,6 +47,7 @@ const STATUS_CODES: Readonly<Record<number, string>> = {
   413: "payload_too_large",
   415: "unsupported_media_type",
   429: "too_many_requests",
+  503: "server_busy",
 };
 
 /** Status for any thrown value: its own 4xx/5xx `statusCode`, or 500. */
@@ -84,7 +94,8 @@ export function harden(app: FastifyInstance): void {
   });
   app.setErrorHandler(async (error, request, reply) => {
     const status = statusOf(error);
-    if (status >= 500) request.log.error({ err: error }, "request failed");
+    if (status === 503) reply.header("retry-after", "1");
+    else if (status >= 500) request.log.error({ err: error }, "request failed");
     return reply.code(status).send(errorBody(error, status));
   });
   app.setNotFoundHandler(async (_request, reply) => reply.code(404).send({ error: "not_found" }));

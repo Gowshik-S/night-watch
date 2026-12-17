@@ -1,6 +1,6 @@
 import { requestLogLineSchema, type RequestLogLine } from "@night-watch/shared";
 import type { SentinelThresholds } from "../config/thresholds.js";
-import { loadCursor, saveCursor } from "../db/cursor.js";
+import { loadBootMaxima, loadCursor, saveBootMaxima, saveCursor } from "../db/cursor.js";
 import { inTransaction, type Db } from "../db/database.js";
 import { closeQuietIncidents, upsertIncident } from "../db/incidents.js";
 import { insertWindows, sumVisitorsAt, sumWindow } from "../db/windows.js";
@@ -8,7 +8,7 @@ import { aggregate, bucketStart, type SubjectKind } from "./aggregate.js";
 import { detectTriggers } from "./detect.js";
 import { summarizeEvidence } from "./evidence.js";
 import { computeSignals } from "./signals.js";
-import { LIVE_LOG, readNewLines } from "./tail.js";
+import { LOG_CURSOR_KEY, readNewLines } from "./tail.js";
 
 export interface SentinelOptions {
   readonly logDir: string;
@@ -23,6 +23,8 @@ export interface SentinelOptions {
 export interface PollResult {
   readonly lines: number;
   readonly badLines: number;
+  /** Lines skipped because their (boot_id, seq) was already counted. */
+  readonly duplicateLines: number;
   readonly opened: number[];
   readonly merged: number[];
   readonly closed: number[];
@@ -45,6 +47,25 @@ export function parseLines(raw: readonly string[]): { lines: RequestLogLine[]; b
     }
   }
   return { lines, bad };
+}
+
+/**
+ * Drops lines whose (boot_id, seq) was already counted: `maxima` holds the highest seq seen per
+ * boot. Returns the new lines in log order, how many were dropped, and the raised maxima. Pure.
+ */
+export function dropDuplicates(
+  lines: readonly RequestLogLine[],
+  maxima: ReadonlyMap<string, number>,
+): { fresh: RequestLogLine[]; duplicates: number; maxima: Map<string, number> } {
+  const seen = new Map(maxima);
+  const fresh: RequestLogLine[] = [];
+  for (const line of lines) {
+    const max = seen.get(line.boot_id);
+    if (max !== undefined && line.seq <= max) continue;
+    seen.set(line.boot_id, line.seq);
+    fresh.push(line);
+  }
+  return { fresh, duplicates: lines.length - fresh.length, maxima: seen };
 }
 
 /** The busiest visitors first. */
@@ -76,7 +97,7 @@ export class Sentinel {
 
   poll(): PollResult {
     const t = this.options.thresholds;
-    const cursor = loadCursor(this.db, LIVE_LOG);
+    const cursor = loadCursor(this.db, LOG_CURSOR_KEY);
     const read = readNewLines(
       this.options.logDir,
       cursor,
@@ -85,6 +106,7 @@ export class Sentinel {
     const empty: PollResult = {
       lines: 0,
       badLines: 0,
+      duplicateLines: 0,
       opened: [],
       merged: [],
       closed: [],
@@ -92,10 +114,19 @@ export class Sentinel {
     };
     const next = read.cursor;
     if (next === undefined) return empty;
-    const unchanged = cursor?.inode === next.inode && cursor.offset === next.offset;
+    const unchanged = cursor?.segment === next.segment && cursor.offset === next.offset;
     if (unchanged) return empty;
 
-    const { lines, bad } = parseLines(read.lines);
+    const parsed = parseLines(read.lines);
+    const bad = parsed.bad;
+    const deduped = dropDuplicates(
+      parsed.lines,
+      loadBootMaxima(
+        this.db,
+        parsed.lines.map((l) => l.boot_id),
+      ),
+    );
+    const lines = deduped.fresh;
     const rows = aggregate(lines, t.bucketMs, t.decoyPaths);
     const nowMs = this.now();
     const logEndMs = lines.reduce((max, line) => Math.max(max, Date.parse(line.ts)), 0);
@@ -139,12 +170,14 @@ export class Sentinel {
         (result.kind === "opened" ? opened : merged).push(result.id);
       }
       this.options.beforeCursorSave?.();
-      saveCursor(this.db, LIVE_LOG, next, nowMs);
+      saveCursor(this.db, LOG_CURSOR_KEY, next, nowMs);
+      saveBootMaxima(this.db, deduped.maxima, nowMs);
       const closed =
         lines.length > 0 ? closeQuietIncidents(this.db, logEndMs - t.closeAfterMs, nowMs) : [];
       return {
         lines: lines.length,
         badLines: bad,
+        duplicateLines: deduped.duplicates,
         opened,
         merged,
         closed,

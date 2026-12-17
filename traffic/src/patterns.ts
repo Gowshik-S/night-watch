@@ -35,7 +35,14 @@ export interface PatternOptions {
   readonly durationMs: number;
   /** 1 (light) to 10 (heavy). */
   readonly intensity: number;
+  /** Hands out addresses no other wave of the run uses. Defaults to a fresh pool. */
+  readonly addresses?: AddressPool;
 }
+
+/** Bot-flood requests per intensity step: 3000 at the default intensity of 3. */
+export const FLOOD_REQUESTS_PER_INTENSITY = 1000;
+/** Share of bot floods and scanners that send a browser user agent, as real ones often do. */
+export const DISGUISED_SHARE = 0.4;
 
 export const MIXED_ADDRESS = "mixed";
 
@@ -94,9 +101,35 @@ export const GUESSED_USERNAMES = [
   "student",
 ] as const;
 
-/** Fake addresses come from the documentation ranges (RFC 5737), never real ones. */
-function docAddress(rng: Rng, range: "192.0.2" | "198.51.100" | "203.0.113"): string {
-  return `${range}.${String(rng.int(1, 254))}`;
+/** The documentation ranges (RFC 5737): fake addresses come only from these, never real ones. */
+export const DOC_RANGES = ["192.0.2", "198.51.100", "203.0.113"] as const;
+
+/**
+ * Fake addresses for one run, drawn from all three documentation ranges for every pattern and
+ * never handed out twice (until all 762 are used). Rushes and attacks share the same ranges, so no
+ * agent can tell them apart by address range alone.
+ */
+export class AddressPool {
+  private readonly used = new Set<string>();
+  static readonly SIZE = DOC_RANGES.length * 254;
+
+  constructor(private readonly rng: Rng) {}
+
+  next(): string {
+    if (this.used.size >= AddressPool.SIZE) this.used.clear();
+    for (;;) {
+      const address = `${this.rng.pick(DOC_RANGES)}.${String(this.rng.int(1, 254))}`;
+      if (!this.used.has(address)) {
+        this.used.add(address);
+        return address;
+      }
+    }
+  }
+}
+
+/** A browser user agent for a share of attackers, otherwise `otherwise`. */
+function maybeDisguised(rng: Rng, otherwise: string): string {
+  return rng.chance(DISGUISED_SHARE) ? rng.pick(BROWSER_AGENTS) : otherwise;
 }
 
 function visitorId(rng: Rng): string {
@@ -113,8 +146,8 @@ function think(rng: Rng, minMs: number, maxMs: number, scale: number): number {
 }
 
 /** Many students behind one campus address, each browsing, signing up, uploading and ordering. */
-function studentRush(rng: Rng, { durationMs, intensity }: PatternOptions): WavePlan {
-  const address = docAddress(rng, "198.51.100");
+function studentRush(rng: Rng, { durationMs, intensity, addresses }: PatternOptions): WavePlan {
+  const address = (addresses ?? new AddressPool(rng)).next();
   const scale = thinkScale(durationMs);
   const visitors = Array.from({ length: 6 * intensity }, (): VisitorPlan => {
     const credentials = { username: `student-${rng.hex(6)}`, password: `pw-${rng.hex(12)}` };
@@ -159,14 +192,18 @@ function studentRush(rng: Rng, { durationMs, intensity }: PatternOptions): WaveP
   return { pattern: "student-rush", address, visitors };
 }
 
-/** One script hammering one cheap page as fast as it's allowed, with no browsing. */
-function botFlood(rng: Rng, { intensity }: PatternOptions): WavePlan {
-  const address = docAddress(rng, "203.0.113");
-  const requests = Array.from({ length: 150 * intensity }, (): PlannedRequest => ({
-    method: "GET",
-    path: "/shops",
-    delayMs: 0,
-  }));
+/** One client hammering one cheap page as fast as it's allowed, with no browsing. */
+function botFlood(rng: Rng, { intensity, addresses }: PatternOptions): WavePlan {
+  const address = (addresses ?? new AddressPool(rng)).next();
+  const userAgent = maybeDisguised(rng, rng.pick(SCRIPT_AGENTS));
+  const requests = Array.from(
+    { length: FLOOD_REQUESTS_PER_INTENSITY * intensity },
+    (): PlannedRequest => ({
+      method: "GET",
+      path: "/shops",
+      delayMs: 0,
+    }),
+  );
   return {
     pattern: "bot-flood",
     address,
@@ -174,7 +211,7 @@ function botFlood(rng: Rng, { intensity }: PatternOptions): WavePlan {
       {
         visitorId: visitorId(rng),
         address,
-        userAgent: rng.pick(SCRIPT_AGENTS),
+        userAgent,
         startMs: 0,
         requests,
       },
@@ -183,8 +220,9 @@ function botFlood(rng: Rng, { intensity }: PatternOptions): WavePlan {
 }
 
 /** Probes for well-known secret files and admin pages, then guesses more admin paths. */
-function scanner(rng: Rng, { intensity }: PatternOptions): WavePlan {
-  const address = docAddress(rng, "203.0.113");
+function scanner(rng: Rng, { intensity, addresses }: PatternOptions): WavePlan {
+  const address = (addresses ?? new AddressPool(rng)).next();
+  const userAgent = maybeDisguised(rng, SCANNER_AGENT);
   const guesses = Array.from(
     { length: 5 * intensity },
     () => `/${rng.pick(ADMIN_PREFIXES)}${rng.pick(ADMIN_SUFFIXES)}`,
@@ -197,15 +235,13 @@ function scanner(rng: Rng, { intensity }: PatternOptions): WavePlan {
   return {
     pattern: "scanner",
     address,
-    visitors: [
-      { visitorId: visitorId(rng), address, userAgent: SCANNER_AGENT, startMs: 0, requests },
-    ],
+    visitors: [{ visitorId: visitorId(rng), address, userAgent, startMs: 0, requests }],
   };
 }
 
 /** Many failed logins against many usernames from one source. */
-function passwordGuessing(rng: Rng, { intensity }: PatternOptions): WavePlan {
-  const address = docAddress(rng, "203.0.113");
+function passwordGuessing(rng: Rng, { intensity, addresses }: PatternOptions): WavePlan {
+  const address = (addresses ?? new AddressPool(rng)).next();
   const requests = Array.from({ length: 40 * intensity }, (_, i): PlannedRequest => {
     const username =
       i < GUESSED_USERNAMES.length ? GUESSED_USERNAMES[i] : `user${String(rng.int(1, 999))}`;
@@ -232,8 +268,9 @@ function passwordGuessing(rng: Rng, { intensity }: PatternOptions): WavePlan {
 }
 
 /** A few unrelated visitors from their own addresses, browsing slowly and sometimes ordering. */
-function quiet(rng: Rng, { durationMs, intensity }: PatternOptions): WavePlan {
+function quiet(rng: Rng, { durationMs, intensity, addresses }: PatternOptions): WavePlan {
   const scale = thinkScale(durationMs);
+  const pool = addresses ?? new AddressPool(rng);
   const visitors = Array.from({ length: 2 * intensity }, (): VisitorPlan => {
     const requests: PlannedRequest[] = [{ method: "GET", path: "/shops", delayMs: 0 }];
     if (rng.chance(0.5)) {
@@ -246,7 +283,7 @@ function quiet(rng: Rng, { durationMs, intensity }: PatternOptions): WavePlan {
     }
     return {
       visitorId: visitorId(rng),
-      address: docAddress(rng, "192.0.2"),
+      address: pool.next(),
       userAgent: rng.pick(BROWSER_AGENTS),
       startMs: rng.int(0, Math.floor(durationMs * 0.8)),
       requests,

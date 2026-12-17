@@ -30,6 +30,10 @@ export async function start(
   }
   if (config.modelDisabledReason !== undefined)
     logger.info("model disabled", { reason: config.modelDisabledReason });
+  if (config.internalTokenProblem !== undefined)
+    logger.info("limits disabled: the Responder records actions but can't apply them", {
+      reason: config.internalTokenProblem,
+    });
   logger.info("night watch started", {
     model: config.model,
     poll_ms: config.pollMs,

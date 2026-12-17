@@ -47,7 +47,8 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
 FROM runtime AS demo-shop
 COPY --from=build /app/demo-shop/package.json demo-shop/
 COPY --from=build /app/demo-shop/dist demo-shop/dist
-ENV PORT=3000
+# The shop defaults to 127.0.0.1 outside Docker; in a container it must listen on all interfaces.
+ENV PORT=3000 HOST=0.0.0.0
 EXPOSE 3000
 CMD ["node", "demo-shop/dist/main.js"]
 

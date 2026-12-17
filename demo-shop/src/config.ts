@@ -1,4 +1,9 @@
-import { readPort } from "@night-watch/shared";
+import {
+  DEFAULT_LOG_SEGMENTS_KEPT,
+  DEFAULT_LOG_SEGMENT_BYTES,
+  internalTokenProblem,
+  readPort,
+} from "@night-watch/shared";
 import { z } from "zod";
 
 export interface ShopConfig {
@@ -7,36 +12,48 @@ export interface ShopConfig {
   /** Port of the internal-only limits API. */
   readonly internalPort: number;
   readonly internalHost: string;
-  /** Shared secret for the internal API; when missing, the internal API stays off. */
+  /** Shared secret for the internal API; when missing or unsafe, the internal API stays off. */
   readonly internalToken: string | undefined;
+  /** Why the token is unusable (for the start-up warning), or undefined when it is usable. */
+  readonly internalTokenProblem: string | undefined;
   readonly logDir: string;
-  /** The request log rotates when it reaches this size. */
+  /** A request-log segment is finished once it reaches this size. */
   readonly logMaxBytes: number;
-  /** How many rotated request logs to keep. */
+  /** How many request-log segments to keep. */
   readonly logMaxFiles: number;
   readonly uploadMaxBytes: number;
   /** Requests a `slow_down` visitor may make per window. */
   readonly slowDownMax: number;
   readonly slowDownWindowMs: number;
+  /** Uploads handled at once; more get 503. */
+  readonly maxConcurrentUploads: number;
+  /** Password hashes computed at once; more logins or sign-ups get 503. */
+  readonly maxConcurrentHashes: number;
+  /** Time a client has to send a whole request, and how long an idle connection may stay open. */
+  readonly requestTimeoutMs: number;
+  readonly connectionTimeoutMs: number;
 }
-
-/** Shortest internal token accepted; anything shorter is treated as missing. */
-export const MIN_TOKEN_LENGTH = 16;
 
 const intFrom = (fallback: number, min: number, max: number) =>
   z.coerce.number().int().min(min).max(max).default(fallback);
 
 const envSchema = z.object({
-  HOST: z.string().min(1).default("0.0.0.0"),
+  // Loopback by default, so a shop started outside Docker isn't reachable from the network.
+  // docker-compose.yml sets HOST=0.0.0.0 inside the container.
+  HOST: z.string().min(1).default("127.0.0.1"),
   NW_INTERNAL_HOST: z.string().min(1).default("127.0.0.1"),
   NW_INTERNAL_PORT: intFrom(3100, 0, 65_535),
   NW_INTERNAL_TOKEN: z.string().optional(),
   NW_LOG_DIR: z.string().min(1).default("logs"),
-  NW_LOG_MAX_BYTES: intFrom(10 * 1024 * 1024, 1024, 1024 * 1024 * 1024),
-  NW_LOG_MAX_FILES: intFrom(5, 1, 100),
+  NW_LOG_MAX_BYTES: intFrom(DEFAULT_LOG_SEGMENT_BYTES, 1024, 1024 * 1024 * 1024),
+  NW_LOG_MAX_FILES: intFrom(DEFAULT_LOG_SEGMENTS_KEPT, 1, 1000),
   NW_UPLOAD_MAX_BYTES: intFrom(5 * 1024 * 1024, 1024, 50 * 1024 * 1024),
   NW_SLOW_DOWN_MAX: intFrom(5, 1, 10_000),
   NW_SLOW_DOWN_WINDOW_MS: intFrom(10_000, 100, 3_600_000),
+  NW_MAX_CONCURRENT_UPLOADS: intFrom(8, 1, 1000),
+  NW_MAX_CONCURRENT_HASHES: intFrom(4, 1, 1000),
+  NW_REQUEST_TIMEOUT_MS: intFrom(15_000, 1000, 600_000),
+  NW_CONNECTION_TIMEOUT_MS: intFrom(30_000, 1000, 600_000),
 });
 
 /** Reads the demo shop's settings from environment variables. Empty values count as unset. */
@@ -45,18 +62,23 @@ export function readConfig(env: NodeJS.ProcessEnv): ShopConfig {
     Object.entries(env).filter(([, value]) => value !== undefined && value.trim() !== ""),
   );
   const parsed = envSchema.parse(present);
-  const token = parsed.NW_INTERNAL_TOKEN?.trim();
+  const tokenProblem = internalTokenProblem(parsed.NW_INTERNAL_TOKEN);
   return {
     port: readPort(env, 3000),
     host: parsed.HOST,
     internalPort: parsed.NW_INTERNAL_PORT,
     internalHost: parsed.NW_INTERNAL_HOST,
-    internalToken: token !== undefined && token.length >= MIN_TOKEN_LENGTH ? token : undefined,
+    internalToken: tokenProblem === undefined ? parsed.NW_INTERNAL_TOKEN?.trim() : undefined,
+    internalTokenProblem: tokenProblem,
     logDir: parsed.NW_LOG_DIR,
     logMaxBytes: parsed.NW_LOG_MAX_BYTES,
     logMaxFiles: parsed.NW_LOG_MAX_FILES,
     uploadMaxBytes: parsed.NW_UPLOAD_MAX_BYTES,
     slowDownMax: parsed.NW_SLOW_DOWN_MAX,
     slowDownWindowMs: parsed.NW_SLOW_DOWN_WINDOW_MS,
+    maxConcurrentUploads: parsed.NW_MAX_CONCURRENT_UPLOADS,
+    maxConcurrentHashes: parsed.NW_MAX_CONCURRENT_HASHES,
+    requestTimeoutMs: parsed.NW_REQUEST_TIMEOUT_MS,
+    connectionTimeoutMs: parsed.NW_CONNECTION_TIMEOUT_MS,
   };
 }

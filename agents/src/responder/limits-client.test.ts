@@ -23,15 +23,31 @@ const request = {
   expires_at: "2026-12-18T03:00:00.000Z",
 };
 
+const BOOT = "abcdefabcdefabcd";
+const limit = {
+  visitor_id: "v",
+  action_id: "nw-1",
+  kind: "trap",
+  created_at: "2026-12-18T02:00:00.000Z",
+  expires_at: "2026-12-18T03:00:00.000Z",
+};
+const state = (s: string, applied = false) => ({
+  boot_id: BOOT,
+  action_id: "nw-1",
+  state: s,
+  applied,
+  limit: s === "active" ? limit : null,
+});
+
 describe("HttpLimitsClient", () => {
   it("PUTs a limit with the bearer token", async () => {
     const seen: { url: string; init: RequestInit }[] = [];
     const client = new HttpLimitsClient(
       "http://shop:3100",
       "secret-token-123456",
-      fakeFetch(201, {}, seen),
+      fakeFetch(201, state("active", true), seen),
     );
-    expect(await client.put("v 1", request)).toEqual({ status: "applied" });
+    expect(await client.put("v 1", request)).toEqual({ status: "applied", state: "active" });
     expect(seen[0]?.url).toBe("http://shop:3100/internal/limits/v%201");
     expect(seen[0]?.init.method).toBe("PUT");
     expect(seen[0]?.init.headers).toMatchObject({
@@ -43,8 +59,20 @@ describe("HttpLimitsClient", () => {
 
   it("tells an applied, unchanged and rejected limit apart", async () => {
     expect(
-      await new HttpLimitsClient("http://s", "t", fakeFetch(200, {})).put("v", request),
-    ).toEqual({ status: "unchanged" });
+      await new HttpLimitsClient("http://s", "t", fakeFetch(200, state("active"))).put(
+        "v",
+        request,
+      ),
+    ).toEqual({ status: "unchanged", state: "active" });
+    expect(
+      await new HttpLimitsClient("http://s", "t", fakeFetch(200, state("expired"))).put(
+        "v",
+        request,
+      ),
+    ).toEqual({ status: "unchanged", state: "expired" });
+    expect(
+      await new HttpLimitsClient("http://s", "t", fakeFetch(200, { odd: true })).put("v", request),
+    ).toEqual({ status: "rejected", httpStatus: 200, reason: "unexpected answer" });
     expect(
       await new HttpLimitsClient(
         "http://s",
@@ -69,19 +97,29 @@ describe("HttpLimitsClient", () => {
     });
   });
 
-  it("lists the shop's limits and rejects a failed list", async () => {
-    const limit = {
-      visitor_id: "v",
-      action_id: "nw-1",
-      kind: "trap",
-      created_at: "2026-12-18T02:00:00.000Z",
-      expires_at: "2026-12-18T03:00:00.000Z",
-    };
+  it("lists the shop's limits with its boot ID and rejects a failed list", async () => {
     expect(
-      await new HttpLimitsClient("http://s", "t", fakeFetch(200, { limits: [limit] })).list(),
-    ).toEqual([limit]);
+      await new HttpLimitsClient(
+        "http://s",
+        "t",
+        fakeFetch(200, { boot_id: BOOT, limits: [limit] }),
+      ).list(),
+    ).toEqual({ boot_id: BOOT, limits: [limit] });
+    await expect(
+      new HttpLimitsClient("http://s", "t", fakeFetch(200, { limits: [limit] })).list(),
+    ).rejects.toThrow();
     await expect(new HttpLimitsClient("http://s", "t", fakeFetch(401, {})).list()).rejects.toThrow(
       "returned 401",
     );
+  });
+
+  it("asks for one action's state", async () => {
+    const seen: { url: string; init: RequestInit }[] = [];
+    const client = new HttpLimitsClient("http://s", "t", fakeFetch(200, state("expired"), seen));
+    expect(await client.byAction("nw-1")).toEqual(state("expired"));
+    expect(seen[0]?.url).toBe("http://s/internal/limits/by-action/nw-1");
+    await expect(
+      new HttpLimitsClient("http://s", "t", fakeFetch(404, {})).byAction("nw-1"),
+    ).rejects.toThrow("returned 404");
   });
 });

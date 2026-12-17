@@ -41,6 +41,14 @@ export const MAX_PATH_CHARS = 100;
 export const MAX_PATHS_PER_ROW = 20;
 export const OTHER_PATHS = "(other paths)";
 
+/**
+ * A path as Sentinel stores it: attacker-controlled, so only printable ASCII is kept (anything else
+ * becomes `?`) and it is cut to MAX_PATH_CHARS. It is only ever stored and passed on as data.
+ */
+export function safePath(path: string): string {
+  return path.slice(0, MAX_PATH_CHARS).replace(/[^\x20-\x7e]/g, "?");
+}
+
 export function pathKind(
   line: Pick<RequestLogLine, "method" | "path">,
   decoys: ReadonlySet<string>,
@@ -115,7 +123,7 @@ export function addLine(
   counts.durationMs += line.duration_ms;
   counts.maxDurationMs = Math.max(counts.maxDurationMs, line.duration_ms);
   counts[UA_FIELD[line.user_agent_class]] += 1;
-  const path = line.path.slice(0, MAX_PATH_CHARS);
+  const path = safePath(line.path);
   counts.pathCounts[path] = (counts.pathCounts[path] ?? 0) + 1;
 }
 

@@ -1,4 +1,10 @@
-import type { CommanderAction, Limit, LimitRequest } from "@night-watch/shared";
+import type {
+  ActionStateResponse,
+  CommanderAction,
+  Limit,
+  LimitListResponse,
+  LimitRequest,
+} from "@night-watch/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { listActions, recordAction } from "../db/actions.js";
 import type { Db } from "../db/database.js";
@@ -17,6 +23,7 @@ class FakeShop implements LimitsClient {
   readonly puts: { visitorId: string; request: LimitRequest }[] = [];
   answer: PutOutcome | Error | undefined;
   listFails = false;
+  bootId = "1111111111111111";
 
   put(visitorId: string, request: LimitRequest): Promise<PutOutcome> {
     this.puts.push({ visitorId, request });
@@ -28,13 +35,30 @@ class FakeShop implements LimitsClient {
       created_at: new Date(0).toISOString(),
       ...request,
     });
-    return Promise.resolve({ status: known ? "unchanged" : "applied" });
+    return Promise.resolve({ status: known ? "unchanged" : "applied", state: "active" });
   }
 
-  list(): Promise<Limit[]> {
+  list(): Promise<LimitListResponse> {
     return this.listFails
       ? Promise.reject(new Error("shop down"))
-      : Promise.resolve([...this.limits.values()]);
+      : Promise.resolve({ boot_id: this.bootId, limits: [...this.limits.values()] });
+  }
+
+  byAction(actionId: string): Promise<ActionStateResponse> {
+    const limit = [...this.limits.values()].find((l) => l.action_id === actionId) ?? null;
+    return Promise.resolve({
+      boot_id: this.bootId,
+      action_id: actionId,
+      state: limit === null ? "unknown" : "active",
+      applied: false,
+      limit,
+    });
+  }
+
+  /** A restart: a new boot ID and no limits (they lived in memory). */
+  restart(bootId: string): void {
+    this.bootId = bootId;
+    this.limits.clear();
   }
 }
 
@@ -264,6 +288,135 @@ describe("Responder.reconcile", () => {
     const off = new Responder(db, { client: undefined, maxTargets: 1, now });
     starting(db, seedIncident(db), "v-5", clock + 60_000);
     expect((await off.reconcile()).map((a) => a.status)).toEqual(["failed"]);
+    db.close();
+  });
+});
+
+describe("Responder.syncShop", () => {
+  it("records the shop's boot ID the first time and does nothing while it stays the same", async () => {
+    const shop = new FakeShop();
+    const { db, responder } = setup(shop);
+    expect(await responder.syncShop()).toEqual({
+      bootId: shop.bootId,
+      restarted: false,
+      reapplied: [],
+      lost: [],
+    });
+    expect(await responder.syncShop()).toMatchObject({ restarted: false });
+    expect(listEvents(db, { type: "shop_boot_seen" })).toHaveLength(1);
+    expect(listEvents(db, { type: "shop_restarted" })).toHaveLength(0);
+    db.close();
+  });
+
+  it("re-applies still-valid limits with the same action_id after a shop restart", async () => {
+    const shop = new FakeShop();
+    const { db, responder } = setup(shop);
+    await responder.syncShop();
+    const longId = seedIncident(db, { subject: "v-long" });
+    const shortId = seedIncident(db, { subject: "v-short" });
+    await responder.respond(decide(db, longId, "slow_down", 600));
+    await responder.respond(decide(db, shortId, "slow_down", 30));
+    const [long, short] = listActions(db);
+    clock += 60_000;
+    shop.restart("2222222222222222");
+
+    const sync = await responder.syncShop();
+    expect(sync).toEqual({
+      bootId: "2222222222222222",
+      restarted: true,
+      reapplied: [long?.actionId],
+      lost: [],
+    });
+    // Only the limit that is still valid comes back, with its original action_id and expiry.
+    expect(shop.puts.at(-1)?.request).toEqual({
+      action_id: long?.actionId,
+      kind: "slow_down",
+      expires_at: new Date(1_000_000 + 600_000).toISOString(),
+    });
+    expect(shop.limits.get("v-long")?.action_id).toBe(long?.actionId);
+    expect(shop.limits.has("v-short")).toBe(false);
+    expect(listEvents(db, { type: "shop_restarted" })[0]?.data).toEqual({
+      boot_id: "2222222222222222",
+      previous_boot_id: "1111111111111111",
+      limits_lost: 1,
+    });
+    expect(listEvents(db, { type: "action_reapplied" }).map((e) => e.actionId)).toEqual([
+      long?.actionId,
+    ]);
+    expect(short?.status).toBe("done");
+    // Running it again changes nothing: the boot ID is now known.
+    expect(await responder.syncShop()).toMatchObject({ restarted: false });
+    expect(shop.puts).toHaveLength(3);
+    db.close();
+  });
+
+  it("marks a limit failed when it can't be applied again, and skips limits the shop still has", async () => {
+    const shop = new FakeShop();
+    const { db, responder } = setup(shop);
+    await responder.syncShop();
+    await responder.respond(decide(db, seedIncident(db, { subject: "v-a" }), "slow_down", 600));
+    await responder.respond(decide(db, seedIncident(db, { subject: "v-b" }), "slow_down", 600));
+    const [a, b] = listActions(db);
+    const kept = shop.limits.get("v-b");
+    shop.restart("3333333333333333");
+    if (kept !== undefined) shop.limits.set("v-b", kept);
+    shop.answer = { status: "rejected", httpStatus: 500, reason: "boom" };
+    const sync = await responder.syncShop();
+    expect(sync).toMatchObject({ restarted: true, reapplied: [], lost: [a?.actionId] });
+    expect(listActions(db).map((x) => x.status)).toEqual(["failed", "done"]);
+    expect(listActions(db)[0]?.error).toMatch(
+      /lost when the demo shop restarted: shop answered 500/,
+    );
+    expect(listEvents(db, { type: "action_reapply_failed" })).toHaveLength(1);
+    expect(b?.actionId).toBe(kept?.action_id);
+    db.close();
+  });
+
+  it("treats an `expired` answer as expired, and a network error as a failure", async () => {
+    const shop = new FakeShop();
+    const { db, responder } = setup(shop);
+    await responder.syncShop();
+    await responder.respond(decide(db, seedIncident(db, { subject: "v-x" }), "slow_down", 600));
+    await responder.respond(decide(db, seedIncident(db, { subject: "v-y" }), "slow_down", 600));
+    shop.restart("4444444444444444");
+    const [, y] = listActions(db);
+    let calls = 0;
+    shop.put = () => {
+      calls += 1;
+      return calls === 1
+        ? Promise.resolve({ status: "unchanged", state: "expired" })
+        : Promise.reject(new Error("ECONNRESET"));
+    };
+    expect(await responder.syncShop()).toMatchObject({ reapplied: [], lost: [y?.actionId] });
+    expect(listActions(db).map((x) => x.status)).toEqual(["expired", "failed"]);
+    db.close();
+  });
+
+  it("does nothing without a client or while the shop is unreachable", async () => {
+    const shop = new FakeShop();
+    shop.listFails = true;
+    const { db, responder } = setup(shop);
+    expect(await responder.syncShop()).toEqual({
+      bootId: undefined,
+      restarted: false,
+      reapplied: [],
+      lost: [],
+    });
+    const off = new Responder(db, { client: undefined, maxTargets: 1, now });
+    expect((await off.syncShop()).bootId).toBeUndefined();
+    expect(listEvents(db, { type: "shop_boot_seen" })).toHaveLength(0);
+    db.close();
+  });
+
+  it("marks a limit expired when the shop says it already expired", async () => {
+    const shop = new FakeShop();
+    shop.answer = { status: "unchanged", state: "expired" };
+    const { db, responder } = setup(shop);
+    await responder.respond(decide(db, seedIncident(db), "slow_down", 60));
+    expect(listActions(db)[0]).toMatchObject({
+      status: "expired",
+      error: "the shop reports it already expired",
+    });
     db.close();
   });
 });

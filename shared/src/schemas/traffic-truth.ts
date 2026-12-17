@@ -27,19 +27,44 @@ export const EXPECTED_VERDICT: Readonly<Record<TrafficPattern, ExpectedVerdict>>
   quiet: "normal",
 };
 
-/**
- * One line of `traffic-truth.jsonl`: what the traffic script really sent in one wave.
- * Ground truth for scoring. The agents must never read it.
- */
-export const trafficTruthLineSchema = z.strictObject({
+const waveFields = {
+  /** Random per traffic run, so wave IDs from different runs never collide. */
+  run_id: identifierSchema,
   wave_id: identifierSchema,
   pattern: z.enum(TRAFFIC_PATTERNS),
   started_at: isoTimestampSchema,
-  ended_at: isoTimestampSchema,
-  visitor_ids: z.array(identifierSchema).min(1),
   /** The wave's address group, or `mixed` when its visitors use different addresses. */
   address: identifierSchema,
   expected_verdict: z.enum(EXPECTED_VERDICTS),
+};
+
+/** Written when a wave starts, so a run that is killed mid-wave still leaves a trace. */
+export const waveStartedLineSchema = z.strictObject({
+  event: z.literal("started"),
+  ...waveFields,
 });
 
+/** Written when a wave ends: only the visitors that really sent requests are listed. */
+export const waveEndedLineSchema = z.strictObject({
+  event: z.literal("ended"),
+  ...waveFields,
+  ended_at: isoTimestampSchema,
+  visitor_ids: z.array(identifierSchema),
+  /** Requests that got a response, and requests that failed without one. */
+  sent: z.int().nonnegative(),
+  failed: z.int().nonnegative(),
+});
+
+/**
+ * One line of `traffic-truth.jsonl`: what the traffic script really sent. Ground truth for scoring,
+ * kept in its own folder (`NW_TRUTH_DIR`), never in the request-log folder. The agents must never
+ * read it.
+ */
+export const trafficTruthLineSchema = z.discriminatedUnion("event", [
+  waveStartedLineSchema,
+  waveEndedLineSchema,
+]);
+
+export type WaveStartedLine = z.infer<typeof waveStartedLineSchema>;
+export type WaveEndedLine = z.infer<typeof waveEndedLineSchema>;
 export type TrafficTruthLine = z.infer<typeof trafficTruthLineSchema>;

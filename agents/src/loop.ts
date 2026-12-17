@@ -65,14 +65,27 @@ export class NightWatch {
   async start(): Promise<void> {
     const settled = await this.deps.responder.reconcile();
     if (settled.length > 0) this.logger.info("reconciled actions", { count: settled.length });
+    await this.checkShop();
+  }
+
+  /** Re-applies still-valid limits when the demo shop restarted (its limits live in memory). */
+  async checkShop(): Promise<void> {
+    const sync = await this.deps.responder.syncShop();
+    if (sync.restarted)
+      this.logger.info("demo shop restarted", {
+        boot_id: sync.bootId,
+        reapplied: sync.reapplied.length,
+        lost: sync.lost.length,
+      });
   }
 
   tick(): TickResult {
     const poll = this.deps.sentinel.poll();
-    if (poll.opened.length > 0 || poll.badLines > 0 || poll.lostTrack)
+    if (poll.opened.length > 0 || poll.badLines > 0 || poll.duplicateLines > 0 || poll.lostTrack)
       this.logger.info("sentinel", {
         lines: poll.lines,
         bad: poll.badLines,
+        duplicates: poll.duplicateLines,
         opened: poll.opened,
         lost_track: poll.lostTrack,
       });
@@ -98,6 +111,7 @@ export class NightWatch {
     await this.start();
     while (!signal.aborted) {
       try {
+        await this.checkShop();
         this.tick();
       } catch (error) {
         this.logger.error("tick failed", {

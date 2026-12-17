@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { SHOPS, findShop, orderSchema, priceCents } from "./catalog.js";
 import { HttpError, validate } from "./http.js";
 import {
@@ -11,19 +11,48 @@ import {
   simulatedWorkMs,
   type WorkCost,
 } from "./pdf.js";
+import { BusyError, TrySemaphore } from "./semaphore.js";
 import { credentialsSchema, type UserStore } from "./users.js";
+
+/** What `GET /health` reports besides `status`. */
+export interface ShopHealth {
+  readonly status: "ok" | "degraded";
+  readonly [key: string]: unknown;
+}
 
 export interface RouteDeps {
   readonly users: UserStore;
   readonly uploadMaxBytes: number;
+  /** Uploads handled at once; more get 503 before their body is read. */
+  readonly maxConcurrentUploads?: number;
   readonly workCost?: WorkCost;
   readonly sleep?: (ms: number) => Promise<unknown>;
+  /** The `/health` body: boot ID and request-log health. */
+  readonly health?: () => ShopHealth;
+}
+
+export const DEFAULT_MAX_CONCURRENT_UPLOADS = 8;
+
+/**
+ * Takes an upload slot before the body is read, or answers 503. The slot is freed when the
+ * response is sent or the connection closes, whichever comes first.
+ */
+function uploadSlot(uploads: TrySemaphore) {
+  return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    const release = uploads.tryAcquire();
+    if (release === undefined) throw new BusyError();
+    reply.raw.once("close", release);
+    request.raw.once("close", release);
+    reply.raw.once("finish", release);
+  };
 }
 
 /** The public shop API. */
 export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   const sleep = deps.sleep ?? delay;
   const workCost = deps.workCost ?? DEFAULT_WORK_COST;
+  const uploads = new TrySemaphore(deps.maxConcurrentUploads ?? DEFAULT_MAX_CONCURRENT_UPLOADS);
+  const health = deps.health ?? ((): ShopHealth => ({ status: "ok" }));
 
   app.addContentTypeParser(
     "application/pdf",
@@ -33,7 +62,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     },
   );
 
-  app.get("/health", () => ({ status: "ok" }));
+  app.get("/health", () => health());
 
   app.get("/shops", () => ({ shops: SHOPS }));
 
@@ -50,15 +79,19 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     return { token: randomBytes(24).toString("hex") };
   });
 
-  app.post("/upload", { bodyLimit: deps.uploadMaxBytes }, async (request, reply) => {
-    const body = request.body;
-    if (!Buffer.isBuffer(body) || !isPdf(body)) throw new HttpError(415, "pdf_required");
-    // The expensive part: work grows with the file size, up to a cap.
-    await sleep(simulatedWorkMs(body.length, workCost));
-    return reply
-      .code(201)
-      .send({ file_id: fileId(body), pages: countPages(body), bytes: body.length });
-  });
+  app.post(
+    "/upload",
+    { bodyLimit: deps.uploadMaxBytes, onRequest: uploadSlot(uploads) },
+    async (request, reply) => {
+      const body = request.body;
+      if (!Buffer.isBuffer(body) || !isPdf(body)) throw new HttpError(415, "pdf_required");
+      // The expensive part: work grows with the file size, up to a cap.
+      await sleep(simulatedWorkMs(body.length, workCost));
+      return reply
+        .code(201)
+        .send({ file_id: fileId(body), pages: countPages(body), bytes: body.length });
+    },
+  );
 
   app.post("/orders", async (request, reply) => {
     const order = validate(orderSchema, request.body);

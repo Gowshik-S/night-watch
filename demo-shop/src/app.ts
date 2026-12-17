@@ -9,7 +9,13 @@ import { harden } from "./http.js";
 import type { LimitStore } from "./limits.js";
 import type { UnsequencedLine } from "./request-log.js";
 import { registerRoutes, type RouteDeps } from "./routes.js";
-import { addressFrom, classifyUserAgent, visitorIdFrom } from "./visitor.js";
+import {
+  ConnectionIds,
+  addressFrom,
+  classifyUserAgent,
+  isLoopback,
+  visitorIdFrom,
+} from "./visitor.js";
 
 export interface RequestLog {
   write(line: UnsequencedLine): RequestLogLine;
@@ -18,8 +24,14 @@ export interface RequestLog {
 export interface ShopAppDeps extends RouteDeps {
   readonly limits: LimitStore;
   readonly requestLog: RequestLog;
+  /** This process's boot ID; visitors without a usable header get per-connection IDs under it. */
+  readonly bootId: string;
   readonly logger?: FastifyServerOptions["logger"];
   readonly now?: () => Date;
+  /** Time a client has to send a whole request (Fastify `requestTimeout`). */
+  readonly requestTimeoutMs?: number;
+  /** How long an idle connection may stay open (Fastify `connectionTimeout`). */
+  readonly connectionTimeoutMs?: number;
 }
 
 interface RequestContext {
@@ -32,6 +44,8 @@ interface RequestContext {
 
 /** JSON bodies other than uploads are small. */
 export const JSON_BODY_LIMIT = 64 * 1024;
+export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+export const DEFAULT_CONNECTION_TIMEOUT_MS = 30_000;
 const MAX_LOGGED_PATH = 2048;
 
 /** Path without the query string (queries can hold secrets, so they're never logged). */
@@ -48,6 +62,14 @@ export function payloadBytes(payload: unknown, contentLength: unknown): number {
 }
 
 /**
+ * Health checks from this machine (the Docker healthcheck runs inside the container) are neither
+ * limited nor logged, so they never show up as traffic.
+ */
+export function isLocalHealthCheck(method: string, url: string, ip: string | undefined): boolean {
+  return method === "GET" && logPath(url) === "/health" && isLoopback(ip);
+}
+
+/**
  * The public demo shop: routes, per-visitor limits and one request-log line per request.
  * Limited visitors are rejected before their body is read, so a flood can't make the shop work.
  */
@@ -58,13 +80,17 @@ export function buildShopApp(deps: ShopAppDeps): FastifyInstance {
     logController: new LogController({ disableRequestLogging: true }),
     bodyLimit: JSON_BODY_LIMIT,
     trustProxy: false,
+    requestTimeout: deps.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+    connectionTimeout: deps.connectionTimeoutMs ?? DEFAULT_CONNECTION_TIMEOUT_MS,
   });
   const now = deps.now ?? (() => new Date());
   const contexts = new WeakMap<FastifyRequest, RequestContext>();
+  const connections = new ConnectionIds(deps.bootId);
 
   app.addHook("onRequest", async (request, reply) => {
+    if (isLocalHealthCheck(request.method, request.url, request.socket.remoteAddress)) return;
     const context: RequestContext = {
-      visitorId: visitorIdFrom(request.headers["x-visitor-id"]),
+      visitorId: visitorIdFrom(request.headers["x-visitor-id"], connections.idFor(request.socket)),
       address: addressFrom(request.headers["x-address-group"]),
       userAgentClass: classifyUserAgent(request.headers["user-agent"]),
       limited: false,

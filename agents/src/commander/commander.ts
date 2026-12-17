@@ -7,6 +7,7 @@ import {
 } from "@night-watch/shared";
 import type { PolicyThresholds } from "../config/thresholds.js";
 import type { AnalystIncident } from "../analyst/analyst.js";
+import { UNTRUSTED_DATA_RULE, wrapUntrusted } from "../models/untrusted.js";
 
 export const COMMANDER_ID = "commander";
 
@@ -22,7 +23,9 @@ Analyst's verdict, and pick exactly ONE action:
 Plain-code rules check your choice afterwards: an unclear verdict never blocks anyone, a real rush is
 never blocked, and shared addresses with normal browsing are never trapped. Pick the mildest action that
 protects the shop. duration_seconds is how long a slow_down or trap lasts (0 for other actions). reason:
-one or two plain sentences for a morning report.`;
+one or two plain sentences for a morning report.
+
+${UNTRUSTED_DATA_RULE}`;
 
 /** The Commander: an Omega agent with no tools whose answer must match the proposal schema. */
 export function commanderAgent(modelId: string): OmegaAgent {
@@ -38,13 +41,16 @@ export function commanderAgent(modelId: string): OmegaAgent {
   });
 }
 
-/** The Commander's input: numbers, the verdict and the allowed durations, as compact JSON. */
+/**
+ * The Commander's input: numbers, the verdict and the allowed durations, as compact JSON inside an
+ * untrusted data block (the verdict's evidence came from a model that saw attacker data too).
+ */
 export function commanderInput(
   incident: AnalystIncident,
   analysis: Analysis,
   policy: PolicyThresholds,
 ): string {
-  return JSON.stringify({
+  return wrapUntrusted("Pick one action for this incident.", {
     subject: incident.subjectKind,
     flagged_for: incident.triggers,
     signals: incident.signals,

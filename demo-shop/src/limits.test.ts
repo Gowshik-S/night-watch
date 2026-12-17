@@ -3,9 +3,14 @@ import { LimitStore } from "./limits.js";
 
 const T0 = Date.parse("2026-01-01T00:00:00.000Z");
 
-function store(start = T0) {
+function store(start = T0, extra: { forgetAfterMs?: number; maxRemembered?: number } = {}) {
   let now = start;
-  const limits = new LimitStore({ slowDownMax: 3, slowDownWindowMs: 10_000, now: () => now });
+  const limits = new LimitStore({
+    slowDownMax: 3,
+    slowDownWindowMs: 10_000,
+    now: () => now,
+    ...extra,
+  });
   return {
     limits,
     advance: (ms: number) => {
@@ -38,11 +43,17 @@ describe("limit store", () => {
     limits.apply("v-1", request);
     expect(limits.apply("v-1", request)).toMatchObject({
       status: "unchanged",
+      state: "active",
       limit: { action_id: "a1" },
     });
     expect(limits.remove("v-1")).toBe(true);
-    expect(limits.apply("v-1", request)).toEqual({ status: "unchanged", limit: undefined });
+    expect(limits.apply("v-1", request)).toEqual({
+      status: "unchanged",
+      state: "removed",
+      limit: undefined,
+    });
     expect(limits.list()).toHaveLength(0);
+    expect(limits.byAction("a1")).toEqual({ state: "removed", limit: undefined });
   });
 
   it("rejects an action_id reused for another visitor or kind", () => {
@@ -61,27 +72,48 @@ describe("limit store", () => {
     limits.apply("v-1", { action_id: "a1", kind: "slow_down", expires_at: inMinutes(5) });
     limits.apply("v-1", { action_id: "a2", kind: "trap", expires_at: inMinutes(5) });
     expect(limits.get("v-1")).toMatchObject({ action_id: "a2", kind: "trap" });
+    expect(limits.byAction("a1").state).toBe("replaced");
+    expect(limits.byAction("a2")).toMatchObject({ state: "active", limit: { action_id: "a2" } });
+    expect(limits.byAction("never")).toEqual({ state: "unknown", limit: undefined });
   });
 
-  it("rejects expiries in the past or too far ahead", () => {
+  it("answers a replay whose time has passed with `expired`, and rejects too-long limits", () => {
     const { limits } = store();
     expect(
-      limits.apply("v-1", { action_id: "a1", kind: "trap", expires_at: inMinutes(0) }).status,
-    ).toBe("invalid");
+      limits.apply("v-1", { action_id: "a1", kind: "trap", expires_at: inMinutes(0) }),
+    ).toEqual({ status: "unchanged", state: "expired", limit: undefined });
+    expect(limits.list()).toEqual([]);
     expect(
       limits.apply("v-1", { action_id: "a2", kind: "trap", expires_at: inMinutes(25 * 60) }).status,
     ).toBe("invalid");
   });
 
-  it("removes limits and their action IDs when they expire", () => {
-    const { limits, advance } = store();
-    limits.apply("v-1", { action_id: "a1", kind: "slow_down", expires_at: inMinutes(1) });
+  it("removes expired limits but remembers their action IDs as expired for a while", () => {
+    const { limits, advance } = store(T0, { forgetAfterMs: 60_000 });
+    const request = { action_id: "a1", kind: "slow_down", expires_at: inMinutes(1) } as const;
+    limits.apply("v-1", request);
     advance(60_000);
     expect(limits.get("v-1")).toBeUndefined();
     expect(limits.remove("v-1")).toBe(false);
-    expect(
-      limits.apply("v-1", { action_id: "a1", kind: "slow_down", expires_at: inMinutes(2) }).status,
-    ).toBe("applied");
+    expect(limits.byAction("a1")).toEqual({ state: "expired", limit: undefined });
+    // A replay of the expired action is an idempotent no-op, even with a later expiry.
+    expect(limits.apply("v-1", { ...request, expires_at: inMinutes(2) })).toEqual({
+      status: "unchanged",
+      state: "expired",
+      limit: undefined,
+    });
+    expect(limits.list()).toEqual([]);
+    advance(60_000);
+    expect(limits.byAction("a1").state).toBe("unknown");
+    expect(limits.apply("v-1", { ...request, expires_at: inMinutes(3) }).status).toBe("applied");
+  });
+
+  it("forgets the oldest actions once it remembers too many", () => {
+    const { limits } = store(T0, { maxRemembered: 2 });
+    for (const id of ["a1", "a2", "a3"])
+      limits.apply(`v-${id}`, { action_id: id, kind: "trap", expires_at: inMinutes(5) });
+    expect(limits.byAction("a1").state).toBe("unknown");
+    expect(limits.byAction("a3").state).toBe("active");
   });
 
   it("rate-limits slow_down visitors with a Retry-After, per window", () => {

@@ -67,7 +67,7 @@ describe("database", () => {
     expect(migrate(again)).toEqual([]);
     again.close();
     const fresh = openDatabase(join(tempDir(), "nested", "fresh.db"), []);
-    expect(migrate(fresh, MIGRATIONS)).toEqual([1]);
+    expect(migrate(fresh, MIGRATIONS)).toEqual([1, 2]);
     fresh.close();
   });
 
@@ -76,9 +76,9 @@ describe("database", () => {
     expect(() =>
       db
         .prepare(
-          "INSERT INTO log_cursor (file, inode, byte_offset, updated_at) VALUES (?, ?, ?, ?)",
+          "INSERT INTO log_cursor (file, segment, byte_offset, updated_at) VALUES (?, ?, ?, ?)",
         )
-        .run("requests.jsonl", "not a number", 0, "now"),
+        .run("requests", "requests-0123456789abcdef-00000000.jsonl", "not a number", "now"),
     ).toThrow(/cannot store TEXT value in INTEGER column/);
     db.close();
   });

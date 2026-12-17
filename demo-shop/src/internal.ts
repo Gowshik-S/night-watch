@@ -1,6 +1,11 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
-import { identifierSchema, limitRequestSchema } from "@night-watch/shared";
+import {
+  identifierSchema,
+  limitRequestSchema,
+  type ActionStateResponse,
+  type LimitListResponse,
+} from "@night-watch/shared";
 import { z } from "zod";
 import { HttpError, harden, validate } from "./http.js";
 import type { LimitStore } from "./limits.js";
@@ -8,10 +13,13 @@ import type { LimitStore } from "./limits.js";
 export interface InternalAppDeps {
   readonly limits: LimitStore;
   readonly token: string;
+  /** This demo-shop process's boot ID, so the Responder can tell when the shop restarted. */
+  readonly bootId: string;
   readonly logger?: FastifyServerOptions["logger"];
 }
 
-const paramsSchema = z.strictObject({ visitorId: identifierSchema });
+const visitorParams = z.strictObject({ visitorId: identifierSchema });
+const actionParams = z.strictObject({ actionId: identifierSchema });
 
 function digest(value: string): Buffer {
   return createHash("sha256").update(value, "utf8").digest();
@@ -27,10 +35,12 @@ export function tokenMatches(authorization: string | undefined, expected: string
 
 /**
  * The internal-only limits API the Responder calls. It listens on its own port, never published
- * to the host, and every request must carry `Authorization: Bearer <NW_INTERNAL_TOKEN>`.
+ * to the host (in Docker, only on the `control` network), and every request must carry
+ * `Authorization: Bearer <NW_INTERNAL_TOKEN>`. Every answer carries the shop's `boot_id`.
  */
 export function buildInternalApp(deps: InternalAppDeps): FastifyInstance {
   const app = Fastify({ logger: deps.logger ?? false, bodyLimit: 4096, trustProxy: false });
+  const { bootId } = deps;
 
   app.addHook("onRequest", (request, _reply, done) => {
     done(
@@ -40,20 +50,46 @@ export function buildInternalApp(deps: InternalAppDeps): FastifyInstance {
     );
   });
 
-  app.get("/internal/limits", () => ({ limits: deps.limits.list() }));
+  app.get("/internal/limits", (): LimitListResponse => ({
+    boot_id: bootId,
+    limits: deps.limits.list(),
+  }));
+
+  app.get("/internal/limits/by-action/:actionId", (request): ActionStateResponse => {
+    const { actionId } = validate(actionParams, request.params);
+    const { state, limit } = deps.limits.byAction(actionId);
+    return { boot_id: bootId, action_id: actionId, state, applied: false, limit: limit ?? null };
+  });
 
   app.put("/internal/limits/:visitorId", async (request, reply) => {
-    const { visitorId } = validate(paramsSchema, request.params);
-    const result = deps.limits.apply(visitorId, validate(limitRequestSchema, request.body));
+    const { visitorId } = validate(visitorParams, request.params);
+    const body = validate(limitRequestSchema, request.body);
+    const result = deps.limits.apply(visitorId, body);
     switch (result.status) {
-      case "applied":
+      case "applied": {
         request.log.info(
           { visitorId, actionId: result.limit.action_id, kind: result.limit.kind },
           "limit applied",
         );
-        return reply.code(201).send({ applied: true, limit: result.limit });
-      case "unchanged":
-        return reply.code(200).send({ applied: false, limit: result.limit ?? null });
+        const created: ActionStateResponse = {
+          boot_id: bootId,
+          action_id: body.action_id,
+          state: "active",
+          applied: true,
+          limit: result.limit,
+        };
+        return reply.code(201).send(created);
+      }
+      case "unchanged": {
+        const same: ActionStateResponse = {
+          boot_id: bootId,
+          action_id: body.action_id,
+          state: result.state,
+          applied: false,
+          limit: result.limit ?? null,
+        };
+        return reply.code(200).send(same);
+      }
       case "conflict":
         return reply.code(409).send({ error: "action_id_conflict", reason: result.reason });
       case "invalid":
@@ -62,8 +98,8 @@ export function buildInternalApp(deps: InternalAppDeps): FastifyInstance {
   });
 
   app.delete("/internal/limits/:visitorId", (request) => {
-    const { visitorId } = validate(paramsSchema, request.params);
-    return { removed: deps.limits.remove(visitorId) };
+    const { visitorId } = validate(visitorParams, request.params);
+    return { boot_id: bootId, removed: deps.limits.remove(visitorId) };
   });
 
   harden(app);

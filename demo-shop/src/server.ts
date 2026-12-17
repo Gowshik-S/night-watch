@@ -1,17 +1,21 @@
+import { randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyServerOptions } from "fastify";
 import { buildShopApp } from "./app.js";
 import type { ShopConfig } from "./config.js";
 import { buildInternalApp } from "./internal.js";
 import { LimitStore } from "./limits.js";
-import { RequestLogWriter } from "./request-log.js";
-import type { RouteDeps } from "./routes.js";
+import { RequestLogWriter, type LogFs } from "./request-log.js";
+import type { RouteDeps, ShopHealth } from "./routes.js";
 import { UserStore } from "./users.js";
 
 export interface RunningShop {
   readonly publicUrl: string;
-  /** Undefined when no internal token is configured. */
+  /** Undefined when no usable internal token is configured. */
   readonly internalUrl: string | undefined;
+  /** Random per start; in every log line, `/health` and every internal API answer. */
+  readonly bootId: string;
   readonly limits: LimitStore;
+  readonly requestLog: RequestLogWriter;
   /** Stops accepting requests, waits for those in flight, then flushes the request log. Safe to call twice. */
   close(): Promise<void>;
 }
@@ -19,6 +23,14 @@ export interface RunningShop {
 export interface StartOptions {
   readonly logger?: FastifyServerOptions["logger"];
   readonly workCost?: RouteDeps["workCost"];
+  /** Test hooks: a fixed boot ID, and file-system calls for the request log. */
+  readonly bootId?: string;
+  readonly logFs?: LogFs;
+}
+
+/** A new random boot ID: 16 lowercase hex digits. */
+export function newBootId(): string {
+  return randomBytes(8).toString("hex");
 }
 
 async function listen(app: FastifyInstance, port: number, host: string): Promise<string> {
@@ -30,30 +42,42 @@ export async function startShop(
   config: ShopConfig,
   options: StartOptions = {},
 ): Promise<RunningShop> {
+  const bootId = options.bootId ?? newBootId();
   const limits = new LimitStore({
     slowDownMax: config.slowDownMax,
     slowDownWindowMs: config.slowDownWindowMs,
   });
-  const requestLog = new RequestLogWriter({
-    dir: config.logDir,
-    maxBytes: config.logMaxBytes,
-    maxFiles: config.logMaxFiles,
-  });
+  const requestLog = new RequestLogWriter(
+    { dir: config.logDir, bootId, maxBytes: config.logMaxBytes, maxFiles: config.logMaxFiles },
+    options.logFs,
+  );
+  const health = (): ShopHealth => {
+    const log = requestLog.health();
+    return { status: log.ok ? "ok" : "degraded", boot_id: bootId, log };
+  };
   const logger = options.logger ?? false;
   const shop = buildShopApp({
     limits,
     requestLog,
-    users: new UserStore(),
+    bootId,
+    health,
+    users: new UserStore(10_000, config.maxConcurrentHashes),
     uploadMaxBytes: config.uploadMaxBytes,
+    maxConcurrentUploads: config.maxConcurrentUploads,
+    requestTimeoutMs: config.requestTimeoutMs,
+    connectionTimeoutMs: config.connectionTimeoutMs,
     logger,
     ...(options.workCost === undefined ? {} : { workCost: options.workCost }),
   });
   const internal =
     config.internalToken === undefined
       ? undefined
-      : buildInternalApp({ limits, token: config.internalToken, logger });
+      : buildInternalApp({ limits, token: config.internalToken, bootId, logger });
   if (internal === undefined)
-    shop.log.warn("NW_INTERNAL_TOKEN is not set (or too short): internal limits API is off");
+    shop.log.warn(
+      { reason: config.internalTokenProblem },
+      "internal limits API is off: NW_INTERNAL_TOKEN is missing or unsafe",
+    );
 
   const stopSweeper = limits.startSweeper();
   let closing: Promise<void> | undefined;
@@ -72,7 +96,7 @@ export async function startShop(
       internal === undefined
         ? undefined
         : await listen(internal, config.internalPort, config.internalHost);
-    return { publicUrl, internalUrl, limits, close };
+    return { publicUrl, internalUrl, bootId, limits, requestLog, close };
   } catch (error) {
     await close();
     throw error;

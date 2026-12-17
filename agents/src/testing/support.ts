@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { functionModel, type ScriptedModel } from "@future-agi/omega-core/testing";
 import type { Analysis, Proposal, RequestLogLine, TrafficPattern } from "@night-watch/shared";
-import { parseRequestLogLine } from "@night-watch/shared";
+import { requestLogLineSchema, segmentName } from "@night-watch/shared";
 import { withThresholds, type ThresholdOverrides, type Thresholds } from "../config/thresholds.js";
 import { openDatabase, type Db } from "../db/database.js";
 import { upsertIncident, type Evidence } from "../db/incidents.js";
+import { readUntrustedData } from "../models/untrusted.js";
 import type { IncidentSignals } from "../sentinel/signals.js";
 
 const dirs: string[] = [];
@@ -29,19 +30,27 @@ export function testDb(): { db: Db; path: string } {
 
 const FIXTURES = join(import.meta.dirname, "..", "sentinel", "fixtures");
 
-/** Request-log lines recorded from the demo shop and the traffic generator. */
-export function fixtureLines(pattern: TrafficPattern): RequestLogLine[] {
+/** The boot ID test lines carry unless a test sets one. */
+export const TEST_BOOT = "0f0f0f0f0f0f0f0f";
+/** The first segment of the test boot: where `appendLog` writes by default. */
+export const TEST_SEGMENT = segmentName(TEST_BOOT, 0);
+
+/**
+ * Request-log lines recorded from the demo shop and the traffic generator. The recordings predate
+ * `boot_id`, so lines without one get `bootId`.
+ */
+export function fixtureLines(pattern: TrafficPattern, bootId = TEST_BOOT): RequestLogLine[] {
   return readFileSync(join(FIXTURES, `${pattern}.jsonl`), "utf8")
     .trim()
     .split("\n")
-    .map(parseRequestLogLine);
+    .map((text) => requestLogLineSchema.parse({ boot_id: bootId, ...JSON.parse(text) }));
 }
 
-/** Appends lines to `dir/requests.jsonl` (or another file name). */
+/** Appends lines to a segment in `dir` (the test boot's first segment unless `file` is given). */
 export function appendLog(
   dir: string,
   lines: readonly (RequestLogLine | string)[],
-  file = "requests.jsonl",
+  file = TEST_SEGMENT,
 ): void {
   mkdirSync(dir, { recursive: true });
   const text = lines
@@ -50,12 +59,14 @@ export function appendLog(
   appendFileSync(join(dir, file), lines.length > 0 ? `${text}\n` : "");
 }
 
-let seq = 0;
-/** One request-log line with sensible defaults. */
+/** Starts far above the recorded fixtures' seq numbers, so test lines are never duplicates of them. */
+let seq = 1_000_000;
+/** One request-log line with sensible defaults (a fresh seq each time). */
 export function logLine(overrides: Partial<RequestLogLine> = {}): RequestLogLine {
   seq += 1;
   return {
     ts: "2026-12-18T02:00:00.000Z",
+    boot_id: TEST_BOOT,
     seq,
     visitor_id: "v-test",
     address: "192.0.2.10",
@@ -141,7 +152,8 @@ export interface ScriptedAnswers {
 
 /**
  * A keyless function model playing both agents: it branches on the agent id and answers from the
- * incident JSON it was given. A string answer is sent as is (for invalid-output tests).
+ * incident JSON inside the data block it was given. A string answer is sent as is (for
+ * invalid-output tests).
  */
 export function scriptedAgents(
   answers: ScriptedAnswers,
@@ -151,13 +163,9 @@ export function scriptedAgents(
     id,
     respond: (request) => {
       const last = request.messages.findLast((message) => message.role === "user");
-      const text = typeof last?.content === "string" ? last.content : "{}";
-      let input: Record<string, unknown> = {};
-      try {
-        input = JSON.parse(text) as Record<string, unknown>;
-      } catch {
-        // A repair turn: the user message is the repair request, not the incident.
-      }
+      const text = typeof last?.content === "string" ? last.content : "";
+      // A repair turn has no data block: the user message is the repair request, not the incident.
+      const input = readUntrustedData(text) ?? {};
       const answer =
         request.agent.id === "analyst" ? answers.analyse(input) : answers.propose(input);
       return { content: typeof answer === "string" ? answer : JSON.stringify(answer) };

@@ -1,3 +1,4 @@
+import { internalTokenProblem } from "@night-watch/shared";
 import { z } from "zod";
 
 /** Omega accepts any `vendor:model` string; it only checks the shape. We check it the same way. */
@@ -35,6 +36,8 @@ export interface AgentsConfig {
   /** Base URL of the demo shop's internal limits API; undefined turns the Responder's calls off. */
   readonly internalUrl: string | undefined;
   readonly internalToken: string | undefined;
+  /** Why the token is unusable, or undefined when it is usable. */
+  readonly internalTokenProblem: string | undefined;
   readonly model: string;
   /** Why no model is used (rule-based decisions only), or undefined when the model is usable. */
   readonly modelDisabledReason: string | undefined;
@@ -45,16 +48,14 @@ export interface AgentsConfig {
   readonly thresholdsFile: string | undefined;
 }
 
-/** Same minimum as the demo shop: a shorter token is treated as missing. */
-export const MIN_TOKEN_LENGTH = 16;
-
 /** Reads the agents' settings from environment variables. Empty values count as unset. */
 export function readAgentsConfig(env: NodeJS.ProcessEnv): AgentsConfig {
   const present = Object.fromEntries(
     Object.entries(env).filter(([, value]) => value !== undefined && value.trim() !== ""),
   );
   const parsed = envSchema.parse(present);
-  const token = parsed.NW_INTERNAL_TOKEN?.trim();
+  // Same rule as the demo shop: a short or placeholder token is treated as missing.
+  const tokenProblem = internalTokenProblem(parsed.NW_INTERNAL_TOKEN);
   const vendor = parsed.NW_MODEL.split(":", 1)[0] ?? "";
   const keyVar = VENDOR_KEY_VARS[vendor];
   const modelDisabledReason =
@@ -65,7 +66,8 @@ export function readAgentsConfig(env: NodeJS.ProcessEnv): AgentsConfig {
     dbPath: parsed.NW_DB_PATH,
     logDir: parsed.NW_LOG_DIR,
     internalUrl: parsed.DEMO_SHOP_INTERNAL_URL,
-    internalToken: token !== undefined && token.length >= MIN_TOKEN_LENGTH ? token : undefined,
+    internalToken: tokenProblem === undefined ? parsed.NW_INTERNAL_TOKEN?.trim() : undefined,
+    internalTokenProblem: tokenProblem,
     model: parsed.NW_MODEL,
     modelDisabledReason,
     callsPerIncident: parsed.NW_MODEL_CALLS_PER_INCIDENT,

@@ -109,7 +109,15 @@ describe("NightWatch main loop", () => {
       if (ticks === 1) throw new Error("disk hiccup");
       controller.abort();
       return {
-        poll: { lines: 0, badLines: 0, opened: [], merged: [], closed: [], lostTrack: false },
+        poll: {
+          lines: 0,
+          badLines: 0,
+          duplicateLines: 0,
+          opened: [],
+          merged: [],
+          closed: [],
+          lostTrack: false,
+        },
         expired: [],
         started: [],
       };

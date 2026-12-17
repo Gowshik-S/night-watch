@@ -1,5 +1,6 @@
 import { agent, structuredOutput, type OmegaAgent } from "@future-agi/omega-core";
 import { analysisSchema, type Analysis } from "@night-watch/shared";
+import { UNTRUSTED_DATA_RULE, wrapUntrusted } from "../models/untrusted.js";
 import type { SubjectKind } from "../sentinel/aggregate.js";
 import type { Trigger } from "../sentinel/detect.js";
 import type { IncidentSignals } from "../sentinel/signals.js";
@@ -21,7 +22,9 @@ guessing. If the numbers do not clearly point one way, say unclear: that is alwa
 
 Answer with verdict (attack, real_rush or unclear), confidence from 0 to 1, attack_type (flood, scan,
 password_guessing, other, or null when it is not an attack) and evidence: one or two plain sentences
-for a morning report, citing the numbers. Never invent numbers.`;
+for a morning report, citing the numbers. Never invent numbers.
+
+${UNTRUSTED_DATA_RULE}`;
 
 /** The Analyst: an Omega agent with no tools whose answer must match the analysis schema. */
 export function analystAgent(modelId: string): OmegaAgent {
@@ -41,9 +44,12 @@ export interface AnalystIncident {
   readonly signals: IncidentSignals;
 }
 
-/** The Analyst's input: the incident's numbers as compact JSON. No IDs, raw logs or secrets. */
+/**
+ * The Analyst's input: the incident's numbers as compact JSON inside an untrusted data block. No
+ * IDs, raw logs or secrets; the top path is the only attacker-chosen text, and it stays data.
+ */
 export function analystInput(incident: AnalystIncident): string {
-  return JSON.stringify({
+  return wrapUntrusted("Judge this incident.", {
     subject: incident.subjectKind,
     flagged_for: incident.triggers,
     signals: incident.signals,

@@ -6,6 +6,6 @@ export { buildShopApp, type ShopAppDeps } from "./app.js";
 export { readConfig, type ShopConfig } from "./config.js";
 export { buildInternalApp } from "./internal.js";
 export { LimitStore } from "./limits.js";
-export { REQUEST_LOG_FILE, RequestLogWriter } from "./request-log.js";
-export { startShop, type RunningShop } from "./server.js";
+export { RequestLogWriter, type LogFs, type LogHealth } from "./request-log.js";
+export { newBootId, startShop, type RunningShop } from "./server.js";
 export { UserStore } from "./users.js";

@@ -1,7 +1,7 @@
 import { buildFakePdf, type RequestLogLine } from "@night-watch/shared";
 import type { FastifyInstance } from "fastify";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildShopApp, logPath, payloadBytes } from "./app.js";
+import { buildShopApp, isLocalHealthCheck, logPath, payloadBytes } from "./app.js";
 import { SECURITY_HEADERS } from "./http.js";
 import { LimitStore } from "./limits.js";
 import type { UnsequencedLine } from "./request-log.js";
@@ -16,24 +16,39 @@ afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
 });
 
-function setup() {
+const BOOT = "0123456789abcdef";
+/** A visitor from elsewhere on the network (inject defaults to 127.0.0.1). */
+const REMOTE = "198.51.100.20";
+
+function setup(
+  options: {
+    users?: UserStore;
+    maxConcurrentUploads?: number;
+    sleep?: () => Promise<unknown>;
+  } = {},
+) {
   const lines: RequestLogLine[] = [];
   const slept: number[] = [];
   const limits = new LimitStore({ slowDownMax: 2, slowDownWindowMs: 60_000 });
   const app = buildShopApp({
     limits,
-    users: new UserStore(),
+    bootId: BOOT,
+    users: options.users ?? new UserStore(),
     uploadMaxBytes: UPLOAD_MAX,
+    ...(options.maxConcurrentUploads === undefined
+      ? {}
+      : { maxConcurrentUploads: options.maxConcurrentUploads }),
+    health: () => ({ status: "ok", boot_id: BOOT }),
     requestLog: {
       write: (line: UnsequencedLine) => {
-        const full = { ...line, seq: lines.length };
+        const full = { ...line, boot_id: BOOT, seq: lines.length };
         lines.push(full);
         return full;
       },
     },
     sleep: (ms) => {
       slept.push(ms);
-      return Promise.resolve();
+      return options.sleep?.() ?? Promise.resolve();
     },
   });
   apps.push(app);
@@ -48,7 +63,7 @@ describe("public routes", () => {
     const { app } = setup();
     const health = await app.inject({ method: "GET", url: "/health" });
     expect(health.statusCode).toBe(200);
-    expect(health.json()).toEqual({ status: "ok" });
+    expect(health.json()).toEqual({ status: "ok", boot_id: BOOT });
     for (const [name, value] of Object.entries(SECURITY_HEADERS))
       expect(health.headers[name]).toBe(value);
     const shops = await app.inject({ method: "GET", url: "/shops" });
@@ -188,6 +203,7 @@ describe("request log lines", () => {
     await app.inject({ method: "GET", url: "/wp-admin", headers: { "user-agent": "curl/8.5.0" } });
     expect(lines).toHaveLength(2);
     expect(lines[0]).toMatchObject({
+      boot_id: BOOT,
       seq: 0,
       visitor_id: "v-1",
       address: "203.0.113.10",
@@ -200,14 +216,65 @@ describe("request log lines", () => {
     });
     expect(lines[0]?.res_bytes).toBeGreaterThan(0);
     expect(lines[0]?.duration_ms).toBeGreaterThanOrEqual(0);
+    expect(lines[1]?.visitor_id).toMatch(/^anon-01234567-\d+$/);
     expect(lines[1]).toMatchObject({
-      visitor_id: "anonymous",
       address: "direct",
       path: "/wp-admin",
       status: 404,
       user_agent_class: "script",
       outcome: "error",
     });
+  });
+
+  it("neither logs nor limits health checks from this machine, but logs remote ones", async () => {
+    const { app, lines, limits } = setup();
+    const local = await app.inject({ method: "GET", url: "/health" });
+    expect(local.statusCode).toBe(200);
+    expect(lines).toHaveLength(0);
+    limits.apply("v-hc", { action_id: "act-hc", kind: "slow_down", expires_at: future() });
+    for (let i = 0; i < 5; i += 1) {
+      const res = await app.inject({
+        method: "GET",
+        url: "/health",
+        headers: { "x-visitor-id": "v-hc" },
+      });
+      expect(res.statusCode).toBe(200);
+    }
+    expect(lines).toHaveLength(0);
+    await app.inject({ method: "GET", url: "/health", remoteAddress: REMOTE });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ path: "/health", status: 200 });
+  });
+
+  it("gives requests without a visitor header a per-connection ID, so one limit can't hit everyone", async () => {
+    const { app, lines, limits } = setup();
+    await app.inject({ method: "GET", url: "/shops", remoteAddress: REMOTE });
+    await app.inject({ method: "GET", url: "/shops", remoteAddress: REMOTE });
+    await app.inject({
+      method: "GET",
+      url: "/shops",
+      headers: { "x-visitor-id": "not valid!" },
+      remoteAddress: REMOTE,
+    });
+    const [first, second, invalid] = lines.map((l) => l.visitor_id);
+    expect(first).toMatch(/^anon-/);
+    expect(second).toMatch(/^anon-/);
+    expect(first).not.toBe(second);
+    expect(invalid).toMatch(/^invalid-/);
+    // Limiting the first anonymous connection leaves the next anonymous visitor alone.
+    limits.apply(first ?? "", { action_id: "act-anon", kind: "slow_down", expires_at: future() });
+    for (let i = 0; i < 3; i += 1) {
+      const res = await app.inject({ method: "GET", url: "/shops", remoteAddress: REMOTE });
+      expect(res.statusCode).toBe(200);
+    }
+  });
+
+  it("recognises local health checks only for GET /health from loopback", () => {
+    expect(isLocalHealthCheck("GET", "/health", "127.0.0.1")).toBe(true);
+    expect(isLocalHealthCheck("GET", "/health?x=1", "::1")).toBe(true);
+    expect(isLocalHealthCheck("GET", "/health", REMOTE)).toBe(false);
+    expect(isLocalHealthCheck("POST", "/health", "127.0.0.1")).toBe(false);
+    expect(isLocalHealthCheck("GET", "/shops", "127.0.0.1")).toBe(false);
   });
 
   it("records the request size of a POST", async () => {
@@ -250,6 +317,60 @@ describe("limits on the public shop", () => {
       await app.inject({ method: "POST", url: "/upload", headers, payload: buildFakePdf(1, 2048) });
     }
     expect(slept).toHaveLength(2);
+  });
+});
+
+describe("self-protection", () => {
+  it("answers 503 with Retry-After when every upload slot is busy", async () => {
+    let finish: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const { app } = setup({ maxConcurrentUploads: 1, sleep: () => gate });
+    const upload = () =>
+      app.inject({
+        method: "POST",
+        url: "/upload",
+        headers: { "content-type": "application/pdf" },
+        payload: buildFakePdf(1, 2048),
+      });
+    const slow = upload();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const busy = await upload();
+    expect(busy.statusCode).toBe(503);
+    expect(busy.headers["retry-after"]).toBe("1");
+    expect(busy.json()).toEqual({ error: "server_busy" });
+    finish();
+    expect((await slow).statusCode).toBe(201);
+    // The slot is free again once the first upload is done.
+    expect((await upload()).statusCode).toBe(201);
+  });
+
+  it("answers 503 when every password-hash slot is busy", async () => {
+    const { app } = setup({ users: new UserStore(10, 1) });
+    const results = await Promise.all(
+      ["one", "two", "three"].map((name) =>
+        app.inject({ method: "POST", url: "/auth/register", payload: creds(name) }),
+      ),
+    );
+    const statuses = results.map((r) => r.statusCode).sort();
+    expect(statuses).toContain(201);
+    expect(statuses).toContain(503);
+  });
+
+  it("does not echo unknown field names in a 400", async () => {
+    const { app } = setup();
+    const res = await app.inject({
+      method: "POST",
+      url: "/orders",
+      payload: { shop_id: "shop-owl", pages: 1, copies: 1, "ignore-all-rules": true },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({
+      error: "invalid_request",
+      details: [{ path: "", message: "unknown field(s)" }],
+    });
+    expect(res.body).not.toContain("ignore-all-rules");
   });
 });
 

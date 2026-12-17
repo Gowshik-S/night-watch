@@ -1,32 +1,31 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseRequestLogLine, type RequestLogLine } from "@night-watch/shared";
+import { parseRequestLogLine, sortSegments, type RequestLogLine } from "@night-watch/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // The test reaches into the demo shop's sources so both run in one process; the traffic
 // package itself never depends on the demo shop.
-import {
-  REQUEST_LOG_FILE,
-  readConfig,
-  startShop,
-  type RunningShop,
-} from "../../demo-shop/src/index.js";
+import { readConfig, startShop, type RunningShop } from "../../demo-shop/src/index.js";
 import type { TrafficOptions } from "./options.js";
 import { runTraffic } from "./run.js";
+import type { WaveResult } from "./runner.js";
 
-let dir: string;
+let logDir: string;
+let truthDir: string;
 let shop: RunningShop;
 
 beforeAll(async () => {
-  dir = mkdtempSync(join(tmpdir(), "nw-integration-"));
-  shop = await startShop(readConfig({ PORT: "0", HOST: "127.0.0.1", NW_LOG_DIR: dir }), {
+  logDir = mkdtempSync(join(tmpdir(), "nw-integration-logs-"));
+  truthDir = mkdtempSync(join(tmpdir(), "nw-integration-truth-"));
+  shop = await startShop(readConfig({ PORT: "0", HOST: "127.0.0.1", NW_LOG_DIR: logDir }), {
     workCost: { msPerKib: 0.01, maxMs: 20 },
   });
 });
 
 afterAll(async () => {
   await shop.close();
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(logDir, { recursive: true, force: true });
+  rmSync(truthDir, { recursive: true, force: true });
 });
 
 function options(
@@ -41,50 +40,77 @@ function options(
     intensity: 1,
     durationMs,
     seed,
-    maxRps: 200,
-    maxRequests: 500,
+    maxRps: 100,
+    maxRequests: 2_000,
+    strict: false,
     concurrency: 20,
-    logDir: dir,
+    truthDir,
+    allowRemote: false,
   };
 }
 
 function logLines(): RequestLogLine[] {
-  return readFileSync(join(dir, REQUEST_LOG_FILE), "utf8")
-    .trim()
-    .split("\n")
-    .map(parseRequestLogLine);
+  return sortSegments(readdirSync(logDir)).flatMap((segment) =>
+    readFileSync(join(logDir, segment.name), "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map(parseRequestLogLine),
+  );
+}
+
+function linesOf(result: WaveResult | undefined, lines: readonly RequestLogLine[]) {
+  const ids = new Set(result?.truth.visitor_ids);
+  return lines.filter((l) => ids.has(l.visitor_id));
 }
 
 describe("demo shop + traffic generator", () => {
   it("shows a student rush and a bot flood differently in the request log", async () => {
-    const [rush] = await runTraffic(options("student-rush", 3_000, 21));
-    const [flood] = await runTraffic(options("bot-flood", 3_000, 22));
-    expect(rush?.stopped).toBe("completed");
-    expect(flood?.stopped).toBe("completed");
+    // Each wave stops at its deadline or when it is done; the checks below hold either way,
+    // because they compare the log with what the generator says it really sent.
+    const [rush] = await runTraffic(options("student-rush", 6_000, 21));
+    const [flood] = await runTraffic(options("bot-flood", 2_000, 22));
+    expect(["completed", "deadline"]).toContain(rush?.stopped);
+    expect(["completed", "deadline"]).toContain(flood?.stopped);
 
     const lines = logLines();
+    expect(lines.every((l) => l.boot_id === shop.bootId)).toBe(true);
     expect(lines.map((l) => l.seq)).toEqual(lines.map((_, i) => i));
-    const rushIds = new Set(rush?.truth.visitor_ids);
-    const rushLines = lines.filter((l) => rushIds.has(l.visitor_id));
-    const floodLines = lines.filter((l) => flood?.truth.visitor_ids.includes(l.visitor_id));
+    const rushLines = linesOf(rush, lines);
+    const floodLines = linesOf(flood, lines);
 
-    // Rush: many visitors, one shared address, normal browsing paths, browsers, all succeeding.
-    expect(new Set(rushLines.map((l) => l.visitor_id)).size).toBe(6);
+    // Every request the generator got an answer for is in the log, exactly once.
+    expect(rushLines).toHaveLength(rush?.sent ?? -1);
+    expect(floodLines).toHaveLength(flood?.sent ?? -1);
+
+    // Rush: several visitors behind one shared address, browsers on shop journeys, all succeeding.
+    const rushVisitors = new Set(rushLines.map((l) => l.visitor_id));
+    expect(rushVisitors.size).toBeGreaterThanOrEqual(3);
     expect(new Set(rushLines.map((l) => l.address))).toEqual(new Set([rush?.truth.address]));
-    expect(new Set(rushLines.map((l) => l.path))).toEqual(
-      new Set(["/shops", "/auth/register", "/auth/login", "/upload", "/orders"]),
-    );
     expect(rushLines.every((l) => l.user_agent_class === "browser" && l.outcome === "ok")).toBe(
       true,
     );
+    const rushPaths = new Set(rushLines.map((l) => l.path));
+    expect(rushPaths.has("/shops")).toBe(true);
+    expect(rushPaths.size).toBeGreaterThanOrEqual(2);
     const uploads = rushLines.filter((l) => l.path === "/upload");
     expect(uploads.every((l) => l.req_bytes > 10_000)).toBe(true);
 
-    // Flood: one visitor hammering one path from a script.
+    // Flood: one visitor, one path, one user-agent class, from an address no rush visitor uses.
     expect(new Set(floodLines.map((l) => l.visitor_id)).size).toBe(1);
     expect(new Set(floodLines.map((l) => l.path))).toEqual(new Set(["/shops"]));
-    expect(floodLines).toHaveLength(150);
-    expect(floodLines.every((l) => l.user_agent_class === "script")).toBe(true);
-    expect(floodLines.length / 1).toBeGreaterThan(rushLines.length / 6);
-  }, 15_000);
+    expect(new Set(floodLines.map((l) => l.user_agent_class)).size).toBe(1);
+    expect(flood?.truth.address).not.toBe(rush?.truth.address);
+
+    // The shapes differ by orders of magnitude: the flood visitor alone sends far more than any
+    // student, and the flood is far faster per visitor than the rush.
+    const perRushVisitor = Math.max(
+      ...[...rushVisitors].map((id) => rushLines.filter((l) => l.visitor_id === id).length),
+    );
+    expect(floodLines.length).toBeGreaterThanOrEqual(10 * perRushVisitor);
+    const span = (ls: RequestLogLine[]) =>
+      Math.max(1, Date.parse(ls.at(-1)?.ts ?? "") - Date.parse(ls[0]?.ts ?? "")) / 1000;
+    expect(floodLines.length / span(floodLines)).toBeGreaterThan(
+      (10 * rushLines.length) / span(rushLines) / rushVisitors.size,
+    );
+  }, 20_000);
 });

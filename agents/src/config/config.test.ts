@@ -28,7 +28,7 @@ describe("readAgentsConfig", () => {
       NW_DB_PATH: "/data/nw.db",
       NW_LOG_DIR: "/logs",
       DEMO_SHOP_INTERNAL_URL: "http://demo-shop:3100",
-      NW_INTERNAL_TOKEN: " a-long-enough-token ",
+      NW_INTERNAL_TOKEN: " a-long-enough-token-0123456789abcdef ",
       NW_MODEL: "anthropic:claude-sonnet-4-6",
       ANTHROPIC_API_KEY: "key",
       NW_MODEL_CALLS_PER_INCIDENT: "3",
@@ -39,7 +39,8 @@ describe("readAgentsConfig", () => {
       dbPath: "/data/nw.db",
       logDir: "/logs",
       internalUrl: "http://demo-shop:3100",
-      internalToken: "a-long-enough-token",
+      internalToken: "a-long-enough-token-0123456789abcdef",
+      internalTokenProblem: undefined,
       model: "anthropic:claude-sonnet-4-6",
       modelDisabledReason: undefined,
       callsPerIncident: 3,
@@ -47,6 +48,12 @@ describe("readAgentsConfig", () => {
       thresholdsFile: "/etc/t.json",
     });
     expect(readAgentsConfig({ NW_INTERNAL_TOKEN: "short" }).internalToken).toBeUndefined();
+    // The same rule as the demo shop: the .env.example placeholder is never used as a token.
+    const placeholder = readAgentsConfig({
+      NW_INTERNAL_TOKEN: "replace-with-the-output-of-openssl-rand-hex-32",
+    });
+    expect(placeholder.internalToken).toBeUndefined();
+    expect(placeholder.internalTokenProblem).toMatch(/placeholder/);
   });
 
   it("rejects a model that is not vendor:model", () => {

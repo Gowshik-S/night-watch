@@ -11,10 +11,52 @@ export type UserAgentClass = (typeof USER_AGENT_CLASSES)[number];
 export const REQUEST_OUTCOMES = ["ok", "limited", "error"] as const;
 export type RequestOutcome = (typeof REQUEST_OUTCOMES)[number];
 
-/** One line of the demo shop's request log (`requests.jsonl`). Agents read only this. */
+/** A demo-shop process start: random, so `seq` from different starts never mix. */
+export const BOOT_ID_PATTERN = /^[0-9a-f]{16}$/;
+export const bootIdSchema = z.string().regex(BOOT_ID_PATTERN, "must be 16 lowercase hex digits");
+
+/**
+ * The request log is a series of segments that are never renamed: `requests-<boot_id>-<n>.jsonl`.
+ * `n` counts up across the whole folder (it carries on after a restart), so sorting by `n` gives
+ * the order the segments were written in. A segment is finished once a later one exists.
+ */
+export const SEGMENT_NAME_PATTERN = /^requests-([0-9a-f]{16})-(\d{8})\.jsonl$/;
+export const MAX_SEGMENT_NUMBER = 99_999_999;
+
+export interface SegmentName {
+  readonly name: string;
+  readonly bootId: string;
+  readonly n: number;
+}
+
+export function segmentName(bootId: string, n: number): string {
+  if (!BOOT_ID_PATTERN.test(bootId)) throw new Error("segmentName: bad boot_id");
+  if (!Number.isInteger(n) || n < 0 || n > MAX_SEGMENT_NUMBER)
+    throw new Error("segmentName: bad segment number");
+  return `requests-${bootId}-${String(n).padStart(8, "0")}.jsonl`;
+}
+
+/** Parses a segment file name, or undefined for any other file. */
+export function parseSegmentName(name: string): SegmentName | undefined {
+  const match = SEGMENT_NAME_PATTERN.exec(name);
+  if (match?.[1] === undefined || match[2] === undefined) return undefined;
+  return { name, bootId: match[1], n: Number(match[2]) };
+}
+
+/** Segment file names in write order (by `n`; ties, which never happen, by name). */
+export function sortSegments(names: readonly string[]): SegmentName[] {
+  return names
+    .map(parseSegmentName)
+    .filter((s): s is SegmentName => s !== undefined)
+    .sort((a, b) => a.n - b.n || a.name.localeCompare(b.name));
+}
+
+/** One line of the demo shop's request log (a segment). Agents read only this. */
 export const requestLogLineSchema = z.strictObject({
   /** When the response finished. */
   ts: isoTimestampSchema,
+  /** Which demo-shop process wrote the line. `(boot_id, seq)` is unique. */
+  boot_id: bootIdSchema,
   /** Write order within one demo-shop process. Order by this, not by `ts`. */
   seq: z.int().nonnegative(),
   visitor_id: identifierSchema,

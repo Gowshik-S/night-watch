@@ -1,6 +1,17 @@
 import { TRAFFIC_PATTERNS } from "@night-watch/shared";
 import { describe, expect, it } from "vitest";
-import { MIXED_ADDRESS, SCANNER_PATHS, planWave, requestCount, type WavePlan } from "./patterns.js";
+import {
+  AddressPool,
+  BROWSER_AGENTS,
+  FLOOD_REQUESTS_PER_INTENSITY,
+  MIXED_ADDRESS,
+  SCANNER_AGENT,
+  SCANNER_PATHS,
+  SCRIPT_AGENTS,
+  planWave,
+  requestCount,
+  type WavePlan,
+} from "./patterns.js";
 import { createRng, deriveSeed } from "./rng.js";
 
 const options = { durationMs: 180_000, intensity: 2 };
@@ -69,15 +80,42 @@ describe("traffic patterns", () => {
     expect(longest).toBeLessThanOrEqual(200);
   });
 
-  it("bot-flood: one script visitor hammering one cheap path with no pauses", () => {
+  it("bot-flood: one visitor hammering one cheap path with no pauses, thousands of times", () => {
     const wave = plan("bot-flood");
     expect(wave.visitors).toHaveLength(1);
     const [bot] = wave.visitors;
-    expect(bot?.userAgent).not.toMatch(/^Mozilla/);
-    expect(bot?.requests).toHaveLength(300);
+    expect([...SCRIPT_AGENTS, ...BROWSER_AGENTS]).toContain(bot?.userAgent);
+    expect(bot?.requests).toHaveLength(2 * FLOOD_REQUESTS_PER_INTENSITY);
+    // At the default intensity (3) a flood plans thousands of requests.
+    expect(
+      requestCount(planWave("bot-flood", createRng(1), { durationMs: 60_000, intensity: 3 })),
+    ).toBe(3000);
     expect(
       bot?.requests.every((r) => r.method === "GET" && r.path === "/shops" && r.delayMs === 0),
     ).toBe(true);
+  });
+
+  it("bot-flood and scanner: some send browser user agents, so no single header rule catches all", () => {
+    const agents = (pattern: "bot-flood" | "scanner") =>
+      new Set(
+        Array.from({ length: 40 }, (_, seed) => plan(pattern, seed).visitors[0]?.userAgent ?? ""),
+      );
+    const flood = [...agents("bot-flood")];
+    expect(flood.some((a) => (BROWSER_AGENTS as readonly string[]).includes(a))).toBe(true);
+    expect(flood.some((a) => (SCRIPT_AGENTS as readonly string[]).includes(a))).toBe(true);
+    const scan = [...agents("scanner")];
+    expect(scan).toContain(SCANNER_AGENT);
+    expect(scan.some((a) => (BROWSER_AGENTS as readonly string[]).includes(a))).toBe(true);
+  });
+
+  it("address pool: documentation ranges only, every range used, never the same address twice", () => {
+    const pool = new AddressPool(createRng(5));
+    const addresses = Array.from({ length: AddressPool.SIZE }, () => pool.next());
+    expect(addresses.every((a) => DOC_ADDRESS.test(a))).toBe(true);
+    expect(new Set(addresses).size).toBe(AddressPool.SIZE);
+    expect(new Set(addresses.map((a) => a.split(".").slice(0, -1).join("."))).size).toBe(3);
+    // Once all are used, the pool starts over rather than failing.
+    expect(pool.next()).toMatch(DOC_ADDRESS);
   });
 
   it("scanner: probes known secret files first, then guesses admin paths", () => {

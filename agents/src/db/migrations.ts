@@ -135,4 +135,31 @@ CREATE INDEX events_incident ON events (incident_id);
 ${appendOnly("events")}
 `;
 
-export const MIGRATIONS: readonly Migration[] = [{ version: 1, name: "core tables", sql: V1 }];
+/**
+ * The request log became never-renamed segments (`requests-<boot_id>-<n>.jsonl`), so the cursor is
+ * now a segment name and byte offset. An old inode-based cursor can't point into the new files, so
+ * the table is recreated empty. `log_boots` holds the highest `seq` counted per demo-shop boot, so
+ * a line read twice (same boot_id and seq) is never counted twice.
+ */
+const V2 = `
+DROP TABLE log_cursor;
+CREATE TABLE log_cursor (
+  id INTEGER PRIMARY KEY,
+  file TEXT NOT NULL UNIQUE,
+  segment TEXT NOT NULL,
+  byte_offset INTEGER NOT NULL CHECK (byte_offset >= 0),
+  updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE log_boots (
+  id INTEGER PRIMARY KEY,
+  boot_id TEXT NOT NULL UNIQUE,
+  max_seq INTEGER NOT NULL CHECK (max_seq >= 0),
+  updated_at TEXT NOT NULL
+) STRICT;
+`;
+
+export const MIGRATIONS: readonly Migration[] = [
+  { version: 1, name: "core tables", sql: V1 },
+  { version: 2, name: "segment log cursor", sql: V2 },
+];

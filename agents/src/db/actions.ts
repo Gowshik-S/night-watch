@@ -166,6 +166,16 @@ export function dueToExpire(db: Db, nowMs: number): ActionRecord[] {
     .map(toAction);
 }
 
+/** Applied limits that have not expired yet, oldest first. */
+export function stillValid(db: Db, nowMs: number): ActionRecord[] {
+  return db
+    .prepare(
+      `${SELECT} WHERE status = 'done' AND expires_at_ms IS NOT NULL AND expires_at_ms > ? ORDER BY id`,
+    )
+    .all(nowMs)
+    .map(toAction);
+}
+
 /** How many of an incident's limits are still applied or being applied. */
 export function activeActionCount(db: Db, incidentId: number): number {
   const row = db

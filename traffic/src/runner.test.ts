@@ -10,11 +10,27 @@ import { afterEach, describe, expect, it } from "vitest";
 import { RateLimiter, RequestBudget, Semaphore } from "./limiter.js";
 import type { TrafficOptions } from "./options.js";
 import type { PlannedRequest, VisitorPlan, WavePlan } from "./patterns.js";
-import { planRun, runTraffic, waveId } from "./run.js";
-import { buildInit, runWave, stopReason, type FetchLike, type RunContext } from "./runner.js";
+import { decideBudget, newRunId, planRun, prepareRun, runTraffic, waveId } from "./run.js";
+import {
+  buildInit,
+  runWave,
+  stopReason,
+  type FetchLike,
+  type RunContext,
+  type WaveIdentity,
+} from "./runner.js";
 import { planSchedule, scheduleTimings } from "./schedule.js";
 import { createRng } from "./rng.js";
 import { TRUTH_FILE, appendTruth } from "./truth.js";
+
+const ID: WaveIdentity = { runId: "run-test", waveId: "wave-1" };
+
+function truthLines(dir: string): TrafficTruthLine[] {
+  return readFileSync(join(dir, TRUTH_FILE), "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => trafficTruthLineSchema.parse(JSON.parse(line)));
+}
 
 interface Call {
   readonly url: string;
@@ -102,12 +118,17 @@ describe("buildInit", () => {
 describe("runWave", () => {
   it("sends every request, counts statuses and builds the truth line", async () => {
     const { calls, fetch } = recordingFetch(404);
+    const started: TrafficTruthLine[] = [];
     const result = await runWave(
-      "wave-1",
+      ID,
       wave([visitor([get("/a"), get("/b")]), visitor([get("/c")], "v-2")]),
       5_000,
       context(fetch),
+      (line) => started.push(line),
     );
+    expect(started).toEqual([
+      expect.objectContaining({ event: "started", run_id: "run-test", wave_id: "wave-1" }),
+    ]);
     expect(calls.map((c) => c.url).sort()).toEqual([
       "http://127.0.0.1:3000/a",
       "http://127.0.0.1:3000/b",
@@ -120,28 +141,67 @@ describe("runWave", () => {
       stopped: "completed",
     });
     expect(trafficTruthLineSchema.parse(result.truth)).toMatchObject({
+      event: "ended",
+      run_id: "run-test",
       wave_id: "wave-1",
       pattern: "bot-flood",
       visitor_ids: ["v-1", "v-2"],
       address: "203.0.113.5",
       expected_verdict: "attack",
+      sent: 3,
+      failed: 0,
     });
+  });
+
+  it("lists only the visitors that actually sent requests", async () => {
+    const { fetch } = recordingFetch();
+    const late = { ...visitor([get("/late")], "v-late"), startMs: 5_000 };
+    const result = await runWave(
+      ID,
+      wave([visitor([get("/a")]), late, visitor([], "v-idle")]),
+      50,
+      context(fetch),
+    );
+    expect(result.truth.visitor_ids).toEqual(["v-1"]);
+  });
+
+  it("keeps the global rate cap across many visitors at once", async () => {
+    const times: number[] = [];
+    const fetch: FetchLike = () => {
+      times.push(Date.now());
+      return Promise.resolve(new Response("{}"));
+    };
+    const visitors = Array.from({ length: 30 }, (_, i) =>
+      visitor([get("/a"), get("/b")], `v-${String(i)}`),
+    );
+    const started = Date.now();
+    const result = await runWave(
+      ID,
+      wave(visitors),
+      10_000,
+      context(fetch, { limiter: new RateLimiter(100), concurrency: new Semaphore(30) }),
+    );
+    expect(result.sent).toBe(60);
+    // 60 requests at 100/s: the last can't start before ~590 ms, however many visitors run at once
+    // (without the shared limiter, 30 visitors x 2 requests would all go out at once).
+    expect(Math.max(...times) - started).toBeGreaterThanOrEqual(560);
   });
 
   it("counts requests that fail without a response", async () => {
     const result = await runWave(
-      "w",
+      ID,
       wave([visitor([get("/a")])]),
       5_000,
       context(() => Promise.reject(new Error("refused"))),
     );
     expect(result).toMatchObject({ sent: 0, failed: 1, stopped: "completed" });
+    expect(result.truth.visitor_ids).toEqual(["v-1"]);
   });
 
   it("stops at the request budget", async () => {
     const { calls, fetch } = recordingFetch();
     const result = await runWave(
-      "w",
+      ID,
       wave([visitor([get("/a"), get("/b"), get("/c")])]),
       5_000,
       context(fetch, { budget: new RequestBudget(2) }),
@@ -153,7 +213,7 @@ describe("runWave", () => {
   it("stops at the wave deadline", async () => {
     const { calls, fetch } = recordingFetch();
     const result = await runWave(
-      "w",
+      ID,
       wave([visitor([get("/a"), get("/b", 5_000)])]),
       50,
       context(fetch),
@@ -167,13 +227,14 @@ describe("runWave", () => {
     stop.abort();
     const { calls, fetch } = recordingFetch();
     const result = await runWave(
-      "w",
+      ID,
       wave([visitor([get("/a")])]),
       5_000,
       context(fetch, { signal: stop.signal }),
     );
     expect(calls).toHaveLength(0);
     expect(result.stopped).toBe("aborted");
+    expect(result.truth.visitor_ids).toEqual([]);
   });
 
   it("names stop reasons by priority", () => {
@@ -216,41 +277,43 @@ describe("schedule", () => {
 
 describe("truth file", () => {
   it("appends valid lines and refuses invalid ones", () => {
-    const dir = join(tempDir(), "logs");
+    const dir = join(tempDir(), "truth");
     const line: TrafficTruthLine = {
-      wave_id: "wave-1",
+      event: "ended",
+      run_id: "run-1",
+      wave_id: "run-1-0-quiet",
       pattern: "quiet",
       started_at: "2026-01-01T00:00:00.000Z",
       ended_at: "2026-01-01T00:01:00.000Z",
       visitor_ids: ["v-1"],
       address: "mixed",
       expected_verdict: "normal",
+      sent: 1,
+      failed: 0,
     };
     appendTruth(dir, line);
-    appendTruth(dir, { ...line, wave_id: "wave-2" });
-    const lines = readFileSync(join(dir, TRUTH_FILE), "utf8").trim().split("\n");
-    expect(lines.map((l) => trafficTruthLineSchema.parse(JSON.parse(l)).wave_id)).toEqual([
-      "wave-1",
-      "wave-2",
-    ]);
+    appendTruth(dir, { ...line, wave_id: "run-1-1-quiet" });
+    expect(truthLines(dir).map((l) => l.wave_id)).toEqual(["run-1-0-quiet", "run-1-1-quiet"]);
     expect(() => {
-      appendTruth(dir, { ...line, visitor_ids: [] });
+      appendTruth(dir, { ...line, sent: -1 });
     }).toThrow();
   });
 });
 
 describe("runTraffic", () => {
-  const base = (logDir: string): TrafficOptions => ({
-    target: new URL("http://127.0.0.1:3000"),
+  const base = (truthDir: string): TrafficOptions => ({
+    target: new URL("http://127.0.0.1:8080"),
     pattern: "scanner",
     schedule: false,
     intensity: 1,
     durationMs: 10_000,
     seed: 3,
-    maxRps: 500,
+    maxRps: 100,
     maxRequests: 1000,
+    strict: false,
     concurrency: 5,
-    logDir,
+    truthDir,
+    allowRemote: false,
   });
 
   it("plans one wave for a pattern and a seeded sequence for a schedule", () => {
@@ -260,24 +323,100 @@ describe("runTraffic", () => {
     const scheduled = { ...base("x"), pattern: undefined, schedule: true, durationMs: 3_600_000 };
     expect(planRun(scheduled).length).toBeGreaterThan(1);
     expect(planRun(scheduled)).toEqual(planRun(scheduled));
-    expect(waveId(3, 0, "quiet")).toBe("wave-3-0-quiet");
+    expect(waveId("run-ab12cd34", 0, "quiet")).toBe("run-ab12cd34-0-quiet");
+    expect(newRunId()).toMatch(/^run-[0-9a-f]{8}$/);
+    expect(newRunId()).not.toBe(newRunId());
   });
 
-  it("runs a wave and writes its truth line", async () => {
+  it("plans a whole run up front, deterministically, with a separate address per wave", () => {
+    const scheduled = { ...base("x"), pattern: undefined, schedule: true, durationMs: 3_600_000 };
+    const a = prepareRun(scheduled, "run-a");
+    expect(prepareRun(scheduled, "run-a")).toEqual(a);
+    expect(a.plannedRequests).toBe(
+      a.waves.reduce((n, w) => n + w.plan.visitors.reduce((m, v) => m + v.requests.length, 0), 0),
+    );
+    expect(a.waves.every((w) => w.waveId.startsWith("run-a-"))).toBe(true);
+    const addresses = a.waves.flatMap((w) => [...new Set(w.plan.visitors.map((v) => v.address))]);
+    expect(new Set(addresses).size).toBe(addresses.length);
+    // Attack waves don't all come from one range.
+    const attackRanges = new Set(
+      a.waves
+        .filter((w) => w.wave.pattern !== "quiet" && w.wave.pattern !== "student-rush")
+        .map((w) => w.plan.address.split(".").slice(0, 3).join(".")),
+    );
+    expect(attackRanges.size).toBeGreaterThan(1);
+  });
+
+  it("sizes the budget so a 6-hour schedule is not cut short", () => {
+    const night = {
+      ...base("x"),
+      pattern: undefined,
+      schedule: true,
+      intensity: 3,
+      durationMs: 6 * 60 * 60 * 1000,
+      maxRequests: undefined,
+    };
+    const planned = prepareRun(night, "run-n").plannedRequests;
+    expect(planned).toBeGreaterThan(5_000);
+    const budget = decideBudget(planned, undefined, false);
+    expect(budget).toMatchObject({ planned, warning: undefined, refuse: false });
+    expect(budget.budget).toBeGreaterThanOrEqual(planned);
+    expect(budget.budget).toBeLessThanOrEqual(Math.ceil(planned * 1.1) + 10);
+  });
+
+  it("warns about an explicit budget below the plan, and refuses it with --strict", () => {
+    expect(decideBudget(8_000, 10_000, true)).toEqual({
+      budget: 10_000,
+      planned: 8_000,
+      warning: undefined,
+      refuse: false,
+    });
+    const short = decideBudget(8_000, 5_000, false);
+    expect(short).toMatchObject({ budget: 5_000, refuse: false });
+    expect(short.warning).toMatch(/5000 is below the 8000 requests planned/);
+    expect(decideBudget(8_000, 5_000, true).refuse).toBe(true);
+    expect(decideBudget(20_000_000, undefined, false).budget).toBe(10_000_000);
+  });
+
+  it("runs a wave and writes its started and ended truth lines", async () => {
     const dir = tempDir();
     const { calls, fetch } = recordingFetch(404);
     const seen: string[] = [];
+    const prepared = prepareRun({ ...base(dir), pattern: "scanner" }, "run-5c4e");
     const results = await runTraffic(
       { ...base(dir), pattern: "scanner" },
-      { fetch, onWave: (r) => seen.push(r.truth.wave_id) },
+      { fetch, prepared, onWave: (r) => seen.push(r.truth.wave_id) },
     );
     expect(calls.map((c) => new URL(c.url).pathname)).toContain("/.env");
     expect(results).toHaveLength(1);
-    expect(seen).toEqual(["wave-3-0-scanner"]);
-    const truth = trafficTruthLineSchema.parse(
-      JSON.parse(readFileSync(join(dir, TRUTH_FILE), "utf8")),
-    );
-    expect(truth).toMatchObject({ pattern: "scanner", expected_verdict: "attack" });
+    expect(seen).toEqual(["run-5c4e-0-scanner"]);
+    const [started, ended] = truthLines(dir);
+    expect(started).toMatchObject({
+      event: "started",
+      run_id: "run-5c4e",
+      wave_id: "run-5c4e-0-scanner",
+      pattern: "scanner",
+      expected_verdict: "attack",
+    });
+    expect(ended).toMatchObject({
+      event: "ended",
+      wave_id: "run-5c4e-0-scanner",
+      sent: calls.length,
+      visitor_ids: [results[0]?.truth.visitor_ids[0]],
+    });
+  });
+
+  it("gives every run its own run ID, so the same seed never repeats a wave ID", async () => {
+    const dir = tempDir();
+    const { fetch } = recordingFetch(404);
+    const quick = { ...base(dir), durationMs: 100 };
+    await runTraffic(quick, { fetch });
+    await runTraffic(quick, { fetch });
+    const ids = truthLines(dir)
+      .filter((l) => l.event === "ended")
+      .map((l) => l.wave_id);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
   });
 
   it("stops the whole run at the request budget", async () => {
@@ -289,6 +428,7 @@ describe("runTraffic", () => {
     );
     expect(calls).toHaveLength(7);
     expect(results[0]?.stopped).toBe("budget");
+    expect(truthLines(dir).map((l) => l.event)).toEqual(["started", "ended"]);
   });
 
   it("runs a short schedule of several waves", async () => {

@@ -1,5 +1,11 @@
 import type { AgentWorkflowCheckpoint } from "@future-agi/omega-core";
-import type { Analysis, Limit, LimitRequest, Proposal } from "@night-watch/shared";
+import type {
+  ActionStateResponse,
+  Analysis,
+  Limit,
+  LimitRequest,
+  Proposal,
+} from "@night-watch/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { listActions } from "../db/actions.js";
 import type { Db } from "../db/database.js";
@@ -27,10 +33,19 @@ class CountingShop implements LimitsClient {
   readonly puts: LimitRequest[] = [];
   put(_visitorId: string, request: LimitRequest): Promise<PutOutcome> {
     this.puts.push(request);
-    return Promise.resolve({ status: "applied" });
+    return Promise.resolve({ status: "applied", state: "active" });
   }
-  list(): Promise<Limit[]> {
-    return Promise.resolve([]);
+  list(): Promise<{ boot_id: string; limits: Limit[] }> {
+    return Promise.resolve({ boot_id: "0000000000000000", limits: [] });
+  }
+  byAction(actionId: string): Promise<ActionStateResponse> {
+    return Promise.resolve({
+      boot_id: "0000000000000000",
+      action_id: actionId,
+      state: "unknown",
+      applied: false,
+      limit: null,
+    });
   }
 }
 

@@ -17,6 +17,10 @@ export const EVENT_TYPES = [
   "fix_requested",
   "model_call",
   "workflow_failed",
+  "shop_boot_seen",
+  "shop_restarted",
+  "action_reapplied",
+  "action_reapply_failed",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
@@ -62,6 +66,22 @@ export function appendEvent(db: Db, event: NewEvent, nowMs: number): number {
       );
     return Number(result.lastInsertRowid);
   });
+}
+
+/** The demo shop's boot ID as last recorded (by a `shop_boot_seen` or `shop_restarted` event). */
+export function lastShopBootId(db: Db): string | undefined {
+  const row = db
+    .prepare(
+      `SELECT data FROM events WHERE type IN ('shop_boot_seen', 'shop_restarted')
+       ORDER BY id DESC LIMIT 1`,
+    )
+    .get();
+  if (row === undefined) return undefined;
+  const data = z
+    .object({ data: z.string() })
+    .transform((r) => z.object({ boot_id: z.string() }).loose().safeParse(JSON.parse(r.data)))
+    .parse(row);
+  return data.success ? data.data.boot_id : undefined;
 }
 
 /** Events in sequence order, optionally only one type or one incident. */

@@ -1,23 +1,42 @@
-import { buildFakePdf } from "@night-watch/shared";
+import {
+  DEFAULT_LOG_SEGMENTS_KEPT,
+  DEFAULT_LOG_SEGMENT_BYTES,
+  MIN_TOKEN_LENGTH,
+  buildFakePdf,
+} from "@night-watch/shared";
+import { z } from "zod";
 import { describe, expect, it } from "vitest";
 import { SHOPS, findShop, orderSchema, priceCents } from "./catalog.js";
-import { MIN_TOKEN_LENGTH, readConfig } from "./config.js";
-import { HttpError, errorBody, statusOf, validate } from "./http.js";
+import { readConfig } from "./config.js";
+import { HttpError, describeIssue, errorBody, statusOf, validate } from "./http.js";
 import { MAX_PAGES, countPages, fileId, isPdf, simulatedWorkMs } from "./pdf.js";
-import { addressFrom, classifyUserAgent, visitorIdFrom } from "./visitor.js";
+import { BusyError, TrySemaphore } from "./semaphore.js";
+import {
+  ConnectionIds,
+  addressFrom,
+  classifyUserAgent,
+  isLoopback,
+  visitorIdFrom,
+} from "./visitor.js";
 
 describe("config", () => {
   it("has safe defaults", () => {
     const config = readConfig({});
     expect(config).toMatchObject({
       port: 3000,
-      host: "0.0.0.0",
+      host: "127.0.0.1",
       internalHost: "127.0.0.1",
       internalPort: 3100,
       internalToken: undefined,
+      internalTokenProblem: "NW_INTERNAL_TOKEN is not set",
       logDir: "logs",
-      logMaxFiles: 5,
+      logMaxBytes: DEFAULT_LOG_SEGMENT_BYTES,
+      logMaxFiles: DEFAULT_LOG_SEGMENTS_KEPT,
       slowDownMax: 5,
+      maxConcurrentUploads: 8,
+      maxConcurrentHashes: 4,
+      requestTimeoutMs: 15_000,
+      connectionTimeoutMs: 30_000,
     });
   });
 
@@ -37,26 +56,60 @@ describe("config", () => {
       internalToken: token,
       logDir: "/tmp/nw",
       uploadMaxBytes: 2048,
-      host: "0.0.0.0",
+      host: "127.0.0.1",
+      internalTokenProblem: undefined,
     });
   });
 
-  it("ignores a token that is too short and rejects bad numbers", () => {
+  it("ignores a short or placeholder token and rejects bad numbers", () => {
     expect(readConfig({ NW_INTERNAL_TOKEN: "short" }).internalToken).toBeUndefined();
+    expect(readConfig({ NW_INTERNAL_TOKEN: "t".repeat(MIN_TOKEN_LENGTH - 1) })).toMatchObject({
+      internalToken: undefined,
+      internalTokenProblem: expect.stringMatching(/at least 32/) as unknown,
+    });
+    // The value .env.example ships with must never open the internal API.
+    const placeholder = readConfig({
+      NW_INTERNAL_TOKEN: "replace-with-the-output-of-openssl-rand-hex-32",
+    });
+    expect(placeholder.internalToken).toBeUndefined();
+    expect(placeholder.internalTokenProblem).toMatch(/placeholder/);
     expect(() => readConfig({ NW_LOG_MAX_FILES: "0" })).toThrow();
     expect(() => readConfig({ NW_SLOW_DOWN_MAX: "many" })).toThrow();
   });
 });
 
 describe("visitor headers", () => {
-  it("reads visitor IDs and addresses with fallbacks", () => {
-    expect(visitorIdFrom("v-1a2b")).toBe("v-1a2b");
-    expect(visitorIdFrom(["v-1", "v-2"])).toBe("v-1");
-    expect(visitorIdFrom(undefined)).toBe("anonymous");
-    expect(visitorIdFrom("  ")).toBe("anonymous");
-    expect(visitorIdFrom("bad id\n")).toBe("invalid");
+  it("reads visitor IDs and addresses, falling back to the connection's own ID", () => {
+    expect(visitorIdFrom("v-1a2b", "c1")).toBe("v-1a2b");
+    expect(visitorIdFrom(["v-1", "v-2"], "c1")).toBe("v-1");
+    expect(visitorIdFrom(undefined, "c1")).toBe("anon-c1");
+    expect(visitorIdFrom("  ", "c2")).toBe("anon-c2");
+    expect(visitorIdFrom("bad id\n", "c3")).toBe("invalid-c3");
     expect(addressFrom("203.0.113.10")).toBe("203.0.113.10");
     expect(addressFrom(undefined)).toBe("direct");
+    expect(addressFrom("a b")).toBe("invalid");
+  });
+
+  it("gives each connection its own stable ID under the boot prefix", () => {
+    const ids = new ConnectionIds("0123456789abcdef");
+    const a = {};
+    const b = {};
+    expect(ids.idFor(a)).toBe("01234567-1");
+    expect(ids.idFor(b)).toBe("01234567-2");
+    expect(ids.idFor(a)).toBe("01234567-1");
+  });
+
+  it.each([
+    ["127.0.0.1", true],
+    ["127.9.8.7", true],
+    ["::1", true],
+    ["::ffff:127.0.0.1", true],
+    ["10.0.0.1", false],
+    ["::ffff:10.0.0.1", false],
+    ["0.0.0.0", false],
+    [undefined, false],
+  ])("treats %s as loopback: %s", (ip, expected) => {
+    expect(isLoopback(ip)).toBe(expected);
   });
 
   it.each([
@@ -168,5 +221,38 @@ describe("http helpers", () => {
         details: expect.arrayContaining([expect.objectContaining({ path: "pages" })]) as unknown,
       });
     }
+  });
+
+  it("never echoes unknown key names or record keys back to the client", () => {
+    const schema = z.strictObject({ a: z.string(), tags: z.record(z.string().max(3), z.int()) });
+    const result = schema.safeParse({
+      a: "x",
+      tags: { "<script>evil</script>": 1 },
+      "ignore-previous-instructions": true,
+    });
+    expect(result.success).toBe(false);
+    const issues = result.error?.issues.map(describeIssue) ?? [];
+    expect(issues).toContainEqual({ path: "", message: "unknown field(s)" });
+    expect(JSON.stringify(issues)).not.toMatch(/ignore-previous|script/);
+    expect(
+      describeIssue({ code: "custom", path: ["list", 2, "x"], message: "bad", input: 1 }),
+    ).toEqual({ path: "list.[].x", message: "bad" });
+  });
+});
+
+describe("try semaphore", () => {
+  it("hands out at most max slots and frees each slot once", async () => {
+    const slots = new TrySemaphore(1);
+    const release = slots.tryAcquire();
+    expect(release).toBeDefined();
+    expect(slots.tryAcquire()).toBeUndefined();
+    release?.();
+    release?.();
+    expect(slots.inUse).toBe(0);
+    await expect(slots.run(() => Promise.resolve(7))).resolves.toBe(7);
+    const held = slots.tryAcquire();
+    await expect(slots.run(() => Promise.resolve(1))).rejects.toBeInstanceOf(BusyError);
+    held?.();
+    expect(errorBody(new BusyError(), 503)).toEqual({ error: "server_busy" });
   });
 });

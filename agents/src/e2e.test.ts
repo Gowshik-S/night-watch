@@ -19,9 +19,10 @@ import {
   testThresholds,
 } from "./testing/support.js";
 
-const TOKEN = "e2e-internal-token-0123456789";
+const TOKEN = "e2e-internal-token-0123456789-abcdefghij";
 
 let logDir: string;
+let truthDir: string;
 let shop: RunningShop;
 let app: NightWatchApp;
 
@@ -40,12 +41,13 @@ const model = scriptedAgents({
         attack_type: null,
         evidence: `${String(s.visitors)} visitors browsing normally.`,
       };
-    if (s?.user_agent === "script" && s.top_path_share >= 0.8)
+    // Bot floods may send a browser user agent, so judge by shape: one visitor, one path.
+    if (s?.visitors === 1 && s.top_path_share >= 0.8)
       return {
         verdict: "attack",
         confidence: 0.92,
         attack_type: "flood",
-        evidence: `${String(s.rps)} requests/s on one path from a script.`,
+        evidence: `${String(s.rps)} requests/s on one path from one visitor.`,
       };
     return {
       verdict: "unclear",
@@ -63,6 +65,7 @@ const model = scriptedAgents({
 
 beforeAll(async () => {
   logDir = tempDir("nw-e2e-logs-");
+  truthDir = tempDir("nw-e2e-truth-");
   shop = await startShop(
     readConfig({
       PORT: "0",
@@ -101,10 +104,12 @@ function traffic(
     intensity,
     durationMs,
     seed,
-    maxRps: 300,
+    maxRps: 100,
     maxRequests: 1_000,
+    strict: false,
     concurrency: 20,
-    logDir,
+    truthDir,
+    allowRemote: false,
   });
 }
 

@@ -1,4 +1,9 @@
-import { EXPECTED_VERDICT, buildFakePdf, type TrafficTruthLine } from "@night-watch/shared";
+import {
+  EXPECTED_VERDICT,
+  buildFakePdf,
+  type WaveEndedLine,
+  type WaveStartedLine,
+} from "@night-watch/shared";
 import { sleep, type RateLimiter, type RequestBudget, type Semaphore } from "./limiter.js";
 import type { PlannedRequest, VisitorPlan, WavePlan } from "./patterns.js";
 
@@ -14,10 +19,17 @@ export interface RunContext {
   readonly signal: AbortSignal;
 }
 
+/** Which run and wave this is, for the truth lines. */
+export interface WaveIdentity {
+  readonly runId: string;
+  readonly waveId: string;
+}
+
 export type StopReason = "completed" | "deadline" | "budget" | "aborted";
 
 export interface WaveResult {
-  readonly truth: TrafficTruthLine;
+  /** The wave's `ended` truth line. */
+  readonly truth: WaveEndedLine;
   /** Requests that got a response. */
   readonly sent: number;
   /** Requests that failed without a response (connection refused and similar). */
@@ -31,6 +43,8 @@ interface Stats {
   failed: number;
   budgetHit: boolean;
   readonly statuses: Record<string, number>;
+  /** Visitors with at least one request that reached the network. */
+  readonly active: Set<string>;
 }
 
 /** Headers and body for one planned request. */
@@ -75,11 +89,13 @@ async function send(
     );
     await response.arrayBuffer();
     stats.sent += 1;
+    stats.active.add(visitor.visitorId);
     const key = String(response.status);
     stats.statuses[key] = (stats.statuses[key] ?? 0) + 1;
   } catch (error) {
     if (signal.aborted) throw error;
     stats.failed += 1;
+    stats.active.add(visitor.visitorId);
   }
 }
 
@@ -109,17 +125,37 @@ async function runVisitor(
   }
 }
 
+/** The `started` truth line for a wave. */
+export function startedLine(
+  identity: WaveIdentity,
+  plan: WavePlan,
+  startedAt: Date,
+): WaveStartedLine {
+  return {
+    event: "started",
+    run_id: identity.runId,
+    wave_id: identity.waveId,
+    pattern: plan.pattern,
+    started_at: startedAt.toISOString(),
+    address: plan.address,
+    expected_verdict: EXPECTED_VERDICT[plan.pattern],
+  };
+}
+
 /**
  * Sends one wave: every visitor runs its journey in parallel, within the global rate limit,
  * concurrency cap and request budget. Stops at `durationMs`, on the budget, or on the run's signal.
+ * `onStarted` gets the wave's `started` line before the first request.
  */
 export async function runWave(
-  waveId: string,
+  identity: WaveIdentity,
   plan: WavePlan,
   durationMs: number,
   ctx: RunContext,
+  onStarted?: (line: WaveStartedLine) => void,
 ): Promise<WaveResult> {
-  const startedAt = new Date();
+  const started = startedLine(identity, plan, new Date());
+  onStarted?.(started);
   const wave = new AbortController();
   const stopWave = (): void => {
     wave.abort();
@@ -127,7 +163,7 @@ export async function runWave(
   const deadline = setTimeout(stopWave, durationMs);
   ctx.signal.addEventListener("abort", stopWave, { once: true });
   if (ctx.signal.aborted) stopWave();
-  const stats: Stats = { sent: 0, failed: 0, budgetHit: false, statuses: {} };
+  const stats: Stats = { sent: 0, failed: 0, budgetHit: false, statuses: {}, active: new Set() };
   try {
     await Promise.all(
       plan.visitors.map((visitor) => runVisitor(visitor, ctx, wave.signal, stats, stopWave)),
@@ -136,15 +172,18 @@ export async function runWave(
     clearTimeout(deadline);
     ctx.signal.removeEventListener("abort", stopWave);
   }
+  // Only visitors that really sent something, in plan order.
+  const visitorIds = [
+    ...new Set(plan.visitors.map((v) => v.visitorId).filter((id) => stats.active.has(id))),
+  ];
   return {
     truth: {
-      wave_id: waveId,
-      pattern: plan.pattern,
-      started_at: startedAt.toISOString(),
+      ...started,
+      event: "ended",
       ended_at: new Date().toISOString(),
-      visitor_ids: [...new Set(plan.visitors.map((visitor) => visitor.visitorId))],
-      address: plan.address,
-      expected_verdict: EXPECTED_VERDICT[plan.pattern],
+      visitor_ids: visitorIds,
+      sent: stats.sent,
+      failed: stats.failed,
     },
     sent: stats.sent,
     failed: stats.failed,
