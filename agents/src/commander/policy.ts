@@ -11,6 +11,9 @@ import type { IncidentSignals } from "../sentinel/signals.js";
 /** The plain-code rules that can change the Commander's proposal. */
 export const POLICY_RULES = {
   decoy_allows_trap: "a decoy page was hit, so a trap is allowed",
+  decoy_key_rotates: "the fake decoy key was used, so it is replaced with a new one",
+  address_never_trapped:
+    "a shared address is never trapped as a whole; only the visitor who touched a decoy is",
   unclear_never_blocks: "an unclear verdict never blocks anyone",
   real_rush_never_blocks: "a real rush is never blocked",
   low_confidence_never_blocks: "confidence too low to block",
@@ -103,6 +106,10 @@ function downgrade(
     rules.push("shared_browsing_never_trapped");
     return "slow_down";
   }
+  if (action === "trap" && incident.subjectKind === "address") {
+    rules.push("address_never_trapped");
+    return "watch";
+  }
   return action;
 }
 
@@ -125,7 +132,8 @@ function durationFor(
 
 /**
  * Decides the final action from the Commander's proposal. Pure plain code that overrides the AI:
- * - a decoy hit always allows `trap` (except on a shared, browsing address, which is never trapped);
+ * - a decoy hit or decoy key use always allows `trap` for that visitor, and a decoy key use also
+ *   replaces the key (`decoy_key_rotates`); an address is never trapped as a whole;
  * - `unclear` never blocks (becomes `watch`, or `escalate` instead of a fix);
  * - a real rush is never blocked, and nothing is blocked below the confidence threshold;
  * - a shared address whose visitors are browsing is never trapped and only briefly slowed;
@@ -140,10 +148,14 @@ export function applyPolicy(
 ): FinalDecision {
   const rules: PolicyRule[] = [];
   let action: CommanderAction = proposal.action;
-  const decoyTrap =
-    action === "trap" && incident.signals.decoy_hits > 0 && !isSharedBrowsing(incident, policy);
-  if (decoyTrap) rules.push("decoy_allows_trap");
+  // Phase 5: a decoy only ever counts for the visitor who touched it, never a whole address.
+  const touchedDecoy =
+    incident.subjectKind === "visitor" &&
+    (incident.signals.decoy_hits > 0 || incident.signals.decoy_key_uses > 0);
+  if (action === "trap" && touchedDecoy) rules.push("decoy_allows_trap");
   else action = downgrade(action, incident, analysis, policy, rules);
+  if (incident.subjectKind === "visitor" && incident.signals.decoy_key_uses > 0)
+    rules.push("decoy_key_rotates");
 
   let fix: FixRequest | undefined;
   if (action === "request_fix") {
@@ -154,7 +166,9 @@ export function applyPolicy(
     }
   }
   const durationSeconds = durationFor(action, proposal.duration_seconds, incident, policy, rules);
-  const changed = rules.filter((rule) => rule !== "decoy_allows_trap");
+  const changed = rules.filter(
+    (rule) => rule !== "decoy_allows_trap" && rule !== "decoy_key_rotates",
+  );
   const lead =
     action === proposal.action ? "Policy" : `Policy changed ${proposal.action} to ${action}`;
   const reason =

@@ -5,9 +5,12 @@ import { openDatabase, type Db } from "./db/database.js";
 import { NightWatch, silentLogger, type Logger } from "./loop.js";
 import { Advisors } from "./models/advisors.js";
 import { ModelBudget } from "./models/budget.js";
+import { HttpDecoyKeyClient, type DecoyKeyClient } from "./responder/decoy-key-client.js";
+import { DecoyKeyRotator } from "./responder/decoy-rotator.js";
 import { HttpLimitsClient, type LimitsClient } from "./responder/limits-client.js";
 import { Responder } from "./responder/responder.js";
 import { Sentinel } from "./sentinel/sentinel.js";
+import { TrapReader } from "./sentinel/trap-reader.js";
 import {
   createIncidentRunner,
   type IncidentRunner,
@@ -22,6 +25,8 @@ export interface NightWatchAppOptions {
   readonly provider?: ModelProvider | null;
   /** The demo shop's limits API; `null` turns it off. Defaults to HTTP from the config. */
   readonly client?: LimitsClient | null;
+  /** The demo shop's decoy-key API; `null` turns it off. Defaults to HTTP from the config. */
+  readonly decoyKeyClient?: DecoyKeyClient | null;
   readonly now?: () => number;
   readonly logger?: Logger;
   readonly onEvent?: IncidentRunnerOptions["onEvent"];
@@ -32,6 +37,8 @@ export interface NightWatchApp {
   readonly thresholds: Thresholds;
   readonly sentinel: Sentinel;
   readonly responder: Responder;
+  readonly decoyKeys: DecoyKeyRotator;
+  readonly trapReader: TrapReader | undefined;
   readonly advisors: Advisors;
   readonly incidents: IncidentRunner;
   readonly nightWatch: NightWatch;
@@ -55,6 +62,11 @@ function clientFromConfig(config: AgentsConfig): LimitsClient | undefined {
   return new HttpLimitsClient(config.internalUrl, config.internalToken);
 }
 
+function decoyClientFromConfig(config: AgentsConfig): DecoyKeyClient | undefined {
+  if (config.internalUrl === undefined || config.internalToken === undefined) return undefined;
+  return new HttpDecoyKeyClient(config.internalUrl, config.internalToken);
+}
+
 /** Wires Sentinel, the agents, the Responder, the workflow runner and the main loop together. */
 export function createNightWatchApp(options: NightWatchAppOptions): NightWatchApp {
   const { config } = options;
@@ -75,7 +87,23 @@ export function createNightWatchApp(options: NightWatchAppOptions): NightWatchAp
     thresholds: thresholds.sentinel,
     now,
   });
-  const responder = new Responder(db, { client, maxTargets: thresholds.policy.maxTargets, now });
+  const decoyKeys = new DecoyKeyRotator(db, {
+    client:
+      options.decoyKeyClient === undefined
+        ? decoyClientFromConfig(config)
+        : (options.decoyKeyClient ?? undefined),
+    now,
+  });
+  const trapReader =
+    config.trapLogDir === undefined
+      ? undefined
+      : new TrapReader(db, { logDir: config.trapLogDir, now });
+  const responder = new Responder(db, {
+    client,
+    maxTargets: thresholds.policy.maxTargets,
+    now,
+    decoyKeys,
+  });
   const advisors = new Advisors({
     provider: model.provider,
     disabledReason: model.reason,
@@ -99,12 +127,16 @@ export function createNightWatchApp(options: NightWatchAppOptions): NightWatchAp
     reanalyseAfterMs: thresholds.sentinel.reanalyseAfterMs,
     now,
     logger: options.logger ?? silentLogger,
+    trapReader,
+    decoyKeys,
   });
   return {
     db,
     thresholds,
     sentinel,
     responder,
+    decoyKeys,
+    trapReader,
     advisors,
     incidents,
     nightWatch,

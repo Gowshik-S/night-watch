@@ -21,6 +21,10 @@ export const EVENT_TYPES = [
   "shop_restarted",
   "action_reapplied",
   "action_reapply_failed",
+  // Phase 5: the decoy key and the trap.
+  "decoy_key_rotated",
+  "decoy_key_pushed",
+  "decoy_key_push_failed",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

@@ -28,6 +28,7 @@ const envSchema = z.object({
   NW_POLL_MS: intFrom(2_000, 100, 60_000),
   NW_WORKFLOW_CONCURRENCY: intFrom(4, 1, 64),
   NW_THRESHOLDS_FILE: z.string().optional(),
+  NW_TRAP_LOG_DIR: z.string().optional(),
 });
 
 export interface AgentsConfig {
@@ -46,6 +47,8 @@ export interface AgentsConfig {
   readonly pollMs: number;
   readonly concurrency: number;
   readonly thresholdsFile: string | undefined;
+  /** Phase 5: folder holding the trap app's trap.jsonl (read-only); undefined skips it. */
+  readonly trapLogDir: string | undefined;
 }
 
 /** Reads the agents' settings from environment variables. Empty values count as unset. */
@@ -75,5 +78,6 @@ export function readAgentsConfig(env: NodeJS.ProcessEnv): AgentsConfig {
     pollMs: parsed.NW_POLL_MS,
     concurrency: parsed.NW_WORKFLOW_CONCURRENCY,
     thresholdsFile: parsed.NW_THRESHOLDS_FILE,
+    trapLogDir: parsed.NW_TRAP_LOG_DIR,
   };
 }

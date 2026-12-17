@@ -18,6 +18,8 @@ export const incidentSignalsSchema = z.strictObject({
   login_attempts: z.int().nonnegative(),
   failed_logins: z.int().nonnegative(),
   decoy_hits: z.int().nonnegative(),
+  /** Phase 5: requests carrying a decoy key (0 for incidents recorded before phase 5). */
+  decoy_key_uses: z.int().nonnegative().default(0),
   visitors: z.int().min(1),
   journey_visitors: z.int().nonnegative(),
   browse_share: z.number().min(0).max(1),
@@ -60,7 +62,8 @@ export function looksLikeJourney(counts: WindowCounts, thresholds: SentinelThres
   return (
     journeyStages(counts) >= thresholds.journeyMinStages &&
     counts.requests <= thresholds.journeyMaxRequests &&
-    counts.decoyHits === 0
+    counts.decoyHits === 0 &&
+    counts.decoyKeyUses === 0
   );
 }
 
@@ -111,6 +114,7 @@ export function computeSignals(
     login_attempts: totals.loginAttempts,
     failed_logins: totals.failedLogins,
     decoy_hits: totals.decoyHits,
+    decoy_key_uses: totals.decoyKeyUses,
     visitors: Math.max(1, visitors.length),
     journey_visitors: journeyVisitors,
     browse_share: share(journeyVisitors, Math.max(1, visitors.length)),

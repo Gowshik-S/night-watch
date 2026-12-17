@@ -70,6 +70,17 @@ export const requestLogLineSchema = z.strictObject({
   res_bytes: z.int().nonnegative(),
   user_agent_class: z.enum(USER_AGENT_CLASSES),
   outcome: z.enum(REQUEST_OUTCOMES),
+  /** Phase 5: the request asked for a decoy page (see shared/src/decoys.ts), and which one. */
+  decoy: z.literal(true).optional(),
+  decoy_name: z.string().min(1).max(32).optional(),
+  /** Phase 5: the request carried a current or retired decoy key, and that key's short ID. */
+  decoy_key_used: z.literal(true).optional(),
+  decoy_key_id: z
+    .string()
+    .regex(/^[0-9a-f]{12}$/)
+    .optional(),
+  /** Phase 5: the visitor was trapped, so the trap app answered instead of the shop. */
+  trapped: z.literal(true).optional(),
 });
 
 export type RequestLogLine = z.infer<typeof requestLogLineSchema>;

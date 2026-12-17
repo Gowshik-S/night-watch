@@ -27,6 +27,7 @@ const COLUMNS = [
   "ua_browser",
   "ua_script",
   "ua_unknown",
+  "decoy_key_uses",
 ] as const;
 
 const countsRow = z.object({
@@ -50,6 +51,7 @@ const countsRow = z.object({
   ua_browser: z.number(),
   ua_script: z.number(),
   ua_unknown: z.number(),
+  decoy_key_uses: z.number(),
   path_counts: z.string(),
 });
 
@@ -63,6 +65,7 @@ function toCounts(row: z.infer<typeof countsRow>): WindowCounts {
     loginAttempts: row.login_attempts,
     failedLogins: row.failed_logins,
     decoyHits: row.decoy_hits,
+    decoyKeyUses: row.decoy_key_uses,
     browse: row.browse,
     account: row.account,
     uploads: row.uploads,
@@ -114,6 +117,7 @@ export function insertWindows(db: Db, rows: readonly WindowRow[], nowMs: number)
         row.uaBrowser,
         row.uaScript,
         row.uaUnknown,
+        row.decoyKeyUses,
         JSON.stringify(row.pathCounts),
         createdAt,
       );

@@ -2,10 +2,12 @@ import { randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyServerOptions } from "fastify";
 import { buildShopApp } from "./app.js";
 import type { ShopConfig } from "./config.js";
+import { DecoyKeyStore } from "./decoy-keys.js";
 import { buildInternalApp } from "./internal.js";
 import { LimitStore } from "./limits.js";
 import { RequestLogWriter, type LogFs } from "./request-log.js";
 import type { RouteDeps, ShopHealth } from "./routes.js";
+import { TrapProxy } from "./trap-proxy.js";
 import { UserStore } from "./users.js";
 
 export interface RunningShop {
@@ -16,6 +18,7 @@ export interface RunningShop {
   readonly bootId: string;
   readonly limits: LimitStore;
   readonly requestLog: RequestLogWriter;
+  readonly decoyKeys: DecoyKeyStore;
   /** Stops accepting requests, waits for those in flight, then flushes the request log. Safe to call twice. */
   close(): Promise<void>;
 }
@@ -56,7 +59,20 @@ export async function startShop(
     return { status: log.ok ? "ok" : "degraded", boot_id: bootId, log };
   };
   const logger = options.logger ?? false;
+  const decoyKeys = new DecoyKeyStore();
+  const trap =
+    config.trapUrl === undefined
+      ? undefined
+      : new TrapProxy({
+          url: config.trapUrl,
+          timeoutMs: config.trapTimeoutMs,
+          maxBodyBytes: config.trapMaxBodyBytes,
+          maxResponseBytes: config.trapMaxResponseBytes,
+          internalToken: config.internalToken,
+        });
   const shop = buildShopApp({
+    decoyKeys,
+    trap,
     limits,
     requestLog,
     bootId,
@@ -72,7 +88,7 @@ export async function startShop(
   const internal =
     config.internalToken === undefined
       ? undefined
-      : buildInternalApp({ limits, token: config.internalToken, bootId, logger });
+      : buildInternalApp({ limits, token: config.internalToken, bootId, logger, decoyKeys });
   if (internal === undefined)
     shop.log.warn(
       { reason: config.internalTokenProblem },
@@ -96,7 +112,7 @@ export async function startShop(
       internal === undefined
         ? undefined
         : await listen(internal, config.internalPort, config.internalHost);
-    return { publicUrl, internalUrl, bootId, limits, requestLog, close };
+    return { publicUrl, internalUrl, bootId, limits, requestLog, decoyKeys, close };
   } catch (error) {
     await close();
     throw error;

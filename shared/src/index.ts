@@ -44,6 +44,31 @@ export {
   type LimitListResponse,
   type LimitRequest,
 } from "./schemas/limits.js";
+export {
+  DECOYS,
+  DECOY_KEY_ID_PATTERN,
+  DECOY_KEY_PATTERN,
+  DECOY_KEY_PREFIX,
+  DECOY_PATHS,
+  MAX_RETIRED_DECOY_KEYS,
+  TRAP_BODY_PREVIEW_BYTES,
+  TRAP_LOG_FILE,
+  decoyFor,
+  decoyKeyId,
+  decoyKeyIdSchema,
+  decoyKeyRequestSchema,
+  decoyKeySchema,
+  decoyKeyStateSchema,
+  findDecoyKeys,
+  newDecoyKey,
+  trapLogLineSchema,
+  type Decoy,
+  type DecoyKeyRequest,
+  type DecoyKeyState,
+  type DecoyKind,
+  type DecoyName,
+  type TrapLogLine,
+} from "./decoys.js";
 export { MIN_TOKEN_LENGTH, internalTokenProblem, usableInternalToken } from "./token.js";
 export {
   DEFAULT_LOG_SEGMENTS_KEPT,

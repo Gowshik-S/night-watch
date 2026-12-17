@@ -7,7 +7,9 @@ import {
   type LimitListResponse,
 } from "@night-watch/shared";
 import { z } from "zod";
+import type { DecoyKeyStore } from "./decoy-keys.js";
 import { HttpError, harden, validate } from "./http.js";
+import { registerDecoyKeyRoutes } from "./internal-decoy.js";
 import type { LimitStore } from "./limits.js";
 
 export interface InternalAppDeps {
@@ -16,6 +18,8 @@ export interface InternalAppDeps {
   /** This demo-shop process's boot ID, so the Responder can tell when the shop restarted. */
   readonly bootId: string;
   readonly logger?: FastifyServerOptions["logger"];
+  /** Phase 5: the decoy key; when set, `/internal/decoy-key` is served too. */
+  readonly decoyKeys?: DecoyKeyStore;
 }
 
 const visitorParams = z.strictObject({ visitorId: identifierSchema });
@@ -102,6 +106,7 @@ export function buildInternalApp(deps: InternalAppDeps): FastifyInstance {
     return { boot_id: bootId, removed: deps.limits.remove(visitorId) };
   });
 
+  if (deps.decoyKeys !== undefined) registerDecoyKeyRoutes(app, deps.decoyKeys, bootId);
   harden(app);
   return app;
 }

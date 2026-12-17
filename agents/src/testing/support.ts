@@ -107,6 +107,7 @@ export function signals(overrides: Partial<IncidentSignals> = {}): IncidentSigna
     login_attempts: 0,
     failed_logins: 0,
     decoy_hits: 0,
+    decoy_key_uses: 0,
     visitors: 1,
     journey_visitors: 0,
     browse_share: 0,

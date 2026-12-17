@@ -1,8 +1,10 @@
 import type { Db } from "./db/database.js";
 import { appendEvent } from "./db/events.js";
 import { pendingIncidents, setIncidentStatus } from "./db/incidents.js";
+import type { DecoyKeyRotator } from "./responder/decoy-rotator.js";
 import type { Responder } from "./responder/responder.js";
 import type { PollResult, Sentinel } from "./sentinel/sentinel.js";
+import type { TrapReader } from "./sentinel/trap-reader.js";
 import type { IncidentRunResult } from "./workflow/runner.js";
 
 export interface Logger {
@@ -38,6 +40,10 @@ export interface NightWatchDeps {
   readonly maxAttempts?: number;
   readonly now?: () => number;
   readonly logger?: Logger;
+  /** Phase 5: copies trap.jsonl into SQLite on every tick. */
+  readonly trapReader?: TrapReader | undefined;
+  /** Phase 5: keeps the demo shop serving the current decoy key (also after it restarts). */
+  readonly decoyKeys?: DecoyKeyRotator | undefined;
 }
 
 export interface TickResult {
@@ -77,6 +83,7 @@ export class NightWatch {
         reapplied: sync.reapplied.length,
         lost: sync.lost.length,
       });
+    if (await this.deps.decoyKeys?.sync()) this.logger.info("decoy key pushed to the demo shop");
   }
 
   tick(): TickResult {
@@ -89,6 +96,9 @@ export class NightWatch {
         opened: poll.opened,
         lost_track: poll.lostTrack,
       });
+    const trap = this.deps.trapReader?.poll();
+    if (trap !== undefined && trap.lines + trap.badLines > 0)
+      this.logger.info("trap log", { lines: trap.lines, bad: trap.badLines });
     const expired = this.deps.responder.recordExpired();
     const started: number[] = [];
     for (const incident of pendingIncidents(this.deps.db, this.deps.reanalyseAfterMs)) {

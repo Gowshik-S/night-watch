@@ -20,6 +20,7 @@ import {
   type Incident,
   type IncidentStatus,
 } from "../db/incidents.js";
+import type { DecoyKeyRotator, RotateResult } from "./decoy-rotator.js";
 import type { LimitsClient } from "./limits-client.js";
 
 /**
@@ -64,6 +65,8 @@ export interface RespondResult {
     readonly target: string;
     readonly status: ActionRecord["status"];
   }[];
+  /** Phase 5: set when the decision replaced the decoy key. */
+  readonly decoyKey?: RotateResult;
 }
 
 /** What `syncShop` found. */
@@ -82,6 +85,8 @@ export interface ResponderOptions {
   readonly client: LimitsClient | undefined;
   readonly maxTargets: number;
   readonly now?: () => number;
+  /** Phase 5: carries out `rotate_decoy_key` when the policy asks for it. */
+  readonly decoyKeys?: DecoyKeyRotator | undefined;
 }
 
 const NO_CLIENT = "internal limits API is not configured";
@@ -115,6 +120,11 @@ export class Responder {
       results.push({ actionId: action.actionId, target, status: action.status });
     }
     this.settleIncident(incident, decision, results);
+    const rotator = this.options.decoyKeys;
+    if (rotator !== undefined && decision.policyRules.includes("decoy_key_rotates")) {
+      const decoyKey = await rotator.rotateFor(incident.id);
+      return { decisionId, action: decision.finalAction, actions: results, decoyKey };
+    }
     return { decisionId, action: decision.finalAction, actions: results };
   }
 

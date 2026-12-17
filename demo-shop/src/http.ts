@@ -96,7 +96,11 @@ export function harden(app: FastifyInstance): void {
     const status = statusOf(error);
     if (status === 503) reply.header("retry-after", "1");
     else if (status >= 500) request.log.error({ err: error }, "request failed");
-    return reply.code(status).send(errorBody(error, status));
+    // Always JSON, even when a failing handler had already set another content type.
+    return reply
+      .code(status)
+      .type("application/json; charset=utf-8")
+      .send(errorBody(error, status));
   });
   app.setNotFoundHandler(async (_request, reply) => reply.code(404).send({ error: "not_found" }));
 }

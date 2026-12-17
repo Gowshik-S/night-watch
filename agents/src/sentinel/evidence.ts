@@ -10,6 +10,7 @@ const TRIGGER_WORDS: Record<Trigger, string> = {
   failed_logins: "failed logins",
   decoy_hits: "decoy pages hit",
   many_errors: "many error responses",
+  decoy_key_used: "the fake decoy key was used",
 };
 
 const pct = (n: number): string => `${String(Math.round(n * 100))}%`;
@@ -37,6 +38,7 @@ export function summarizeEvidence(
     `${signals.user_agent} user agent`,
     `${String(signals.failed_logins)} failed logins`,
     `${String(signals.decoy_hits)} decoy hits`,
+    ...(signals.decoy_key_uses > 0 ? [`${String(signals.decoy_key_uses)} decoy key uses`] : []),
     `${String(signals.errors)} errors`,
     `avg ${String(signals.avg_duration_ms)} ms`,
   ];
