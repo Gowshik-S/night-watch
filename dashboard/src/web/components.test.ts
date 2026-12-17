@@ -1,0 +1,142 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { createElement } from "react";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { T0, nightStory } from "../testing/fixtures.js";
+import { replay } from "../state/reducer.js";
+import { activeLimits, currentFix, currentIncident } from "../state/selectors.js";
+import { summarize } from "../state/summary.js";
+import { applyTraffic } from "../state/traffic.js";
+import { CrashBanner } from "./components/CrashBanner.js";
+import { FixPanel } from "./components/FixPanel.js";
+import { IncidentPanel } from "./components/IncidentPanel.js";
+import { LimitsPanel } from "./components/LimitsPanel.js";
+import { LiveView } from "./components/LiveView.js";
+import { SummaryView } from "./components/SummaryView.js";
+
+class NoopResizeObserver {
+  observe(): void {
+    // jsdom has no layout.
+  }
+  unobserve(): void {
+    // jsdom has no layout.
+  }
+  disconnect(): void {
+    // jsdom has no layout.
+  }
+}
+
+beforeAll(() => {
+  vi.stubGlobal("ResizeObserver", NoopResizeObserver);
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
+
+const story = replay(nightStory());
+
+describe("panels", () => {
+  it("shows the incident's verdict, evidence, action and policy override", () => {
+    render(createElement(IncidentPanel, { incident: currentIncident(story) }));
+    const panel = screen.getByRole("region", { name: "Current incident" });
+    expect(within(panel).getByText(/password guessing/)).toBeTruthy();
+    expect(within(panel).getByText("92%")).toBeTruthy();
+    expect(within(panel).getByText("slow down for 15 min")).toBeTruthy();
+    expect(within(panel).getByText(/203\.0\.113\.x in 10 seconds/)).toBeTruthy();
+    expect(within(panel).getByText(/policy changed it to slow down/)).toBeTruthy();
+    expect(panel.textContent).not.toContain("203.0.113.101");
+  });
+
+  it("shows an empty incident panel", () => {
+    render(createElement(IncidentPanel, { incident: null }));
+    expect(screen.getByText("All quiet. No incident yet.")).toBeTruthy();
+  });
+
+  it("counts limits down", () => {
+    const nowMs = T0 + 540_000;
+    render(createElement(LimitsPanel, { limits: activeLimits(story, nowMs), nowMs }));
+    expect(screen.getByText("1:00")).toBeTruthy();
+    expect(screen.getByText("6:00")).toBeTruthy();
+    cleanup();
+    render(createElement(LimitsPanel, { limits: [], nowMs }));
+    expect(screen.getByText("Nothing is limited right now.")).toBeTruthy();
+  });
+
+  it("ticks off Judge checks and links the pull request", () => {
+    render(createElement(FixPanel, { fix: currentFix(story) }));
+    const checks = screen.getByRole("list", { name: "Judge checks" });
+    expect(within(checks).getAllByRole("listitem")).toHaveLength(2);
+    expect(screen.getByText("passed")).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Open the pull request" });
+    expect(link.getAttribute("href")).toBe("https://github.example/pr/7");
+    cleanup();
+    render(createElement(FixPanel, { fix: null }));
+    expect(screen.getByText("No fix needed so far.")).toBeTruthy();
+  });
+
+  it("shows the crash banner", () => {
+    render(
+      createElement(CrashBanner, {
+        banner: { tone: "stopped", title: "Stopped at step 3 (respond)", detail: "Incident 1" },
+      }),
+    );
+    expect(screen.getByRole("status").textContent).toContain("Stopped at step 3 (respond)");
+    cleanup();
+    const { container } = render(createElement(CrashBanner, { banner: null }));
+    expect(container.innerHTML).toBe("");
+  });
+});
+
+describe("live view", () => {
+  it("renders every area and has no buttons", () => {
+    const state = applyTraffic(story, [
+      { id: 1, windowStartMs: T0, windowMs: 1000, requests: 40 },
+      { id: 2, windowStartMs: T0 + 1000, windowMs: 1000, requests: 60 },
+    ]);
+    const { container } = render(createElement(LiveView, { state, nowMs: T0 }));
+    for (const name of [
+      "Current incident",
+      "Active limits",
+      "Tirion and SonarQube",
+      "Agent pipeline",
+    ]) {
+      expect(screen.getByLabelText(name)).toBeTruthy();
+    }
+    expect(screen.getByRole("status").textContent).toContain(
+      "Picked up again from step 3 (respond) of 4",
+    );
+    expect(screen.getByRole("region", { name: "Other activity" }).textContent).toContain(
+      "brand new kind",
+    );
+    expect(container.querySelectorAll("button, input, select, textarea, form")).toHaveLength(0);
+  });
+
+  it("shows an empty chart before traffic arrives", () => {
+    render(createElement(LiveView, { state: replay([]), nowMs: T0 }));
+    expect(screen.getByText("No traffic counted yet.")).toBeTruthy();
+    expect(screen.getByText("Waiting for events.")).toBeTruthy();
+  });
+});
+
+describe("summary view", () => {
+  it("shows the night's counts and what needs a person", () => {
+    render(createElement(SummaryView, { summary: summarize(story, "2026-12-17") }));
+    expect(screen.getByText("Night of 2026-12-17")).toBeTruthy();
+    expect(screen.getByText("Pull requests").previousSibling?.textContent).toBe("1");
+    expect(screen.getByText("Incident 1: pull request waiting for your review")).toBeTruthy();
+    expect(screen.getByText("Cost saved: $12.50")).toBeTruthy();
+    expect(screen.getByText(/checks 2\/2/)).toBeTruthy();
+    expect(screen.getByText(/delivered/)).toBeTruthy();
+  });
+
+  it("shows a quiet night", () => {
+    render(createElement(SummaryView, { summary: summarize(replay([]), "all") }));
+    expect(screen.getByText("Nothing needs you this morning.")).toBeTruthy();
+    expect(screen.getByText("No fixes tonight.")).toBeTruthy();
+  });
+});

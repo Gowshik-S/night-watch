@@ -1,0 +1,230 @@
+import { EventEmitter } from "node:events";
+import type { ServerResponse } from "node:http";
+import { describe, expect, it } from "vitest";
+import { ev } from "../testing/fixtures.js";
+import type { WireEvent } from "../state/types.js";
+import { readDashboardConfig } from "./config.js";
+import { enrich, fillMissing, parseData, toWireEvent } from "./enrich.js";
+import { EventReader, toEventRow, toTrafficRow } from "./reader.js";
+import { frame, startCursor, streamEvents } from "./sse.js";
+import { resolveStatic } from "./static.js";
+
+describe("config", () => {
+  it("defaults to loopback and the shared data path", () => {
+    expect(readDashboardConfig({}, "/web")).toEqual({
+      host: "127.0.0.1",
+      port: 3003,
+      dbPath: "data/night-watch.db",
+      webDir: "/web",
+      devOrigin: null,
+      pollMs: 500,
+      heartbeatMs: 15_000,
+      maxClients: 20,
+    });
+  });
+
+  it("reads overrides", () => {
+    const config = readDashboardConfig({
+      NW_DASHBOARD_HOST: "0.0.0.0",
+      PORT: "4000",
+      NW_DB_PATH: "/data/nw.db",
+      NW_DASHBOARD_WEB_DIR: "/srv",
+      NW_DASHBOARD_DEV_ORIGIN: "http://localhost:5173",
+      NW_DASHBOARD_POLL_MS: "250",
+      NW_DASHBOARD_HEARTBEAT_MS: " ",
+      NW_DASHBOARD_MAX_CLIENTS: "3",
+    });
+    expect(config).toMatchObject({
+      host: "0.0.0.0",
+      port: 4000,
+      dbPath: "/data/nw.db",
+      webDir: "/srv",
+      devOrigin: "http://localhost:5173",
+      pollMs: 250,
+      heartbeatMs: 15_000,
+      maxClients: 3,
+    });
+  });
+
+  it.each([
+    [{ NW_DASHBOARD_HOST: "192.0.2.1" }, /NW_DASHBOARD_HOST/],
+    [{ NW_DASHBOARD_DEV_ORIGIN: "https://evil.example" }, /DEV_ORIGIN/],
+    [{ NW_DASHBOARD_POLL_MS: "5" }, /POLL_MS/],
+    [{ NW_DASHBOARD_MAX_CLIENTS: "1.5" }, /MAX_CLIENTS/],
+    [{ PORT: "99999" }, /PORT/],
+  ])("rejects %o", (env, message) => {
+    expect(() => readDashboardConfig(env)).toThrow(message);
+  });
+});
+
+describe("enrich", () => {
+  it("parses payloads defensively", () => {
+    expect(parseData('{"a":1}')).toEqual({ a: 1 });
+    expect(parseData("not json")).toEqual({});
+    expect(parseData("[1]")).toEqual({});
+  });
+
+  it("keeps fields the agents already send", () => {
+    expect(fillMissing({ a: 1 }, { a: 2, b: 3 }, { a: "a", b: "b", c: "c" })).toEqual({
+      a: 1,
+      b: 3,
+    });
+    expect(fillMissing({ a: 1 }, null, { b: "b" })).toEqual({ a: 1 });
+  });
+
+  it("enriches only the kinds it knows", () => {
+    const lookups = { decision: () => ({ confidence: 0.5 }), incident: () => ({ subject: "v-1" }) };
+    expect(enrich("decision_recorded", { decision_id: 1 }, 1, lookups)).toEqual({
+      decision_id: 1,
+      confidence: 0.5,
+    });
+    expect(enrich("decision_recorded", {}, 1, lookups)).toEqual({});
+    expect(enrich("incident_opened", {}, 1, lookups)).toEqual({ subject: "v-1" });
+    expect(enrich("incident_opened", {}, null, lookups)).toEqual({});
+    expect(enrich("model_call", { a: 1 }, 1, lookups)).toEqual({ a: 1 });
+  });
+
+  it("builds the wire event", () => {
+    expect(
+      toWireEvent({
+        id: 4,
+        type: "x",
+        incident_id: null,
+        action_id: null,
+        data: '{"ip":"192.0.2.44"}',
+        created_at_ms: 9,
+      }),
+    ).toEqual({
+      id: 4,
+      type: "x",
+      incidentId: null,
+      actionId: null,
+      data: { ip: "192.0.2.x" },
+      createdAtMs: 9,
+    });
+  });
+});
+
+describe("reader rows", () => {
+  it("checks row types", () => {
+    expect(toEventRow({ id: "1" })).toBeNull();
+    expect(toEventRow({ id: 1 })).toEqual({
+      id: 1,
+      type: "unknown",
+      incident_id: null,
+      action_id: null,
+      data: "{}",
+      created_at_ms: 0,
+    });
+    expect(toTrafficRow({ id: 1, window_start_ms: 1, window_ms: 1, requests: "2" })).toBeNull();
+  });
+
+  it("retries opening only after a pause, and survives a failing opener", () => {
+    let now = 0;
+    let attempts = 0;
+    const reader = new EventReader(
+      "x.db",
+      () => {
+        attempts += 1;
+        throw new Error("no file");
+      },
+      1000,
+      () => now,
+    );
+    expect(reader.events(0, 10)).toEqual([]);
+    expect(reader.latestEventId()).toBeNull();
+    expect(reader.ready).toBe(false);
+    expect(attempts).toBe(1);
+    now = 1500;
+    expect(reader.traffic(0, 10)).toEqual([]);
+    expect(reader.eventsBetween(0, 1)).toEqual([]);
+    expect(attempts).toBe(2);
+    reader.close();
+  });
+});
+
+describe("sse helpers", () => {
+  it("picks the start cursor", () => {
+    expect(startCursor("7", 3)).toBe(7);
+    expect(startCursor([" 8 "], 3)).toBe(8);
+    expect(startCursor("abc", 3)).toBe(3);
+    expect(startCursor(undefined, undefined)).toBe(0);
+  });
+
+  it("frames one event per message", () => {
+    expect(frame(ev(3, "x", { a: "b\nc" }))).toBe(
+      `id: 3\ndata: ${JSON.stringify(ev(3, "x", { a: "b\nc" }))}\n\n`,
+    );
+  });
+});
+
+/** A response whose buffer is full until the test lets it drain. */
+class FakeResponse extends EventEmitter {
+  written: string[] = [];
+  full = true;
+  ended = false;
+  get writableNeedDrain(): boolean {
+    return this.full;
+  }
+  writeHead(): this {
+    return this;
+  }
+  write(chunk: string): boolean {
+    this.written.push(chunk);
+    return !this.full;
+  }
+  end(): void {
+    this.ended = true;
+  }
+}
+
+describe("streamEvents backpressure", () => {
+  it("reads nothing more until the socket drains", async () => {
+    const res = new FakeResponse();
+    const calls: number[] = [];
+    const source = {
+      events(after: number): WireEvent[] {
+        calls.push(after);
+        return after < 2 ? [ev(after + 1, "model_call")] : [];
+      },
+    };
+    const controller = new AbortController();
+    const done = streamEvents(
+      res as unknown as ServerResponse,
+      0,
+      source,
+      { pollMs: 5, heartbeatMs: 5, batch: 1, headers: {} },
+      controller.signal,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(calls).toEqual([0]);
+    expect(res.written.filter((w) => w.startsWith(": heartbeat"))).toEqual([]);
+    res.full = false;
+    res.emit("drain");
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(calls.slice(0, 3)).toEqual([0, 1, 2]);
+    controller.abort();
+    await done;
+    expect(res.ended).toBe(true);
+    expect(res.written.filter((w) => w.startsWith("id: ")).length).toBe(2);
+  });
+});
+
+describe("static paths", () => {
+  it("stays inside the web folder", () => {
+    expect(resolveStatic("/srv/web", "/")).toMatchObject({
+      file: "/srv/web/index.html",
+      immutable: false,
+    });
+    expect(resolveStatic("/srv/web", "/assets/a.js?v=1")).toMatchObject({
+      file: "/srv/web/assets/a.js",
+      immutable: true,
+    });
+    expect(resolveStatic("/srv/web", "/../secret.js")).toBeNull();
+    expect(resolveStatic("/srv/web", "/%2e%2e/x.js")).toBeNull();
+    expect(resolveStatic("/srv/web", "/sub/../a.css")).toMatchObject({ file: "/srv/web/a.css" });
+    expect(resolveStatic("/srv/web", "/a.db")).toBeNull();
+    expect(resolveStatic("/srv/web", "/%E0%A4%A")).toBeNull();
+    expect(resolveStatic("/srv/web", "/a%00.js")).toBeNull();
+  });
+});

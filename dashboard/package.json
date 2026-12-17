@@ -5,9 +5,11 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "start": "node dist/main.js"
+    "start": "node dist/main.js",
+    "dashboard": "npm run build && node dist/main.js",
+    "dev:web": "vite"
   },
   "dependencies": {
     "@night-watch/shared": "0.1.0",

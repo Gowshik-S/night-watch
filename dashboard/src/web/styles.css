@@ -1,0 +1,378 @@
+@import "@xyflow/react/dist/style.css";
+
+/* Calm dark theme, sized for a 1920x1080 screen recording. */
+:root {
+  --bg: #0b111a;
+  --panel: #111a26;
+  --line: #22304a;
+  --text: #dbe4f0;
+  --muted: #8494ab;
+  --blue: #6aa8ff;
+  --green: #3fb27f;
+  --red: #e0605a;
+  --amber: #e3b341;
+  color-scheme: dark;
+  font-family:
+    "Inter",
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.app {
+  max-width: 1880px;
+  margin: 0 auto;
+  padding: 16px 20px 24px;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 14px;
+}
+
+.top h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  letter-spacing: 0.02em;
+}
+
+nav a {
+  color: var(--muted);
+  text-decoration: none;
+  margin-right: 16px;
+  padding-bottom: 4px;
+  border-bottom: 2px solid transparent;
+}
+
+nav a.current {
+  color: var(--text);
+  border-bottom-color: var(--blue);
+}
+
+.connection {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+.connection-live::before {
+  content: "● ";
+  color: var(--green);
+}
+
+.connection-reconnecting::before,
+.connection-connecting::before {
+  content: "● ";
+  color: var(--amber);
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  min-width: 0;
+}
+
+.panel h2 {
+  margin: 0 0 10px;
+  font-size: 1.05rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.grid-2,
+.grid-3 {
+  display: grid;
+  gap: 14px;
+}
+
+.grid-2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.grid-3 {
+  grid-template-columns: 1.2fr 1fr 1fr;
+}
+
+.empty,
+.note {
+  color: var(--muted);
+}
+
+.note {
+  font-size: 0.9rem;
+}
+
+.tag {
+  font-size: 0.85rem;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #1b2638;
+  color: var(--text);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.verdict-attack {
+  color: var(--red);
+}
+
+.verdict-real_rush {
+  color: var(--green);
+}
+
+.verdict-unclear {
+  color: var(--amber);
+}
+
+.evidence {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--blue);
+  background: #0e1520;
+}
+
+.override {
+  color: var(--amber);
+}
+
+/* Pipeline graph */
+.pipeline {
+  height: 300px;
+}
+
+.agent {
+  width: 180px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #152033;
+  transition:
+    background-color 0.6s ease,
+    border-color 0.6s ease,
+    box-shadow 0.6s ease;
+}
+
+.agent-name {
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+
+.agent-role,
+.agent-status {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.agent-active {
+  border-color: var(--blue);
+  animation: glow 1.8s ease-in-out infinite;
+}
+
+.agent-done {
+  border-color: var(--green);
+  background: #13291f;
+}
+
+.agent-done .agent-status {
+  color: var(--green);
+}
+
+.agent-failed {
+  border-color: var(--red);
+  background: #2c1616;
+}
+
+.agent-failed .agent-status {
+  color: var(--red);
+}
+
+@keyframes glow {
+  0%,
+  100% {
+    box-shadow: 0 0 4px rgba(106, 168, 255, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 18px rgba(106, 168, 255, 0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-active {
+    animation: none;
+    box-shadow: 0 0 12px rgba(106, 168, 255, 0.7);
+  }
+}
+
+.pipeline .react-flow {
+  background: transparent;
+}
+
+.react-flow__edge .react-flow__edge-path {
+  stroke: #3a4a66;
+  stroke-width: 2;
+}
+
+.react-flow__edge.edge-done .react-flow__edge-path {
+  stroke: var(--green);
+}
+
+.react-flow__edge.edge-active .react-flow__edge-path {
+  stroke: var(--blue);
+}
+
+.react-flow__edge.edge-failed .react-flow__edge-path {
+  stroke: var(--red);
+}
+
+.react-flow__handle {
+  opacity: 0;
+}
+
+/* Limits */
+.limits,
+.checks,
+.feed,
+.plain,
+.counters {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.limit {
+  display: grid;
+  grid-template-columns: 110px 1fr auto;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.limit-starting {
+  opacity: 0.7;
+}
+
+.countdown {
+  font-variant-numeric: tabular-nums;
+  color: var(--amber);
+}
+
+.check-pass {
+  color: var(--green);
+}
+
+.check-fail {
+  color: var(--red);
+}
+
+.gate-passed {
+  color: var(--green);
+}
+
+.gate-failed {
+  color: var(--red);
+}
+
+a {
+  color: var(--blue);
+}
+
+/* Crash banner */
+.banner {
+  padding: 12px 16px;
+  border-radius: 10px;
+  margin-bottom: 14px;
+  font-size: 1.15rem;
+  transition: background-color 0.6s ease;
+}
+
+.banner-stopped {
+  background: #3a1d1d;
+  border: 1px solid var(--red);
+}
+
+.banner-resumed {
+  background: #16301f;
+  border: 1px solid var(--green);
+}
+
+/* Feeds */
+.feed {
+  max-height: 260px;
+  overflow: hidden;
+}
+
+.feed li {
+  padding: 3px 0;
+  font-size: 0.95rem;
+}
+
+.feed time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-right: 6px;
+}
+
+/* Summary */
+.counters {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+}
+
+.counters li {
+  display: flex;
+  flex-direction: column;
+}
+
+.count {
+  font-size: 2rem;
+  font-weight: 600;
+}
+
+.count-label {
+  color: var(--muted);
+}
+
+.plain li {
+  padding: 3px 0;
+}
+
+.needs-you li {
+  color: var(--amber);
+}
+
+.chart {
+  min-height: 240px;
+}
