@@ -10,12 +10,14 @@ export default defineConfig({
   },
   test: {
     include: ["*/src/**/*.test.ts"],
+    // Keyless and offline: never let a shell's live-model variables reach the tests.
+    setupFiles: ["./vitest.setup.ts"],
     coverage: {
       provider: "v8",
       reporter: ["text", "lcov"],
       reportsDirectory: "coverage",
       include: ["*/src/**/*.ts"],
-      exclude: ["**/*.test.ts"],
+      exclude: ["**/*.test.ts", "**/src/testing/**"],
     },
   },
 });

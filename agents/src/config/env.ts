@@ -1,0 +1,77 @@
+import { z } from "zod";
+
+/** Omega accepts any `vendor:model` string; it only checks the shape. We check it the same way. */
+export const MODEL_SPEC_PATTERN = /^[a-z][a-z0-9-]*:[A-Za-z0-9][A-Za-z0-9._/@-]*$/;
+export const DEFAULT_MODEL = "anthropic:claude-haiku-5-5";
+
+/** The API key variable Omega reads for each vendor prefix we expect to use. */
+export const VENDOR_KEY_VARS: Readonly<Record<string, string>> = {
+  anthropic: "ANTHROPIC_API_KEY",
+  claude: "ANTHROPIC_API_KEY",
+};
+
+const intFrom = (fallback: number, min: number, max: number) =>
+  z.coerce.number().int().min(min).max(max).default(fallback);
+
+const envSchema = z.object({
+  NW_DB_PATH: z.string().min(1).default("data/night-watch.db"),
+  NW_LOG_DIR: z.string().min(1).default("logs"),
+  DEMO_SHOP_INTERNAL_URL: z.url({ protocol: /^https?$/ }).optional(),
+  NW_INTERNAL_TOKEN: z.string().optional(),
+  NW_MODEL: z
+    .string()
+    .regex(MODEL_SPEC_PATTERN, "must look like vendor:model, e.g. anthropic:claude-haiku-5-5")
+    .default(DEFAULT_MODEL),
+  NW_MODEL_CALLS_PER_INCIDENT: intFrom(8, 0, 1_000),
+  NW_MODEL_CALLS_PER_HOUR: intFrom(200, 0, 100_000),
+  NW_POLL_MS: intFrom(2_000, 100, 60_000),
+  NW_WORKFLOW_CONCURRENCY: intFrom(4, 1, 64),
+  NW_THRESHOLDS_FILE: z.string().optional(),
+});
+
+export interface AgentsConfig {
+  readonly dbPath: string;
+  readonly logDir: string;
+  /** Base URL of the demo shop's internal limits API; undefined turns the Responder's calls off. */
+  readonly internalUrl: string | undefined;
+  readonly internalToken: string | undefined;
+  readonly model: string;
+  /** Why no model is used (rule-based decisions only), or undefined when the model is usable. */
+  readonly modelDisabledReason: string | undefined;
+  readonly callsPerIncident: number;
+  readonly callsPerHour: number;
+  readonly pollMs: number;
+  readonly concurrency: number;
+  readonly thresholdsFile: string | undefined;
+}
+
+/** Same minimum as the demo shop: a shorter token is treated as missing. */
+export const MIN_TOKEN_LENGTH = 16;
+
+/** Reads the agents' settings from environment variables. Empty values count as unset. */
+export function readAgentsConfig(env: NodeJS.ProcessEnv): AgentsConfig {
+  const present = Object.fromEntries(
+    Object.entries(env).filter(([, value]) => value !== undefined && value.trim() !== ""),
+  );
+  const parsed = envSchema.parse(present);
+  const token = parsed.NW_INTERNAL_TOKEN?.trim();
+  const vendor = parsed.NW_MODEL.split(":", 1)[0] ?? "";
+  const keyVar = VENDOR_KEY_VARS[vendor];
+  const modelDisabledReason =
+    keyVar !== undefined && present[keyVar] === undefined
+      ? `${keyVar} is not set, so decisions use the rule-based fallback`
+      : undefined;
+  return {
+    dbPath: parsed.NW_DB_PATH,
+    logDir: parsed.NW_LOG_DIR,
+    internalUrl: parsed.DEMO_SHOP_INTERNAL_URL,
+    internalToken: token !== undefined && token.length >= MIN_TOKEN_LENGTH ? token : undefined,
+    model: parsed.NW_MODEL,
+    modelDisabledReason,
+    callsPerIncident: parsed.NW_MODEL_CALLS_PER_INCIDENT,
+    callsPerHour: parsed.NW_MODEL_CALLS_PER_HOUR,
+    pollMs: parsed.NW_POLL_MS,
+    concurrency: parsed.NW_WORKFLOW_CONCURRENCY,
+    thresholdsFile: parsed.NW_THRESHOLDS_FILE,
+  };
+}

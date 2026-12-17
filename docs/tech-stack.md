@@ -19,7 +19,7 @@ One language everywhere: **TypeScript on Node.js**. Omega's agents are written i
 | AI model | Claude through the Anthropic API: a small, cheap model for Analyst, Commander and Reporter | Fast and cheap for many small decisions. Final choice in [decisions.md](decisions.md) |
 | Agent output checks | Zod | Every AI answer must match a fixed shape, or it's rejected |
 | Demo shop and trap app | Fastify | Small, fast, and logs one JSON line per request through its built-in logger (pino) |
-| Night Watch's own records | SQLite | Incidents, actions, action IDs and decoy keys in one file. No database server to run. Rules in [data-model.md](data-model.md) |
+| Night Watch's own records | SQLite through Node's built-in `node:sqlite` (`DatabaseSync`) | Incidents, actions, action IDs and decoy keys in one file. No database server to run, and no native module to build in Docker (Omega uses `node:sqlite` too). Rules in [data-model.md](data-model.md) |
 | Omega checkpoints | Omega's own store on disk | Needed for the pull-the-plug test |
 | Traffic script | Plain Node.js (`fetch`) with a concurrency cap | Same language, no extra tool |
 | Dashboard | Vite, React, TypeScript, React Flow for the pipeline graph, a small chart library | Live 2D view for judges and the video. Details in [08-phase-dashboard.md](08-phase-dashboard.md) |

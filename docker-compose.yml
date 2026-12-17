@@ -72,9 +72,17 @@ services:
       NW_LOG_DIR: /var/log/night-watch
       DEMO_SHOP_URL: http://demo-shop:3000
       DEMO_SHOP_INTERNAL_URL: http://demo-shop:3100
+      # Same token the demo shop checks; ANTHROPIC_API_KEY and NW_MODEL come from .env. Without a
+      # key the agents still run, on rule-based decisions.
+      NW_INTERNAL_TOKEN: ${NW_INTERNAL_TOKEN:-}
+      NW_MODEL: ${NW_MODEL:-anthropic:claude-haiku-5-5}
+    # main.js runs Sentinel, the incident workflows and the Responder. SQLite lives on the local
+    # data volume (written only by this service); the request logs are read-only here.
     volumes:
       - data:/var/lib/night-watch
       - logs:/var/log/night-watch:ro
+    # Time to finish running workflows after SIGTERM before Docker kills the process.
+    stop_grace_period: 30s
     networks:
       - shop
     depends_on:

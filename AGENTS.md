@@ -12,7 +12,7 @@ Night Watch: a team of Omega agents that guards a website overnight, tells attac
 
 - TypeScript (strict) on Node.js 22.18+, ES modules, npm workspaces.
 - Workspaces: `agents/`, `demo-shop/`, `trap/`, `traffic/`, `dashboard/`, and `shared/` for code used by more than one.
-- Fastify for HTTP, Zod for every AI output and external input, better-sqlite3 for SQLite, Vitest for tests, ESLint (flat config).
+- Fastify for HTTP, Zod for every AI output and external input, Node's built-in `node:sqlite` (`DatabaseSync`) for SQLite (no native module), Vitest for tests, ESLint (flat config).
 - Omega packages come only from `@future-agi/*`. Never install anything from the `@omega` scope. Pin exact versions.
 
 ## Commands (keep these working)

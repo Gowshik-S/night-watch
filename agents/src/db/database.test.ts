@@ -1,0 +1,171 @@
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { cleanTempDirs, signals, tempDir, testDb } from "../testing/support.js";
+import { recordAction } from "./actions.js";
+import { inTransaction, migrate, openDatabase, pragmaValue } from "./database.js";
+import { recordDecision } from "./decisions.js";
+import { appendEvent, listEvents } from "./events.js";
+import { upsertIncident } from "./incidents.js";
+import { MIGRATIONS } from "./migrations.js";
+
+afterEach(cleanTempDirs);
+
+function seedDecision(db: ReturnType<typeof testDb>["db"]): {
+  incidentId: number;
+  decisionId: number;
+} {
+  const { id } = upsertIncident(
+    db,
+    {
+      subjectKind: "visitor",
+      subject: "v-1",
+      address: "192.0.2.1",
+      triggers: ["high_rate"],
+      signals: signals(),
+      visitorIds: ["v-1"],
+      summary: "One visitor.",
+      seenMs: 1_000,
+    },
+    10,
+    1_000,
+  );
+  const { decision } = recordDecision(
+    db,
+    {
+      incidentId: id,
+      incidentRevision: 1,
+      analysis: { verdict: "attack", confidence: 0.9, attack_type: "flood", evidence: "fast" },
+      analysisSource: "rules",
+      proposal: { action: "slow_down", duration_seconds: 60, reason: "slow it" },
+      proposalSource: "rules",
+      finalAction: "slow_down",
+      finalDurationSeconds: 60,
+      policyRules: [],
+      reason: "slow it",
+      notes: "",
+    },
+    1_000,
+  );
+  return { incidentId: id, decisionId: decision.id };
+}
+
+describe("database", () => {
+  it("turns on WAL, full sync, foreign keys and a busy timeout", () => {
+    const { db } = testDb();
+    expect(pragmaValue(db, "journal_mode")).toBe("wal");
+    expect(pragmaValue(db, "synchronous")).toBe(2);
+    expect(pragmaValue(db, "foreign_keys")).toBe(1);
+    expect(pragmaValue(db, "busy_timeout")).toBe(5000);
+    db.close();
+  });
+
+  it("applies migrations once, and again finds nothing to do", () => {
+    const { db, path } = testDb();
+    expect(migrate(db)).toEqual([]);
+    db.close();
+    const again = openDatabase(path);
+    expect(migrate(again)).toEqual([]);
+    again.close();
+    const fresh = openDatabase(join(tempDir(), "nested", "fresh.db"), []);
+    expect(migrate(fresh, MIGRATIONS)).toEqual([1]);
+    fresh.close();
+  });
+
+  it("rejects a wrong type in a STRICT table", () => {
+    const { db } = testDb();
+    expect(() =>
+      db
+        .prepare(
+          "INSERT INTO log_cursor (file, inode, byte_offset, updated_at) VALUES (?, ?, ?, ?)",
+        )
+        .run("requests.jsonl", "not a number", 0, "now"),
+    ).toThrow(/cannot store TEXT value in INTEGER column/);
+    db.close();
+  });
+
+  it("never lets an event be updated or deleted", () => {
+    const { db } = testDb();
+    const id = appendEvent(db, { type: "model_call", data: { units: 1 } }, 1_000);
+    expect(() => db.prepare("UPDATE events SET type = 'x' WHERE id = ?").run(id)).toThrow(
+      /append-only/,
+    );
+    expect(() => db.prepare("DELETE FROM events WHERE id = ?").run(id)).toThrow(/append-only/);
+    expect(listEvents(db, { type: "model_call" })).toHaveLength(1);
+    db.close();
+  });
+
+  it("never lets a traffic window be edited", () => {
+    const { db } = testDb();
+    db.prepare(
+      `INSERT INTO traffic_windows (window_start_ms, window_ms, subject_kind, subject, address, requests, limited, errors,
+         login_attempts, failed_logins, decoy_hits, browse, account, uploads, orders, other, req_bytes, res_bytes,
+         duration_ms, max_duration_ms, ua_browser, ua_script, ua_unknown, path_counts, created_at)
+       VALUES (0, 1000, 'visitor', 'v', 'a', 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, '{}', 'now')`,
+    ).run();
+    expect(() => db.prepare("UPDATE traffic_windows SET requests = 2").run()).toThrow(
+      /append-only/,
+    );
+    expect(() => db.prepare("DELETE FROM traffic_windows").run()).toThrow(/append-only/);
+    db.close();
+  });
+
+  it("stores an action_id only once", () => {
+    const { db } = testDb();
+    const { incidentId, decisionId } = seedDecision(db);
+    const action = {
+      actionId: "nw-abc",
+      decisionId,
+      incidentId,
+      kind: "slow_down" as const,
+      target: "v-1",
+      status: "starting" as const,
+      expiresAtMs: 61_000,
+    };
+    expect(recordAction(db, action, 1_000).created).toBe(true);
+    expect(recordAction(db, action, 2_000).created).toBe(false);
+    expect(() =>
+      db
+        .prepare(
+          "INSERT INTO actions (action_id, decision_id, incident_id, kind, target, status, created_at, updated_at) VALUES ('nw-abc', ?, ?, 'watch', 'v', 'recorded', 'n', 'n')",
+        )
+        .run(decisionId, incidentId),
+    ).toThrow(/UNIQUE constraint failed: actions.action_id/);
+    expect(listEvents(db, { type: "action_starting" })).toHaveLength(1);
+    db.close();
+  });
+
+  it("refuses an action that points at a missing incident", () => {
+    const { db } = testDb();
+    expect(() =>
+      db
+        .prepare(
+          "INSERT INTO actions (action_id, decision_id, incident_id, kind, target, status, created_at, updated_at) VALUES ('x', 99, 99, 'watch', 'v', 'recorded', 'n', 'n')",
+        )
+        .run(),
+    ).toThrow(/FOREIGN KEY constraint failed/);
+    db.close();
+  });
+
+  it("commits all or nothing, also in nested transactions", () => {
+    const { db } = testDb();
+    expect(() =>
+      inTransaction(db, () => {
+        appendEvent(db, { type: "model_call" }, 1);
+        throw new Error("boom");
+      }),
+    ).toThrow("boom");
+    expect(listEvents(db)).toHaveLength(0);
+
+    inTransaction(db, () => {
+      appendEvent(db, { type: "model_call" }, 1);
+      expect(() =>
+        inTransaction(db, () => {
+          appendEvent(db, { type: "model_call" }, 2);
+          throw new Error("inner");
+        }),
+      ).toThrow("inner");
+    });
+    expect(listEvents(db).map((e) => e.createdAtMs)).toEqual([1]);
+    db.close();
+  });
+});

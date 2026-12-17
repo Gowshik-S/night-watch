@@ -1,0 +1,261 @@
+import { z } from "zod";
+import type { SubjectKind } from "../sentinel/aggregate.js";
+import { TRIGGERS, mergeTriggers, type Trigger } from "../sentinel/detect.js";
+import { incidentSignalsSchema, type IncidentSignals } from "../sentinel/signals.js";
+import { inTransaction, type Db } from "./database.js";
+import { appendEvent } from "./events.js";
+
+export const INCIDENT_STATUSES = [
+  "open",
+  "watching",
+  "acted",
+  "escalated",
+  "fix_requested",
+  "closed",
+] as const;
+export type IncidentStatus = (typeof INCIDENT_STATUSES)[number];
+/** Statuses in which an incident still collects evidence; at most one per subject. */
+export const OPEN_STATUSES: readonly IncidentStatus[] = INCIDENT_STATUSES.filter(
+  (s) => s !== "closed",
+);
+
+export interface Incident {
+  readonly id: number;
+  readonly subjectKind: SubjectKind;
+  readonly subject: string;
+  readonly address: string;
+  readonly status: IncidentStatus;
+  readonly revision: number;
+  readonly decidedRevision: number;
+  readonly triggers: Trigger[];
+  readonly signals: IncidentSignals;
+  readonly visitorIds: string[];
+  readonly evidence: string;
+  readonly firstSeenMs: number;
+  readonly lastSeenMs: number;
+  readonly lastDecidedMs: number | null;
+}
+
+const incidentRow = z.object({
+  id: z.number(),
+  subject_kind: z.enum(["visitor", "address"]),
+  subject: z.string(),
+  address: z.string(),
+  status: z.enum(INCIDENT_STATUSES),
+  revision: z.number(),
+  decided_revision: z.number(),
+  triggers: z.string(),
+  signals: z.string(),
+  visitor_ids: z.string(),
+  evidence: z.string(),
+  first_seen_ms: z.number(),
+  last_seen_ms: z.number(),
+  last_decided_ms: z.number().nullable(),
+});
+
+function toIncident(raw: unknown): Incident {
+  const row = incidentRow.parse(raw);
+  return {
+    id: row.id,
+    subjectKind: row.subject_kind,
+    subject: row.subject,
+    address: row.address,
+    status: row.status,
+    revision: row.revision,
+    decidedRevision: row.decided_revision,
+    triggers: z.array(z.enum(TRIGGERS)).parse(JSON.parse(row.triggers)),
+    signals: incidentSignalsSchema.parse(JSON.parse(row.signals)),
+    visitorIds: z.array(z.string()).parse(JSON.parse(row.visitor_ids)),
+    evidence: row.evidence,
+    firstSeenMs: row.first_seen_ms,
+    lastSeenMs: row.last_seen_ms,
+    lastDecidedMs: row.last_decided_ms,
+  };
+}
+
+const SELECT = `SELECT id, subject_kind, subject, address, status, revision, decided_revision, triggers,
+  signals, visitor_ids, evidence, first_seen_ms, last_seen_ms, last_decided_ms FROM incidents`;
+const OPEN_SQL = OPEN_STATUSES.map((s) => `'${s}'`).join(", ");
+
+export function getIncident(db: Db, id: number): Incident | undefined {
+  const row = db.prepare(`${SELECT} WHERE id = ?`).get(id);
+  return row === undefined ? undefined : toIncident(row);
+}
+
+export function requireIncident(db: Db, id: number): Incident {
+  const incident = getIncident(db, id);
+  if (incident === undefined) throw new Error(`incident ${String(id)} does not exist`);
+  return incident;
+}
+
+export function listIncidents(db: Db): Incident[] {
+  return db.prepare(`${SELECT} ORDER BY id`).all().map(toIncident);
+}
+
+export function findOpenIncident(db: Db, kind: SubjectKind, subject: string): Incident | undefined {
+  const row = db
+    .prepare(`${SELECT} WHERE subject_kind = ? AND subject = ? AND status IN (${OPEN_SQL})`)
+    .get(kind, subject);
+  return row === undefined ? undefined : toIncident(row);
+}
+
+/** New evidence about one subject, as Sentinel found it. */
+export interface Evidence {
+  readonly subjectKind: SubjectKind;
+  readonly subject: string;
+  readonly address: string;
+  readonly triggers: readonly Trigger[];
+  readonly signals: IncidentSignals;
+  readonly visitorIds: readonly string[];
+  readonly summary: string;
+  /** Log time of the evidence. */
+  readonly seenMs: number;
+}
+
+export interface UpsertResult {
+  readonly kind: "opened" | "merged";
+  readonly id: number;
+}
+
+/**
+ * Opens an incident for the subject, or merges the evidence into its open one (at most one open
+ * incident per subject, also enforced by a unique index).
+ */
+export function upsertIncident(
+  db: Db,
+  evidence: Evidence,
+  maxVisitorIds: number,
+  nowMs: number,
+): UpsertResult {
+  return inTransaction(db, () => {
+    const now = new Date(nowMs).toISOString();
+    const open = findOpenIncident(db, evidence.subjectKind, evidence.subject);
+    if (open === undefined) {
+      const result = db
+        .prepare(
+          `INSERT INTO incidents (subject_kind, subject, address, status, revision, triggers, signals,
+             visitor_ids, evidence, first_seen_ms, last_seen_ms, opened_at, updated_at)
+           VALUES (?, ?, ?, 'open', 1, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          evidence.subjectKind,
+          evidence.subject,
+          evidence.address,
+          JSON.stringify(evidence.triggers),
+          JSON.stringify(evidence.signals),
+          JSON.stringify(evidence.visitorIds.slice(0, maxVisitorIds)),
+          evidence.summary,
+          evidence.seenMs,
+          evidence.seenMs,
+          now,
+          now,
+        );
+      const id = Number(result.lastInsertRowid);
+      appendEvent(
+        db,
+        {
+          type: "incident_opened",
+          incidentId: id,
+          data: { triggers: evidence.triggers, subject_kind: evidence.subjectKind },
+        },
+        nowMs,
+      );
+      return { kind: "opened", id };
+    }
+    const triggers = mergeTriggers(open.triggers, evidence.triggers);
+    const visitorIds = [...new Set([...evidence.visitorIds, ...open.visitorIds])].slice(
+      0,
+      maxVisitorIds,
+    );
+    db.prepare(
+      `UPDATE incidents SET revision = revision + 1, triggers = ?, signals = ?, visitor_ids = ?,
+         evidence = ?, last_seen_ms = max(last_seen_ms, ?), updated_at = ? WHERE id = ?`,
+    ).run(
+      JSON.stringify(triggers),
+      JSON.stringify(evidence.signals),
+      JSON.stringify(visitorIds),
+      evidence.summary,
+      evidence.seenMs,
+      now,
+      open.id,
+    );
+    appendEvent(
+      db,
+      {
+        type: "incident_updated",
+        incidentId: open.id,
+        data: { revision: open.revision + 1, triggers },
+      },
+      nowMs,
+    );
+    return { kind: "merged", id: open.id };
+  });
+}
+
+/** Changes an incident's status and records why. */
+export function setIncidentStatus(
+  db: Db,
+  id: number,
+  status: IncidentStatus,
+  reason: string,
+  nowMs: number,
+): void {
+  inTransaction(db, () => {
+    const closedAt = status === "closed" ? new Date(nowMs).toISOString() : null;
+    db.prepare(
+      "UPDATE incidents SET status = ?, updated_at = ?, closed_at = coalesce(?, closed_at) WHERE id = ?",
+    ).run(status, new Date(nowMs).toISOString(), closedAt, id);
+    appendEvent(
+      db,
+      {
+        type: status === "closed" ? "incident_closed" : "incident_status",
+        incidentId: id,
+        data: { status, reason },
+      },
+      nowMs,
+    );
+  });
+}
+
+/** Records which revision of the incident a decision covered. */
+export function markDecided(
+  db: Db,
+  id: number,
+  revision: number,
+  logMs: number,
+  nowMs: number,
+): void {
+  db.prepare(
+    "UPDATE incidents SET decided_revision = max(decided_revision, ?), last_decided_ms = ?, updated_at = ? WHERE id = ?",
+  ).run(revision, logMs, new Date(nowMs).toISOString(), id);
+}
+
+/** Closes open incidents with no new evidence since `beforeMs` (log time). Returns their ids. */
+export function closeQuietIncidents(db: Db, beforeMs: number, nowMs: number): number[] {
+  return inTransaction(db, () => {
+    const ids = db
+      .prepare(
+        `SELECT id FROM incidents WHERE status IN (${OPEN_SQL}) AND last_seen_ms < ? ORDER BY id`,
+      )
+      .all(beforeMs)
+      .map((row) => z.object({ id: z.number() }).parse(row).id);
+    for (const id of ids) setIncidentStatus(db, id, "closed", "no new evidence", nowMs);
+    return ids;
+  });
+}
+
+/**
+ * Incidents that need a (new) decision: open ones never decided, and watched ones with new evidence
+ * once `reanalyseAfterMs` of log time has passed since the last decision.
+ */
+export function pendingIncidents(db: Db, reanalyseAfterMs: number): Incident[] {
+  return db
+    .prepare(
+      `${SELECT} WHERE (status = 'open' AND decided_revision = 0)
+         OR (status = 'watching' AND revision > decided_revision
+             AND last_seen_ms - coalesce(last_decided_ms, 0) >= ?)
+       ORDER BY id`,
+    )
+    .all(reanalyseAfterMs)
+    .map(toIncident);
+}

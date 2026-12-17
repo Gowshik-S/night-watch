@@ -1,0 +1,138 @@
+/**
+ * Schema migrations, versioned in code and applied in order at start-up (see docs/data-model.md).
+ * Never edit a migration that has shipped: add a new one.
+ */
+export interface Migration {
+  readonly version: number;
+  readonly name: string;
+  readonly sql: string;
+}
+
+const OPEN_STATUSES = "'open', 'watching', 'acted', 'escalated', 'fix_requested'";
+const ACTIONS = "'watch', 'slow_down', 'trap', 'request_fix', 'escalate'";
+
+const appendOnly = (table: string): string => `
+CREATE TRIGGER ${table}_no_update BEFORE UPDATE ON ${table}
+BEGIN SELECT RAISE(ABORT, '${table} is append-only'); END;
+CREATE TRIGGER ${table}_no_delete BEFORE DELETE ON ${table}
+BEGIN SELECT RAISE(ABORT, '${table} is append-only'); END;
+`;
+
+const V1 = `
+CREATE TABLE log_cursor (
+  id INTEGER PRIMARY KEY,
+  file TEXT NOT NULL UNIQUE,
+  inode INTEGER NOT NULL,
+  byte_offset INTEGER NOT NULL CHECK (byte_offset >= 0),
+  updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE traffic_windows (
+  id INTEGER PRIMARY KEY,
+  window_start_ms INTEGER NOT NULL,
+  window_ms INTEGER NOT NULL CHECK (window_ms > 0),
+  subject_kind TEXT NOT NULL CHECK (subject_kind IN ('visitor', 'address')),
+  subject TEXT NOT NULL,
+  address TEXT NOT NULL,
+  requests INTEGER NOT NULL CHECK (requests >= 0),
+  limited INTEGER NOT NULL,
+  errors INTEGER NOT NULL,
+  login_attempts INTEGER NOT NULL,
+  failed_logins INTEGER NOT NULL,
+  decoy_hits INTEGER NOT NULL,
+  browse INTEGER NOT NULL,
+  account INTEGER NOT NULL,
+  uploads INTEGER NOT NULL,
+  orders INTEGER NOT NULL,
+  other INTEGER NOT NULL,
+  req_bytes INTEGER NOT NULL,
+  res_bytes INTEGER NOT NULL,
+  duration_ms REAL NOT NULL,
+  max_duration_ms REAL NOT NULL,
+  ua_browser INTEGER NOT NULL,
+  ua_script INTEGER NOT NULL,
+  ua_unknown INTEGER NOT NULL,
+  path_counts TEXT NOT NULL CHECK (json_valid(path_counts)),
+  created_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX traffic_windows_subject ON traffic_windows (subject_kind, subject, window_start_ms);
+CREATE INDEX traffic_windows_address ON traffic_windows (subject_kind, address, window_start_ms);
+${appendOnly("traffic_windows")}
+
+CREATE TABLE incidents (
+  id INTEGER PRIMARY KEY,
+  subject_kind TEXT NOT NULL CHECK (subject_kind IN ('visitor', 'address')),
+  subject TEXT NOT NULL,
+  address TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN (${OPEN_STATUSES}, 'closed')),
+  revision INTEGER NOT NULL CHECK (revision >= 1),
+  decided_revision INTEGER NOT NULL DEFAULT 0,
+  triggers TEXT NOT NULL CHECK (json_valid(triggers)),
+  signals TEXT NOT NULL CHECK (json_valid(signals)),
+  visitor_ids TEXT NOT NULL CHECK (json_valid(visitor_ids)),
+  evidence TEXT NOT NULL,
+  first_seen_ms INTEGER NOT NULL,
+  last_seen_ms INTEGER NOT NULL,
+  last_decided_ms INTEGER,
+  opened_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  closed_at TEXT
+) STRICT;
+CREATE UNIQUE INDEX incidents_one_open_per_subject ON incidents (subject_kind, subject)
+  WHERE status IN (${OPEN_STATUSES});
+CREATE INDEX incidents_status ON incidents (status);
+
+CREATE TABLE decisions (
+  id INTEGER PRIMARY KEY,
+  incident_id INTEGER NOT NULL REFERENCES incidents (id),
+  decision_key TEXT NOT NULL UNIQUE,
+  incident_revision INTEGER NOT NULL,
+  verdict TEXT NOT NULL CHECK (verdict IN ('attack', 'real_rush', 'unclear')),
+  confidence REAL NOT NULL CHECK (confidence >= 0 AND confidence <= 1),
+  attack_type TEXT CHECK (attack_type IN ('flood', 'scan', 'password_guessing', 'other')),
+  analysis_evidence TEXT NOT NULL CHECK (length(analysis_evidence) > 0),
+  analysis_source TEXT NOT NULL CHECK (analysis_source IN ('model', 'rules')),
+  proposed_action TEXT NOT NULL CHECK (proposed_action IN (${ACTIONS})),
+  proposed_duration_seconds INTEGER NOT NULL,
+  proposal_reason TEXT NOT NULL,
+  proposal_source TEXT NOT NULL CHECK (proposal_source IN ('model', 'rules')),
+  final_action TEXT NOT NULL CHECK (final_action IN (${ACTIONS})),
+  final_duration_seconds INTEGER NOT NULL CHECK (final_duration_seconds >= 0),
+  policy_rules TEXT NOT NULL CHECK (json_valid(policy_rules)),
+  reason TEXT NOT NULL CHECK (length(reason) > 0),
+  notes TEXT NOT NULL,
+  created_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX decisions_incident ON decisions (incident_id);
+
+CREATE TABLE actions (
+  id INTEGER PRIMARY KEY,
+  action_id TEXT NOT NULL UNIQUE,
+  decision_id INTEGER NOT NULL REFERENCES decisions (id),
+  incident_id INTEGER NOT NULL REFERENCES incidents (id),
+  kind TEXT NOT NULL CHECK (kind IN (${ACTIONS})),
+  target TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('starting', 'done', 'failed', 'recorded', 'expired')),
+  expires_at_ms INTEGER,
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX actions_status ON actions (status);
+CREATE INDEX actions_incident ON actions (incident_id);
+
+CREATE TABLE events (
+  id INTEGER PRIMARY KEY,
+  type TEXT NOT NULL,
+  incident_id INTEGER REFERENCES incidents (id),
+  action_id TEXT,
+  data TEXT NOT NULL CHECK (json_valid(data)),
+  created_at_ms INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX events_type_time ON events (type, created_at_ms);
+CREATE INDEX events_incident ON events (incident_id);
+${appendOnly("events")}
+`;
+
+export const MIGRATIONS: readonly Migration[] = [{ version: 1, name: "core tables", sql: V1 }];

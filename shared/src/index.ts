@@ -31,6 +31,22 @@ export {
   type LimitRequest,
 } from "./schemas/limits.js";
 export {
+  ATTACK_TYPES,
+  BLOCKING_ACTIONS,
+  COMMANDER_ACTIONS,
+  MAX_EVIDENCE_CHARS,
+  MAX_PROPOSED_DURATION_SECONDS,
+  VERDICTS,
+  analysisSchema,
+  isBlocking,
+  proposalSchema,
+  type Analysis,
+  type AttackType,
+  type CommanderAction,
+  type Proposal,
+  type Verdict,
+} from "./schemas/agents.js";
+export {
   EXPECTED_VERDICT,
   EXPECTED_VERDICTS,
   TRAFFIC_PATTERNS,

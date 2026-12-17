@@ -1,0 +1,115 @@
+import { createProviderFromModel, type ModelProvider } from "@future-agi/omega-core";
+import type { AgentsConfig } from "./config/env.js";
+import { loadThresholds, type Thresholds } from "./config/thresholds.js";
+import { openDatabase, type Db } from "./db/database.js";
+import { NightWatch, silentLogger, type Logger } from "./loop.js";
+import { Advisors } from "./models/advisors.js";
+import { ModelBudget } from "./models/budget.js";
+import { HttpLimitsClient, type LimitsClient } from "./responder/limits-client.js";
+import { Responder } from "./responder/responder.js";
+import { Sentinel } from "./sentinel/sentinel.js";
+import {
+  createIncidentRunner,
+  type IncidentRunner,
+  type IncidentRunnerOptions,
+} from "./workflow/runner.js";
+
+export interface NightWatchAppOptions {
+  readonly config: AgentsConfig;
+  /** Defaults to the file in `config.thresholdsFile`, or the built-in defaults. */
+  readonly thresholds?: Thresholds;
+  /** The model; `null` forces rule-based answers. Defaults to one built from `config.model`. */
+  readonly provider?: ModelProvider | null;
+  /** The demo shop's limits API; `null` turns it off. Defaults to HTTP from the config. */
+  readonly client?: LimitsClient | null;
+  readonly now?: () => number;
+  readonly logger?: Logger;
+  readonly onEvent?: IncidentRunnerOptions["onEvent"];
+}
+
+export interface NightWatchApp {
+  readonly db: Db;
+  readonly thresholds: Thresholds;
+  readonly sentinel: Sentinel;
+  readonly responder: Responder;
+  readonly advisors: Advisors;
+  readonly incidents: IncidentRunner;
+  readonly nightWatch: NightWatch;
+  close(): void;
+}
+
+/** The model from the configuration, or why there is none. */
+export function modelFromConfig(config: AgentsConfig): {
+  provider: ModelProvider | undefined;
+  reason: string | undefined;
+} {
+  if (config.modelDisabledReason !== undefined)
+    return { provider: undefined, reason: config.modelDisabledReason };
+  if (config.callsPerIncident === 0 || config.callsPerHour === 0)
+    return { provider: undefined, reason: "the model call cap is 0" };
+  return { provider: createProviderFromModel(config.model), reason: undefined };
+}
+
+function clientFromConfig(config: AgentsConfig): LimitsClient | undefined {
+  if (config.internalUrl === undefined || config.internalToken === undefined) return undefined;
+  return new HttpLimitsClient(config.internalUrl, config.internalToken);
+}
+
+/** Wires Sentinel, the agents, the Responder, the workflow runner and the main loop together. */
+export function createNightWatchApp(options: NightWatchAppOptions): NightWatchApp {
+  const { config } = options;
+  const now = options.now ?? Date.now;
+  const thresholds = options.thresholds ?? loadThresholds(config.thresholdsFile);
+  const model =
+    options.provider === undefined
+      ? modelFromConfig(config)
+      : {
+          provider: options.provider ?? undefined,
+          reason: options.provider === null ? "no model configured" : undefined,
+        };
+  const client =
+    options.client === undefined ? clientFromConfig(config) : (options.client ?? undefined);
+  const db = openDatabase(config.dbPath);
+  const sentinel = new Sentinel(db, {
+    logDir: config.logDir,
+    thresholds: thresholds.sentinel,
+    now,
+  });
+  const responder = new Responder(db, { client, maxTargets: thresholds.policy.maxTargets, now });
+  const advisors = new Advisors({
+    provider: model.provider,
+    disabledReason: model.reason,
+    budget: new ModelBudget(
+      db,
+      { perIncident: config.callsPerIncident, perHour: config.callsPerHour },
+      now,
+    ),
+    policy: thresholds.policy,
+  });
+  const incidents = createIncidentRunner({
+    deps: { db, advisors, responder, policy: thresholds.policy, now },
+    ...(options.onEvent === undefined ? {} : { onEvent: options.onEvent }),
+  });
+  const nightWatch = new NightWatch({
+    db,
+    sentinel,
+    responder,
+    runIncident: (id) => incidents.run(id),
+    concurrency: config.concurrency,
+    reanalyseAfterMs: thresholds.sentinel.reanalyseAfterMs,
+    now,
+    logger: options.logger ?? silentLogger,
+  });
+  return {
+    db,
+    thresholds,
+    sentinel,
+    responder,
+    advisors,
+    incidents,
+    nightWatch,
+    close: () => {
+      db.close();
+    },
+  };
+}
