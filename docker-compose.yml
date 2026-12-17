@@ -1,0 +1,89 @@
+name: night-watch
+
+# Every service: read-only root filesystem, no Linux capabilities, no privilege escalation.
+x-locked-down: &locked-down
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  restart: unless-stopped
+
+services:
+  demo-shop:
+    <<: *locked-down
+    build:
+      context: .
+      target: demo-shop
+    environment:
+      PORT: "3000"
+      NW_LOG_DIR: /var/log/night-watch
+      NW_INTERNAL_TOKEN: ${NW_INTERNAL_TOKEN:-}
+    volumes:
+      - logs:/var/log/night-watch
+    ports:
+      - "127.0.0.1:3000:3000"
+    # Joins the trap network only to forward trapped visitors to the trap app.
+    networks:
+      - shop
+      - trap
+
+  trap:
+    <<: *locked-down
+    build:
+      context: .
+      target: trap
+    environment:
+      PORT: "3001"
+    # No volumes: the trap has no route to the SQLite data or the logs, and no published port.
+    networks:
+      - trap
+
+  agents:
+    <<: *locked-down
+    build:
+      context: .
+      target: agents
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: "3002"
+      NW_DB_PATH: /var/lib/night-watch/night-watch.db
+      NW_LOG_DIR: /var/log/night-watch
+      DEMO_SHOP_URL: http://demo-shop:3000
+    volumes:
+      - data:/var/lib/night-watch
+      - logs:/var/log/night-watch:ro
+    networks:
+      - shop
+    depends_on:
+      demo-shop:
+        condition: service_healthy
+
+  dashboard:
+    <<: *locked-down
+    build:
+      context: .
+      target: dashboard
+    environment:
+      PORT: "3003"
+      NW_DB_PATH: /var/lib/night-watch/night-watch.db
+    volumes:
+      - data:/var/lib/night-watch:ro
+    ports:
+      - "127.0.0.1:3003:3003"
+    networks:
+      - shop
+
+networks:
+  shop: {}
+  # The trap's own network. Internal: no outside access, and only the demo shop can reach it.
+  trap:
+    internal: true
+
+volumes:
+  logs: {}
+  data: {}

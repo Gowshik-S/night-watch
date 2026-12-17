@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+.reference/
+package-lock.json
+# Hand-written planning docs, kept exactly as authored.
+docs/
