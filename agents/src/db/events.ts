@@ -21,6 +21,15 @@ export const EVENT_TYPES = [
   "shop_restarted",
   "action_reapplied",
   "action_reapply_failed",
+  // Phase 6: Fixer and Judge.
+  "fix_queued",
+  "fix_step_starting",
+  "fix_step_done",
+  "fix_step_failed",
+  "fix_pr_opened",
+  "fix_rejected",
+  "fix_failed",
+  "fix_skipped",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

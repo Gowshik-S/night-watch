@@ -67,7 +67,8 @@ describe("database", () => {
     expect(migrate(again)).toEqual([]);
     again.close();
     const fresh = openDatabase(join(tempDir(), "nested", "fresh.db"), []);
-    expect(migrate(fresh, MIGRATIONS)).toEqual([1, 2]);
+    expect(migrate(fresh, MIGRATIONS)).toEqual(MIGRATIONS.map((m) => m.version));
+    expect(MIGRATIONS.map((m) => m.version).slice(0, 2)).toEqual([1, 2]);
     fresh.close();
   });
 

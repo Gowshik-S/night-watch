@@ -3,6 +3,7 @@ import { readPort, runIfMain, startHealthServer } from "@night-watch/shared";
 import { createNightWatchApp, type NightWatchApp } from "./app.js";
 import { readAgentsConfig } from "./config/env.js";
 import { DEFAULT_PORT, SERVICE_NAME } from "./index.js";
+import { startFixer } from "./fixer/start.js";
 import { jsonLogger, type Logger } from "./loop.js";
 
 export interface RunningAgents {
@@ -46,6 +47,14 @@ export async function start(
       error: error instanceof Error ? error.message : String(error),
     });
   });
+  // Phase 6: the Fixer and Judge (off unless NW_FIXER_ENABLED=true; `npm run night` turns it on).
+  const fixer = startFixer({
+    env,
+    db: app.db,
+    logger,
+    pollMs: config.pollMs,
+    signal: controller.signal,
+  });
   let stopping: Promise<void> | undefined;
   const onSignal = (): void => void stop();
   const stop = (): Promise<void> => {
@@ -53,6 +62,7 @@ export async function start(
       for (const signal of SIGNALS) process.off(signal, onSignal);
       controller.abort();
       await done;
+      await fixer.done;
       app.close();
       await new Promise<void>((resolve) =>
         server.close(() => {

@@ -22,7 +22,8 @@
     "lint": "eslint .",
     "test": "vitest run --coverage",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "night": "bash scripts/night.sh"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

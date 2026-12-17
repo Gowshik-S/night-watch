@@ -36,6 +36,26 @@ Accepts the fix only if all of these pass:
 
 Then it opens a pull request with the evidence. It **never merges**. If any check fails, it gives Tirion the failure once more (a small, fixed number of tries), then gives up and puts it in the morning report.
 
+## Known weak spots in the demo shop (intentional, for the Fixer)
+
+These are real gaps in the demo shop as it was first written. They are left in on purpose so an attack can reveal them and the Fixer has something honest to fix; no fake bug was planted beyond them. The Fixer only works on these three (`agents/src/fixer/weak-spots.ts`).
+
+| Weak spot | Where | What an attack shows | Commander signal |
+|---|---|---|---|
+| No failed-login lockout | `POST /auth/login` (`demo-shop/src/routes.ts`, `users.ts`) | Every guess gets a 401 for as long as the caller keeps trying: no per-account or per-visitor limit on failed logins | `password_guessing` |
+| No per-visitor limit on sign-ups | `POST /auth/register` (`demo-shop/src/routes.ts`) | One visitor can create accounts without limit (the store only drops the oldest when full) | `unlimited_endpoint_flood` on `/auth/register` |
+| No per-visitor upload quota | `POST /upload` (`demo-shop/src/routes.ts`, `config.ts`) | Files right up to the size limit are accepted as often as a visitor sends them; only a global concurrency cap exists | `unlimited_endpoint_flood` on `/upload` |
+
+The shop's protections that do exist (global caps on concurrent uploads and password hashes, request timeouts, body limits) stay as they are.
+
+## How it is built
+
+- `agents/src/fixer/`: one Omega workflow per fix (`prepare -> fix -> judge -> publish -> gate`), checkpoints in `.checkpoints/fixes/`, resumed from the last checkpoint after a restart ("fix workflow picked up again").
+- Tirion runs through Omega's `CommandSubagentRunner` with a shell subagent profile in a `LocalSandbox` (`inheritEnv: false`, explicit `timeoutMs` = Tirion's timeout + 60 s, env only `PATH`, `HOME`, `TIRION_*`). Each incident uses one Tirion session id (`nw-incident-<id>`, `--session-id ... --resume-existing`), so a run killed mid-way reopens the same session; a PID lock file stops two runs on one incident.
+- SQLite migration 6 adds `fixes` (one per incident, one branch per incident) and `fix_steps` (every external effect recorded `starting`, then `done` or `failed`). Before redoing a step the real world is checked: existing worktree, commit already on the branch, remote branch already at that commit, existing pull request for the branch.
+- The Judge's checks run with no secrets in their environment. The worktree gets the main checkout's `node_modules` by links (`npm ci` only if there is none). The replays start the worktree's built demo shop on port 0.
+- The quality gate is read from the PR check named `NW_SONAR_CHECK`; without one it is recorded as "not configured". Nothing calls a merge.
+
 ## Steps
 
 1. Pick two or three real weak spots in the demo shop that an attack can reveal (for example a missing login limit).

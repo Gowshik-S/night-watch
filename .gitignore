@@ -12,6 +12,8 @@ coverage/
 
 # Local agent state (run logs in runs/ ARE committed)
 .checkpoints/
+# `npm run night` request logs (large); the run summaries in runs/ stay committed
+runs/night/
 *.db
 *.db-wal
 *.db-shm

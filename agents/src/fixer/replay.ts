@@ -1,0 +1,290 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { buildFakePdf, type RequestLogLine } from "@night-watch/shared";
+import type { IncidentSignals } from "../sentinel/signals.js";
+import type { WeakSpot } from "./weak-spots.js";
+
+/** Statuses that mean "the shop refused this visitor" (a limit, a lockout, a quota). */
+export const REFUSED_STATUSES: readonly number[] = [403, 413, 423, 429];
+
+export type ReplayBody =
+  | { readonly kind: "none" }
+  | { readonly kind: "login"; readonly username: string; readonly correct: boolean }
+  | { readonly kind: "register"; readonly username: string }
+  | { readonly kind: "pdf"; readonly bytes: number }
+  | { readonly kind: "order" };
+
+export interface ReplayRequest {
+  readonly visitorId: string;
+  readonly address: string;
+  readonly method: "GET" | "POST";
+  readonly path: string;
+  readonly body: ReplayBody;
+  /** The recorded status, when the request comes from a recording. */
+  readonly recordedStatus?: number;
+}
+
+export interface ReplayResponse {
+  readonly request: ReplayRequest;
+  readonly status: number;
+}
+
+const clamp = (n: number, min: number, max: number): number => Math.min(Math.max(n, min), max);
+
+/** A short, stable account name for a visitor (the shop allows 3-32 of a-z 0-9 _ . -). */
+export function usernameFor(visitorId: string): string {
+  return `u-${createHash("sha256").update(visitorId).digest("hex").slice(0, 12)}`;
+}
+
+/** A throwaway per-visitor passphrase for replayed fake accounts (derived, never a real one). */
+function passphraseFor(username: string, correct: boolean): string {
+  const salt = correct ? "replay-ok" : "replay-guess";
+  return createHash("sha256").update(`${salt}:${username}`).digest("hex").slice(0, 24);
+}
+
+const ATTACKER = { visitorId: "nw-replay-attacker", address: "nw-replay-attack-net" } as const;
+const VICTIM = { visitorId: "nw-replay-victim", address: "nw-replay-victim-net" } as const;
+
+/**
+ * The incident's attack, replayed from its recorded numbers (never from attacker-typed strings):
+ * the same kind of request, from one visitor, as many times as the incident counted (20 to 120).
+ * The setup requests (the victim's own account) come first.
+ */
+export function attackPlan(
+  spot: WeakSpot,
+  signals: IncidentSignals,
+): {
+  setup: ReplayRequest[];
+  attack: ReplayRequest[];
+} {
+  const victimName = usernameFor(VICTIM.visitorId);
+  switch (spot.id) {
+    case "login_lockout": {
+      const count = clamp(signals.failed_logins || signals.login_attempts, 20, 120);
+      return {
+        setup: [
+          {
+            ...VICTIM,
+            method: "POST",
+            path: "/auth/register",
+            body: { kind: "register", username: victimName },
+          },
+        ],
+        attack: Array.from({ length: count }, () => ({
+          ...ATTACKER,
+          method: "POST" as const,
+          path: "/auth/login",
+          body: { kind: "login" as const, username: victimName, correct: false },
+        })),
+      };
+    }
+    case "register_limit": {
+      const count = clamp(signals.path_mix.account || signals.requests, 20, 120);
+      return {
+        setup: [],
+        attack: Array.from({ length: count }, (_, i) => ({
+          ...ATTACKER,
+          method: "POST" as const,
+          path: "/auth/register",
+          body: { kind: "register" as const, username: `flood-${String(i)}` },
+        })),
+      };
+    }
+    case "upload_quota": {
+      const count = clamp(signals.path_mix.upload || signals.requests, 20, 120);
+      const average = signals.requests > 0 ? signals.req_bytes / signals.requests : 0;
+      const bytes = clamp(Math.round(average), 1024, 256 * 1024);
+      return {
+        setup: [],
+        attack: Array.from({ length: count }, () => ({
+          ...ATTACKER,
+          method: "POST" as const,
+          path: "/upload",
+          body: { kind: "pdf" as const, bytes },
+        })),
+      };
+    }
+  }
+}
+
+/** The attack counts as stopped when the shop refuses the attacker by the end of the replay. */
+export function attackStopped(responses: readonly ReplayResponse[]): {
+  stopped: boolean;
+  summary: string;
+} {
+  const refused = responses.filter((r) => REFUSED_STATUSES.includes(r.status)).length;
+  const last = responses.at(-1);
+  const stopped = last !== undefined && REFUSED_STATUSES.includes(last.status);
+  const firstRefused = responses.findIndex((r) => REFUSED_STATUSES.includes(r.status));
+  return {
+    stopped,
+    summary: `${String(responses.length)} attack requests: ${String(refused)} refused${
+      firstRefused === -1 ? "" : ` (first at request ${String(firstRefused + 1)})`
+    }, last status ${String(last?.status ?? "none")}`,
+  };
+}
+
+const RUSH_PATHS = new Set(["/shops", "/auth/register", "/auth/login", "/upload", "/orders"]);
+
+/** A recorded student rush (request-log lines) as replayable requests, in recorded order. */
+export function rushPlan(lines: readonly RequestLogLine[]): ReplayRequest[] {
+  const plan: ReplayRequest[] = [];
+  for (const line of lines) {
+    if (!RUSH_PATHS.has(line.path) || (line.method !== "GET" && line.method !== "POST")) continue;
+    const base = {
+      visitorId: line.visitor_id,
+      address: line.address,
+      method: line.method,
+      path: line.path,
+      recordedStatus: line.status,
+    } as const;
+    const username = usernameFor(line.visitor_id);
+    let body: ReplayBody = { kind: "none" };
+    if (line.path === "/auth/register") body = { kind: "register", username };
+    else if (line.path === "/auth/login")
+      body = { kind: "login", username, correct: line.status < 400 };
+    else if (line.path === "/upload")
+      body = { kind: "pdf", bytes: clamp(line.req_bytes, 1024, 512 * 1024) };
+    else if (line.path === "/orders") body = { kind: "order" };
+    plan.push({ ...base, body });
+  }
+  return plan;
+}
+
+/** Reads a request-log recording (JSON lines). */
+export function readRecording(path: string): RequestLogLine[] {
+  return readFileSync(path, "utf8")
+    .split("\n")
+    .filter((line) => line.trim() !== "")
+    .map((line) => JSON.parse(line) as RequestLogLine);
+}
+
+/**
+ * The rush still gets through when every request that succeeded in the recording succeeds again,
+ * and no student is refused.
+ */
+export function rushPassed(responses: readonly ReplayResponse[]): {
+  passed: boolean;
+  summary: string;
+} {
+  const refused = responses.filter((r) => REFUSED_STATUSES.includes(r.status));
+  const broken = responses.filter(
+    (r) =>
+      r.request.recordedStatus !== undefined &&
+      r.request.recordedStatus < 400 &&
+      (r.status < 200 || r.status >= 300),
+  );
+  const visitors = new Set(responses.map((r) => r.request.visitorId)).size;
+  const passed = refused.length === 0 && broken.length === 0 && responses.length > 0;
+  const example = broken[0] ?? refused[0];
+  return {
+    passed,
+    summary: `${String(responses.length)} rush requests from ${String(visitors)} students: ${String(
+      broken.length,
+    )} failed that had succeeded, ${String(refused.length)} refused${
+      example === undefined
+        ? ""
+        : ` (e.g. ${example.request.method} ${example.request.path} -> ${String(example.status)})`
+    }`,
+  };
+}
+
+function bodyFor(body: ReplayBody, shopId: string): { payload?: Buffer | string; type?: string } {
+  switch (body.kind) {
+    case "none":
+      return {};
+    case "register":
+      return {
+        payload: JSON.stringify({
+          username: body.username,
+          password: passphraseFor(body.username, true),
+        }),
+        type: "application/json",
+      };
+    case "login":
+      return {
+        payload: JSON.stringify({
+          username: body.username,
+          password: passphraseFor(body.username, body.correct),
+        }),
+        type: "application/json",
+      };
+    case "pdf":
+      return { payload: buildFakePdf(2, body.bytes), type: "application/pdf" };
+    case "order":
+      return {
+        payload: JSON.stringify({ shop_id: shopId, pages: 4, copies: 1 }),
+        type: "application/json",
+      };
+  }
+}
+
+/** Sends replay requests to a running shop. A 503 (the shop's own busy guard) is retried briefly. */
+export class Replayer {
+  private shopId: string | undefined;
+
+  constructor(
+    private readonly baseUrl: string,
+    private readonly sleep: (ms: number) => Promise<unknown> = (ms) =>
+      new Promise((resolve) => setTimeout(resolve, ms)),
+  ) {}
+
+  private async firstShopId(): Promise<string> {
+    if (this.shopId !== undefined) return this.shopId;
+    try {
+      const response = await fetch(new URL("/shops", this.baseUrl), {
+        headers: { "x-visitor-id": "nw-replay-setup" },
+      });
+      const data = (await response.json()) as { shops?: { id?: unknown }[] };
+      const id = data.shops?.[0]?.id;
+      this.shopId = typeof id === "string" ? id : "shop-1";
+    } catch {
+      this.shopId = "shop-1";
+    }
+    return this.shopId;
+  }
+
+  async send(request: ReplayRequest): Promise<ReplayResponse> {
+    const { payload, type } = bodyFor(request.body, await this.firstShopId());
+    for (let attempt = 0; ; attempt += 1) {
+      const response = await fetch(new URL(request.path, this.baseUrl), {
+        method: request.method,
+        headers: {
+          "x-visitor-id": request.visitorId,
+          "x-address-group": request.address,
+          "user-agent": "Mozilla/5.0 (Night Watch replay)",
+          ...(type === undefined ? {} : { "content-type": type }),
+        },
+        ...(payload === undefined ? {} : { body: payload }),
+      });
+      await response.arrayBuffer();
+      if (response.status !== 503 || attempt >= 5) return { request, status: response.status };
+      await this.sleep(100 * (attempt + 1));
+    }
+  }
+
+  /** In order, one at a time (an attack from one visitor). */
+  async sequence(requests: readonly ReplayRequest[]): Promise<ReplayResponse[]> {
+    const responses: ReplayResponse[] = [];
+    for (const request of requests) responses.push(await this.send(request));
+    return responses;
+  }
+
+  /** Each visitor's requests in order, up to `concurrency` visitors at once (a rush). */
+  async byVisitor(requests: readonly ReplayRequest[], concurrency = 4): Promise<ReplayResponse[]> {
+    const groups = new Map<string, ReplayRequest[]>();
+    for (const request of requests) {
+      const group = groups.get(request.visitorId) ?? [];
+      group.push(request);
+      groups.set(request.visitorId, group);
+    }
+    const queue = [...groups.values()];
+    const responses: ReplayResponse[] = [];
+    const worker = async (): Promise<void> => {
+      for (let group = queue.shift(); group !== undefined; group = queue.shift())
+        responses.push(...(await this.sequence(group)));
+    };
+    await Promise.all(Array.from({ length: Math.max(1, concurrency) }, worker));
+    return responses;
+  }
+}
