@@ -1,0 +1,172 @@
+import { z } from "zod";
+import { maskAddresses, safeText } from "./privacy.js";
+import type { NightSummary } from "./summary.js";
+
+export const SECTION_TITLES = [
+  "What happened",
+  "What went wrong",
+  "Server cost saved",
+  "Needs you",
+  "Crash and resume",
+  "Cost of the night",
+] as const;
+export type SectionTitle = (typeof SECTION_TITLES)[number];
+
+/** The report's words: a one-line summary, then sections. Both the agent and the template give this. */
+export const reportTextSchema = z.strictObject({
+  headline: z.string().min(1).max(240),
+  sections: z
+    .array(
+      z.strictObject({
+        title: z.enum(SECTION_TITLES),
+        body: z.string().min(1).max(1200),
+      }),
+    )
+    .min(1)
+    .max(SECTION_TITLES.length),
+});
+export type ReportText = z.infer<typeof reportTextSchema>;
+
+function plural(n: number, one: string, many: string): string {
+  return `${String(n)} ${n === 1 ? one : many}`;
+}
+
+/** The deterministic one-line summary. */
+export function templateHeadline(s: NightSummary): string {
+  const f = s.headline_facts;
+  if (s.totals.incidents === 0 && f.needs_you === 0)
+    return "A quiet night: nothing looked wrong and nothing needs you.";
+  const parts = [
+    plural(f.attacks_stopped, "attack stopped", "attacks stopped"),
+    plural(f.rushes_let_through, "real rush let through", "real rushes let through"),
+    plural(f.needs_you, "thing needs you", "things need you"),
+  ];
+  const mood = s.totals.incidents >= 5 ? "A busy night" : "A fairly calm night";
+  return `${mood}: ${parts.join(", ")}.`;
+}
+
+function bullets(lines: readonly string[]): string {
+  return lines.map((line) => `- ${line}`).join("\n");
+}
+
+function whatHappened(s: NightSummary): string {
+  const t = s.totals;
+  const lines = [
+    `${plural(t.incidents, "incident", "incidents")}: ${String(t.by_verdict.attack ?? 0)} attack, ${String(t.by_verdict.real_rush ?? 0)} real rush, ${String(t.by_verdict.unclear ?? 0)} unclear, ${String(t.by_verdict.undecided ?? 0)} undecided.`,
+    `Actions: ${String(t.by_action.slow_down ?? 0)} slow down, ${String(t.by_action.trap ?? 0)} trap, ${String(t.by_action.watch ?? 0)} watch, ${String(t.by_action.request_fix ?? 0)} fix request, ${String(t.by_action.escalate ?? 0)} handed to you.`,
+    `${plural(t.limits_applied, "limit", "limits")} applied, ${String(t.actions_failed)} failed.`,
+  ];
+  if (s.trap.trapped_visitors > 0 || s.trap.logged_tries > 0) {
+    const tries =
+      s.trap.logged_tries > 0
+        ? ` and logged ${plural(s.trap.logged_tries, "try", "tries")} (such as ${s.trap.previews.join(", ")})`
+        : "";
+    lines.push(`The trap held ${plural(s.trap.trapped_visitors, "visitor", "visitors")}${tries}.`);
+  }
+  if (s.decoy_keys.retired > 0)
+    lines.push(
+      `Someone used a decoy key: ${plural(s.decoy_keys.retired, "decoy key was", "decoy keys were")} disabled and replaced.`,
+    );
+  for (const fix of s.fixes)
+    lines.push(`Tirion fix for incident #${String(fix.incident_id ?? 0)}: ${fix.status}.`);
+  return bullets(lines);
+}
+
+function wentWrong(s: NightSummary): string {
+  const basis =
+    s.mistakes.basis === "truth"
+      ? "Checked against what the traffic script really sent."
+      : "No traffic truth file, so these are the mistakes I can see myself.";
+  if (s.mistakes.items.length === 0) return `${basis}\nNothing I can find.`;
+  return `${basis}\n${bullets(s.mistakes.items.map((m) => m.text))}`;
+}
+
+function costSaved(s: NightSummary): string {
+  const c = s.cost_saved;
+  if (c.blocked_requests === 0) return "Estimate: no requests were turned away, so nothing saved.";
+  return `Estimate: ${String(c.blocked_requests)} requests turned away, about ${String(c.compute_seconds)} s of server time and ${String(c.megabytes)} MB saved (worked out as ${c.method}).`;
+}
+
+function needs(s: NightSummary): string {
+  if (s.needs_you.length === 0) return "Nothing. Enjoy your coffee.";
+  return bullets(s.needs_you.map((n) => (n.link === null ? n.text : `${n.text} ${n.link}`)));
+}
+
+function crash(s: NightSummary): string {
+  if (s.crash_resume.length === 0) return "No crashes or restarts.";
+  return bullets(s.crash_resume.map((c) => `${c.time}: ${c.text}`));
+}
+
+function costs(s: NightSummary): string {
+  const c = s.costs;
+  const tirion =
+    c.tirion_cost_usd === null
+      ? `${plural(c.tirion_runs, "Tirion run", "Tirion runs")}, no cost recorded`
+      : `${plural(c.tirion_runs, "Tirion run", "Tirion runs")} costing $${String(c.tirion_cost_usd)}`;
+  return `${plural(c.model_calls, "model call", "model calls")}, ${plural(c.rule_based_answers, "rule-based answer", "rule-based answers")}, ${tirion}.`;
+}
+
+/** The report's words written from the summary alone, with no model. */
+export function templateText(s: NightSummary): ReportText {
+  return {
+    headline: templateHeadline(s),
+    sections: [
+      { title: "What happened", body: whatHappened(s) },
+      { title: "What went wrong", body: wentWrong(s) },
+      { title: "Server cost saved", body: costSaved(s) },
+      { title: "Needs you", body: needs(s) },
+      { title: "Crash and resume", body: crash(s) },
+      { title: "Cost of the night", body: costs(s) },
+    ],
+  };
+}
+
+export const MAX_TIMELINE_ROWS = 30;
+
+function cell(text: string): string {
+  return text.replace(/\|/g, "/").replace(/\n/g, " ");
+}
+
+/** The timeline table: always from the data, never from the model. */
+export function timelineTable(s: NightSummary): string {
+  if (s.timeline.length === 0) return "No incidents.";
+  const rows = s.timeline
+    .slice(0, MAX_TIMELINE_ROWS)
+    .map(
+      (e) =>
+        `| ${e.time} | #${String(e.incident_id)} | ${cell(e.subject)} | ${e.verdict}${e.attack_type === null ? "" : ` (${e.attack_type})`} | ${e.action} | ${cell(e.result)} |`,
+    );
+  const more =
+    s.totals.incidents > MAX_TIMELINE_ROWS
+      ? `\n\n…and ${String(s.totals.incidents - MAX_TIMELINE_ROWS)} more in summary.json.`
+      : "";
+  return `| Time (UTC) | Incident | Who | Verdict | Action | Result |\n|---|---|---|---|---|---|\n${rows.join("\n")}${more}`;
+}
+
+export interface Writer {
+  readonly kind: "agent" | "template";
+  /** Why the template was used, when it was. */
+  readonly reason?: string;
+}
+
+/** The whole morning report as markdown. Addresses are masked once more on the way out. */
+export function renderMarkdown(s: NightSummary, text: ReportText, writer: Writer): string {
+  const sections = SECTION_TITLES.flatMap((title) =>
+    text.sections
+      .filter((section) => section.title === title)
+      .map((section) => `## ${title}\n\n${section.body.trim()}`),
+  );
+  const by =
+    writer.kind === "agent"
+      ? "Written by the Reporter agent; every number it used was checked against summary.json."
+      : `Written from the fixed template${writer.reason === undefined ? "" : ` (${safeText(writer.reason, 200)})`}.`;
+  const body = [
+    "# Good morning. Here's last night.",
+    `_Night ${s.night_id} (${s.window.start} to ${s.window.end})._`,
+    `**${text.headline.trim()}**`,
+    ...sections,
+    `## Timeline\n\n${timelineTable(s)}`,
+    `---\n${by} Server cost saved is an estimate. Addresses are masked.`,
+  ].join("\n\n");
+  return `${maskAddresses(body)}\n`;
+}

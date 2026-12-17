@@ -84,6 +84,10 @@ services:
       # key the agents still run, on rule-based decisions.
       NW_INTERNAL_TOKEN: ${NW_INTERNAL_TOKEN:-}
       NW_MODEL: ${NW_MODEL:-anthropic:claude-haiku-5-5}
+      # Morning report: written to the data volume; end time and Discord webhook come from .env.
+      NW_RUNS_DIR: /var/lib/night-watch/runs
+      NW_NIGHT_END: ${NW_NIGHT_END:-}
+      NW_REPORT_WEBHOOK_URL: ${NW_REPORT_WEBHOOK_URL:-}
     # main.js runs Sentinel, the incident workflows and the Responder. SQLite lives on the local
     # data volume (written only by this service); the request logs are read-only here.
     volumes:

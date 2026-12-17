@@ -1,9 +1,11 @@
 import type { Server } from "node:http";
 import { readPort, runIfMain, startHealthServer } from "@night-watch/shared";
-import { createNightWatchApp, type NightWatchApp } from "./app.js";
+import { createNightWatchApp, modelFromConfig, type NightWatchApp } from "./app.js";
 import { readAgentsConfig } from "./config/env.js";
 import { DEFAULT_PORT, SERVICE_NAME } from "./index.js";
 import { jsonLogger, type Logger } from "./loop.js";
+import { readReportConfig } from "./report/config.js";
+import { markNightStarted, NightEndWatcher } from "./report/trigger.js";
 
 export interface RunningAgents {
   readonly server: Server;
@@ -20,6 +22,7 @@ export async function start(
   logger: Logger = jsonLogger,
 ): Promise<RunningAgents> {
   const config = readAgentsConfig(env);
+  const reportConfig = readReportConfig(env);
   const app = createNightWatchApp({ config, logger });
   let server: Server;
   try {
@@ -40,6 +43,19 @@ export async function start(
     concurrency: config.concurrency,
   });
 
+  // Phase 7: mark the night (a second mark means a restart) and write the report when it ends.
+  const nightId = markNightStarted(app.db, Date.now());
+  const reportModel = modelFromConfig(config);
+  const watcher = new NightEndWatcher({
+    db: app.db,
+    config: reportConfig,
+    provider: reportModel.provider,
+    disabledReason: reportModel.reason,
+    logger,
+  });
+  watcher.start();
+  logger.info("night", { night: nightId, night_end: reportConfig.nightEnd ?? null });
+
   const controller = new AbortController();
   const done = app.nightWatch.run(config.pollMs, controller.signal).catch((error: unknown) => {
     logger.error("main loop stopped", {
@@ -53,6 +69,7 @@ export async function start(
       for (const signal of SIGNALS) process.off(signal, onSignal);
       controller.abort();
       await done;
+      await watcher.stop();
       app.close();
       await new Promise<void>((resolve) =>
         server.close(() => {

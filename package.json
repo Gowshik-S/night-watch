@@ -22,7 +22,8 @@
     "lint": "eslint .",
     "test": "vitest run --coverage",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "report": "npm run build --workspace @night-watch/shared --workspace @night-watch/agents && npm run report --workspace @night-watch/agents --"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

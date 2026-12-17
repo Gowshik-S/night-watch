@@ -1,3 +1,5 @@
+import { REPORT_MIGRATION } from "./migrations-report.js";
+
 /**
  * Schema migrations, versioned in code and applied in order at start-up (see docs/data-model.md).
  * Never edit a migration that has shipped: add a new one.
@@ -162,4 +164,6 @@ CREATE TABLE log_boots (
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: "core tables", sql: V1 },
   { version: 2, name: "segment log cursor", sql: V2 },
+  // Phase 7: morning report deliveries.
+  REPORT_MIGRATION,
 ];

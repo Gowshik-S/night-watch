@@ -21,6 +21,12 @@ export const EVENT_TYPES = [
   "shop_restarted",
   "action_reapplied",
   "action_reapply_failed",
+  // Phase 7: the night and its morning report.
+  "night_started",
+  "report_written",
+  "report_delivery_starting",
+  "report_delivered",
+  "report_delivery_failed",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
