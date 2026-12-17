@@ -10,6 +10,8 @@
     "start": "node dist/main.js"
   },
   "dependencies": {
-    "@night-watch/shared": "0.1.0"
+    "@night-watch/shared": "0.1.0",
+    "fastify": "5.12.10",
+    "zod": "4.6.7"
   }
 }
