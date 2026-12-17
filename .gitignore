@@ -20,3 +20,6 @@ coverage/
 .DS_Store
 .vscode/
 .idea/
+
+# Read-only reference copies (not ours)
+.reference/
