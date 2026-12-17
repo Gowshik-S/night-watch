@@ -1,26 +1,26 @@
 import { createHash } from "node:crypto";
-import { isBlocking, type CommanderAction, type LimitKind } from "@night-watch/shared";
+import type { ActionState, CommanderAction, LimitKind } from "@night-watch/shared";
+import { limitKindOf } from "../commander/targets.js";
 import {
   activeActionCount,
   dueToExpire,
   getAction,
   listActions,
+  noteActionProblem,
   recordAction,
+  recordLimit,
   setActionStatus,
-  stillValid,
+  supersedeOlder,
   type ActionRecord,
+  type ActionStatus,
 } from "../db/actions.js";
 import type { Db } from "../db/database.js";
-import { requireDecision, type Decision } from "../db/decisions.js";
-import { appendEvent, lastShopBootId } from "../db/events.js";
-import {
-  OPEN_STATUSES,
-  requireIncident,
-  setIncidentStatus,
-  type Incident,
-  type IncidentStatus,
-} from "../db/incidents.js";
+import { latestDecisionId, requireDecision, type Decision } from "../db/decisions.js";
+import { requireIncident, setIncidentStatus, type IncidentStatus } from "../db/incidents.js";
 import type { LimitsClient } from "./limits-client.js";
+import { ShopWatcher, errorText, type ShopSync } from "./shop-sync.js";
+
+export type { ShopSync } from "./shop-sync.js";
 
 /**
  * Deterministic action ID from (incident, action, subject, decision sequence number): the same
@@ -38,16 +38,6 @@ export function actionId(
   return `nw-${digest.slice(0, 40)}`;
 }
 
-/** Who an action applies to: the visitor, or the busiest visitors behind an address. */
-export function targetsFor(
-  incident: Pick<Incident, "subjectKind" | "subject" | "visitorIds">,
-  action: CommanderAction,
-  maxTargets: number,
-): string[] {
-  if (!isBlocking(action) || incident.subjectKind === "visitor") return [incident.subject];
-  return incident.visitorIds.slice(0, maxTargets);
-}
-
 const STATUS_AFTER: Record<CommanderAction, IncidentStatus> = {
   watch: "watching",
   slow_down: "acted",
@@ -55,6 +45,9 @@ const STATUS_AFTER: Record<CommanderAction, IncidentStatus> = {
   request_fix: "fix_requested",
   escalate: "escalated",
 };
+
+/** Statuses that mean the visitor is (or was) limited as the decision wanted. */
+const APPLIED: readonly ActionStatus[] = ["done", "expired", "superseded", "skipped"];
 
 export interface RespondResult {
   readonly decisionId: number;
@@ -66,169 +59,91 @@ export interface RespondResult {
   }[];
 }
 
-/** What `syncShop` found. */
-export interface ShopSync {
-  /** The shop's boot ID now, or undefined when it couldn't be asked. */
-  readonly bootId: string | undefined;
-  readonly restarted: boolean;
-  /** Action IDs applied again after a restart. */
-  readonly reapplied: readonly string[];
-  /** Action IDs that could not be applied again (now marked failed). */
-  readonly lost: readonly string[];
-}
-
 export interface ResponderOptions {
   /** Undefined when the internal limits API is not configured: limits then fail and are logged. */
   readonly client: LimitsClient | undefined;
-  readonly maxTargets: number;
   readonly now?: () => number;
 }
 
 const NO_CLIENT = "internal limits API is not configured";
 
-function errorText(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error)).slice(0, 200);
+/** A definite refusal: the request itself was wrong, so sending it again can't help. */
+function isDefinite(httpStatus: number): boolean {
+  return httpStatus >= 400 && httpStatus < 500;
 }
 
 /**
- * Responder: plain code, no AI. Carries out final decisions on the demo shop. Each limit is
- * recorded as "starting" before the call and "done" or "failed" after it; on start-up,
- * `reconcile` settles "starting" rows by reading the shop's limits.
+ * Responder: plain code, no AI. Carries out final decisions on the demo shop, on the targets stored
+ * with each decision. Each limit is recorded as "starting" before the call and settled after it:
+ * "done", "expired" or "superseded" from the shop's answer, "failed" only on a definite 4xx. A
+ * network error, a timeout or a 5xx leaves it "starting", and `reconcile` (run every tick) asks
+ * the shop about it and retries until it is settled or its time has passed.
  */
 export class Responder {
   private readonly now: () => number;
+  /** Action IDs whose outside call is in flight, so `reconcile` doesn't send them twice. */
+  private readonly inFlight = new Set<string>();
+  private readonly watcher: ShopWatcher;
 
   constructor(
     private readonly db: Db,
     private readonly options: ResponderOptions,
   ) {
     this.now = options.now ?? Date.now;
-  }
-
-  /** Applies one decision. Safe to run again: actions already settled are skipped. */
-  async respond(decisionId: number): Promise<RespondResult> {
-    const decision = requireDecision(this.db, decisionId);
-    const incident = requireIncident(this.db, decision.incidentId);
-    const results: RespondResult["actions"][number][] = [];
-    for (const target of targetsFor(incident, decision.finalAction, this.options.maxTargets)) {
-      const action = await this.applyOne(decision, target);
-      results.push({ actionId: action.actionId, target, status: action.status });
-    }
-    this.settleIncident(incident, decision, results);
-    return { decisionId, action: decision.finalAction, actions: results };
-  }
-
-  /** Settles actions left "starting" by a crash: done if the shop has the limit, else retried. */
-  async reconcile(): Promise<ActionRecord[]> {
-    const starting = listActions(this.db, { status: "starting" });
-    if (starting.length === 0) return [];
-    const client = this.options.client;
-    let applied = new Set<string>();
-    if (client !== undefined) {
-      try {
-        applied = new Set((await client.list()).limits.map((limit) => limit.action_id));
-      } catch {
-        // The shop is unreachable: leave the rows "starting" for the next try.
-        return [];
-      }
-    }
-    const settled: ActionRecord[] = [];
-    for (const action of starting) {
-      if (applied.has(action.actionId))
-        setActionStatus(this.db, action.actionId, "done", this.now(), {
-          eventType: "action_reconciled",
-        });
-      else await this.call(action);
-      settled.push(getAction(this.db, action.actionId) ?? action);
-    }
-    return settled;
+    this.watcher = new ShopWatcher(db, options.client, this.now);
   }
 
   /**
-   * Checks the demo shop's boot ID. The shop keeps limits in memory, so a new boot ID means every
-   * limit was lost: each still-valid limit the shop no longer holds is applied again with its own
-   * action_id (a `shop_restarted` event, then `action_reapplied` per limit). A limit that can't be
-   * applied again is marked failed. Safe to call on every tick.
+   * Applies one decision to the targets stored with it. Safe to run again: an action already
+   * recorded is not sent again here (one left "starting" is `reconcile`'s to settle).
    */
-  async syncShop(): Promise<ShopSync> {
-    const none: ShopSync = { bootId: undefined, restarted: false, reapplied: [], lost: [] };
-    const client = this.options.client;
-    if (client === undefined) return none;
-    let state: Awaited<ReturnType<typeof client.list>>;
-    try {
-      state = await client.list();
-    } catch {
-      return none;
+  async respond(decisionId: number): Promise<RespondResult> {
+    const decision = requireDecision(this.db, decisionId);
+    const limit = limitKindOf(decision.finalAction, decision.finalDurationSeconds);
+    const results: RespondResult["actions"][number][] = [];
+    for (const target of decision.targets) {
+      const action = await this.applyOne(decision, limit, target);
+      results.push({ actionId: action.actionId, target, status: action.status });
     }
-    const previous = lastShopBootId(this.db);
-    const nowMs = this.now();
-    if (previous === state.boot_id) return { ...none, bootId: state.boot_id };
-    if (previous === undefined) {
-      appendEvent(this.db, { type: "shop_boot_seen", data: { boot_id: state.boot_id } }, nowMs);
-      return { ...none, bootId: state.boot_id };
-    }
-    const held = new Set(state.limits.map((limit) => limit.action_id));
-    const missing = stillValid(this.db, nowMs).filter((action) => !held.has(action.actionId));
-    appendEvent(
-      this.db,
-      {
-        type: "shop_restarted",
-        data: { boot_id: state.boot_id, previous_boot_id: previous, limits_lost: missing.length },
-      },
-      nowMs,
-    );
-    const reapplied: string[] = [];
-    const lost: string[] = [];
-    for (const action of missing) {
-      const result = await this.reapply(client, action);
-      if (result === "reapplied") reapplied.push(action.actionId);
-      else if (result === "lost") lost.push(action.actionId);
-    }
-    return { bootId: state.boot_id, restarted: true, reapplied, lost };
+    this.settleIncident(decision.id);
+    return { decisionId, action: decision.finalAction, actions: results };
   }
 
-  /** Applies a lost limit again with the same action_id. */
-  private async reapply(
-    client: LimitsClient,
-    action: ActionRecord,
-  ): Promise<"reapplied" | "expired" | "lost"> {
-    const base = { incidentId: action.incidentId, actionId: action.actionId };
-    if (action.expiresAtMs === null) return "lost";
-    let problem: string;
-    try {
-      const outcome = await client.put(action.target, {
-        action_id: action.actionId,
-        kind: action.kind as LimitKind,
-        expires_at: new Date(action.expiresAtMs).toISOString(),
-      });
-      if (outcome.status !== "rejected" && outcome.state === "active") {
-        appendEvent(
-          this.db,
-          { type: "action_reapplied", ...base, data: { kind: action.kind, target: action.target } },
-          this.now(),
-        );
-        return "reapplied";
-      }
-      if (outcome.status !== "rejected" && outcome.state === "expired") {
-        setActionStatus(this.db, action.actionId, "expired", this.now());
-        return "expired";
-      }
-      problem =
-        outcome.status === "rejected"
-          ? `shop answered ${String(outcome.httpStatus)}: ${outcome.reason}`
-          : `shop reports the action as ${outcome.state}`;
-    } catch (error) {
-      problem = errorText(error);
-    }
-    appendEvent(
-      this.db,
-      { type: "action_reapply_failed", ...base, data: { error: problem } },
-      this.now(),
+  /**
+   * Settles actions left "starting" (by a crash, a network error, a timeout or a 5xx): asks the shop
+   * what it knows about each action ID, records what it says, and sends the limit again when the
+   * shop never got it. Stops at the first unreachable answer and leaves the rest for the next tick.
+   */
+  async reconcile(): Promise<ActionRecord[]> {
+    const starting = listActions(this.db, { status: "starting" }).filter(
+      (action) => !this.inFlight.has(action.actionId),
     );
-    setActionStatus(this.db, action.actionId, "failed", this.now(), {
-      error: `lost when the demo shop restarted: ${problem}`.slice(0, 200),
-    });
-    return "lost";
+    const client = this.options.client;
+    const settled: ActionRecord[] = [];
+    for (const action of starting) {
+      if (client === undefined) await this.call(action);
+      else {
+        let state: ActionState;
+        try {
+          state = (await client.byAction(action.actionId)).state;
+        } catch (error) {
+          noteActionProblem(this.db, action.actionId, errorText(error), this.now());
+          break;
+        }
+        if (state === "unknown") await this.call(action);
+        else this.settleFromShop(action, state, true);
+      }
+      const latest = getAction(this.db, action.actionId) ?? action;
+      if (latest.status !== "starting") settled.push(latest);
+    }
+    for (const decisionId of new Set(settled.map((a) => a.decisionId)))
+      this.settleIncident(decisionId);
+    return settled;
+  }
+
+  /** Re-applies still-valid limits when the demo shop restarted (see `ShopWatcher.sync`). */
+  syncShop(): Promise<ShopSync> {
+    return this.watcher.sync();
   }
 
   /**
@@ -247,29 +162,43 @@ export class Responder {
     return due.map((a) => a.actionId);
   }
 
-  private async applyOne(decision: Decision, target: string): Promise<ActionRecord> {
-    const kind = decision.finalAction;
+  private async applyOne(
+    decision: Decision,
+    limit: LimitKind | undefined,
+    target: string,
+  ): Promise<ActionRecord> {
     const nowMs = this.now();
-    const blocking = isBlocking(kind);
-    const { action } = recordAction(
+    const base = { decisionId: decision.id, incidentId: decision.incidentId, target };
+    if (limit === undefined) {
+      const { action } = recordAction(
+        this.db,
+        {
+          ...base,
+          actionId: actionId(decision.incidentId, decision.finalAction, target, decision.id),
+          kind: decision.finalAction,
+          status: "recorded",
+          expiresAtMs: null,
+        },
+        nowMs,
+      );
+      return action;
+    }
+    const { action, created } = recordLimit(
       this.db,
       {
-        actionId: actionId(decision.incidentId, kind, target, decision.id),
-        decisionId: decision.id,
-        incidentId: decision.incidentId,
-        kind,
-        target,
-        status: blocking ? "starting" : "recorded",
-        expiresAtMs: blocking ? nowMs + decision.finalDurationSeconds * 1000 : null,
+        ...base,
+        actionId: actionId(decision.incidentId, limit, target, decision.id),
+        kind: limit,
+        expiresAtMs: nowMs + decision.finalDurationSeconds * 1000,
       },
       nowMs,
     );
-    if (action.status !== "starting") return action;
+    if (!created || action.status !== "starting") return action;
     await this.call(action);
     return getAction(this.db, action.actionId) ?? action;
   }
 
-  /** The outside call for a "starting" action, then "done", "failed" or "expired". */
+  /** The outside call for a "starting" action. */
   private async call(action: ActionRecord): Promise<void> {
     const nowMs = this.now();
     if (action.expiresAtMs === null || action.expiresAtMs <= nowMs) {
@@ -283,42 +212,81 @@ export class Responder {
       setActionStatus(this.db, action.actionId, "failed", nowMs, { error: NO_CLIENT });
       return;
     }
+    this.inFlight.add(action.actionId);
     try {
       const outcome = await client.put(action.target, {
         action_id: action.actionId,
         kind: action.kind as LimitKind,
         expires_at: new Date(action.expiresAtMs).toISOString(),
       });
-      if (outcome.status === "rejected")
-        setActionStatus(this.db, action.actionId, "failed", this.now(), {
-          error: `shop answered ${String(outcome.httpStatus)}: ${outcome.reason}`,
-        });
-      else if (outcome.state === "expired")
-        setActionStatus(this.db, action.actionId, "expired", this.now(), {
-          error: "the shop reports it already expired",
-        });
-      else setActionStatus(this.db, action.actionId, "done", this.now());
+      if (outcome.status !== "rejected") this.settleFromShop(action, outcome.state, false);
+      else {
+        const problem = `shop answered ${String(outcome.httpStatus)}: ${outcome.reason}`;
+        if (isDefinite(outcome.httpStatus))
+          setActionStatus(this.db, action.actionId, "failed", this.now(), { error: problem });
+        else noteActionProblem(this.db, action.actionId, problem, this.now());
+      }
     } catch (error) {
-      setActionStatus(this.db, action.actionId, "failed", this.now(), { error: errorText(error) });
+      // Unreachable or timed out: the shop may or may not have the limit. Ask again next tick.
+      noteActionProblem(this.db, action.actionId, errorText(error), this.now());
+    } finally {
+      this.inFlight.delete(action.actionId);
     }
   }
 
-  private settleIncident(
-    incident: Incident,
-    decision: Decision,
-    results: RespondResult["actions"],
-  ): void {
-    const current = requireIncident(this.db, incident.id);
-    if (!OPEN_STATUSES.includes(current.status)) return;
-    const blocked = isBlocking(decision.finalAction);
-    const anyApplied = results.some((r) => r.status === "done" || r.status === "expired");
-    const next: IncidentStatus =
-      blocked && !anyApplied ? "escalated" : STATUS_AFTER[decision.finalAction];
-    if (next === current.status) return;
-    const why =
-      blocked && !anyApplied
-        ? "the limit could not be applied"
-        : `decision ${String(decision.id)}: ${decision.finalAction}`;
+  /** Records what the shop says about an action it knows. */
+  private settleFromShop(action: ActionRecord, state: ActionState, reconciled: boolean): void {
+    const nowMs = this.now();
+    switch (state) {
+      case "active":
+        setActionStatus(
+          this.db,
+          action.actionId,
+          "done",
+          nowMs,
+          reconciled ? { eventType: "action_reconciled" } : {},
+        );
+        supersedeOlder(this.db, action, nowMs);
+        return;
+      case "expired":
+        setActionStatus(this.db, action.actionId, "expired", nowMs, {
+          error: "the shop reports it already expired",
+        });
+        return;
+      case "replaced":
+        setActionStatus(this.db, action.actionId, "superseded", nowMs, {
+          error: "the shop reports a newer limit replaced it",
+        });
+        return;
+      case "removed":
+        setActionStatus(this.db, action.actionId, "expired", nowMs, {
+          error: "the shop reports it was removed early",
+        });
+        return;
+      case "unknown":
+        noteActionProblem(this.db, action.actionId, "the shop does not know the action", nowMs);
+    }
+  }
+
+  /**
+   * Moves the incident on once every action of its newest decision is settled: to the status the
+   * action calls for, or to escalated when no limit at all could be applied.
+   */
+  private settleIncident(decisionId: number): void {
+    const decision = requireDecision(this.db, decisionId);
+    const incident = requireIncident(this.db, decision.incidentId);
+    if (incident.status === "closed") return;
+    if (latestDecisionId(this.db, incident.id) !== decision.id) return;
+    const actions = listActions(this.db, { decisionId });
+    if (actions.length < decision.targets.length || actions.some((a) => a.status === "starting"))
+      return;
+    const limiting = limitKindOf(decision.finalAction, decision.finalDurationSeconds) !== undefined;
+    const lost = limiting && !actions.some((a) => APPLIED.includes(a.status));
+    const next: IncidentStatus = lost ? "escalated" : STATUS_AFTER[decision.finalAction];
+    if (next === incident.status) return;
+    const why = lost
+      ? "the limit could not be applied"
+      : `decision ${String(decision.id)}: ${decision.finalAction}`;
     setIncidentStatus(this.db, incident.id, next, why, this.now());
   }
 }

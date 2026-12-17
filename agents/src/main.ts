@@ -10,20 +10,45 @@ export interface RunningAgents {
   readonly app: NightWatchApp;
   /** Stops the loop, waits for running workflows, closes the database and the health server. */
   stop(): Promise<void>;
+  /** Why the service is unhealthy (what /health reports), or undefined while it is healthy. */
+  problem(): string | undefined;
 }
 
 const SIGNALS: readonly NodeJS.Signals[] = ["SIGTERM", "SIGINT"];
 
-/** Starts the health endpoint and the Night Watch main loop from environment variables. */
+/** Test hooks for `start`. */
+export interface StartHooks {
+  /** Ends the process when the main loop dies (default `process.exit`). */
+  readonly exit?: (code: number) => void;
+  readonly createApp?: typeof createNightWatchApp;
+}
+
+/**
+ * Starts the health endpoint and the Night Watch main loop from environment variables. If the main
+ * loop ever stops on its own, /health turns red (503) and the process exits non-zero, so Docker
+ * restarts it instead of keeping a healthy-looking container that does nothing.
+ */
 export async function start(
   env: NodeJS.ProcessEnv = process.env,
   logger: Logger = jsonLogger,
+  hooks: StartHooks = {},
 ): Promise<RunningAgents> {
   const config = readAgentsConfig(env);
-  const app = createNightWatchApp({ config, logger });
+  const controller = new AbortController();
+  const app = (hooks.createApp ?? createNightWatchApp)({
+    config,
+    logger,
+    shutdownSignal: controller.signal,
+  });
+  let loopProblem: string | undefined;
   let server: Server;
   try {
-    server = await startHealthServer(SERVICE_NAME, readPort(env, DEFAULT_PORT));
+    server = await startHealthServer(
+      SERVICE_NAME,
+      readPort(env, DEFAULT_PORT),
+      undefined,
+      () => loopProblem,
+    );
   } catch (error) {
     app.close();
     throw error;
@@ -40,12 +65,15 @@ export async function start(
     concurrency: config.concurrency,
   });
 
-  const controller = new AbortController();
-  const done = app.nightWatch.run(config.pollMs, controller.signal).catch((error: unknown) => {
-    logger.error("main loop stopped", {
-      error: error instanceof Error ? error.message : String(error),
-    });
-  });
+  const exit = hooks.exit ?? ((code: number) => process.exit(code));
+  const done = app.nightWatch.run(config.pollMs, controller.signal).then(
+    () => {
+      if (!controller.signal.aborted) loopProblem = "the main loop stopped";
+    },
+    (error: unknown) => {
+      loopProblem = `the main loop stopped: ${error instanceof Error ? error.message : String(error)}`;
+    },
+  );
   let stopping: Promise<void> | undefined;
   const onSignal = (): void => void stop();
   const stop = (): Promise<void> => {
@@ -64,7 +92,13 @@ export async function start(
     return stopping;
   };
   for (const signal of SIGNALS) process.once(signal, onSignal);
-  return { server, app, stop };
+  void done.then(async () => {
+    if (loopProblem === undefined) return;
+    logger.error("main loop stopped", { error: loopProblem });
+    await stop();
+    exit(1);
+  });
+  return { server, app, stop, problem: () => loopProblem };
 }
 
 await runIfMain(import.meta.url, start);

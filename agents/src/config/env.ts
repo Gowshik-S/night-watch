@@ -25,6 +25,7 @@ const envSchema = z.object({
     .default(DEFAULT_MODEL),
   NW_MODEL_CALLS_PER_INCIDENT: intFrom(8, 0, 1_000),
   NW_MODEL_CALLS_PER_HOUR: intFrom(200, 0, 100_000),
+  NW_MODEL_TIMEOUT_MS: intFrom(30_000, 1_000, 600_000),
   NW_POLL_MS: intFrom(2_000, 100, 60_000),
   NW_WORKFLOW_CONCURRENCY: intFrom(4, 1, 64),
   NW_THRESHOLDS_FILE: z.string().optional(),
@@ -43,6 +44,8 @@ export interface AgentsConfig {
   readonly modelDisabledReason: string | undefined;
   readonly callsPerIncident: number;
   readonly callsPerHour: number;
+  /** The longest one agent's answer may take before the rule-based answer is used. */
+  readonly modelTimeoutMs: number;
   readonly pollMs: number;
   readonly concurrency: number;
   readonly thresholdsFile: string | undefined;
@@ -72,6 +75,7 @@ export function readAgentsConfig(env: NodeJS.ProcessEnv): AgentsConfig {
     modelDisabledReason,
     callsPerIncident: parsed.NW_MODEL_CALLS_PER_INCIDENT,
     callsPerHour: parsed.NW_MODEL_CALLS_PER_HOUR,
+    modelTimeoutMs: parsed.NW_MODEL_TIMEOUT_MS,
     pollMs: parsed.NW_POLL_MS,
     concurrency: parsed.NW_WORKFLOW_CONCURRENCY,
     thresholdsFile: parsed.NW_THRESHOLDS_FILE,

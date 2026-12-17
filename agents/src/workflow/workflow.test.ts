@@ -63,8 +63,10 @@ function deps(
     budget: new ModelBudget(db, { perIncident: 100, perHour: 100 }),
     policy,
   });
-  const responder = new Responder(db, { client: shop, maxTargets: 5 });
-  const stepDeps: StepDeps = { db, advisors, responder, policy, now: Date.now };
+  // A fixed clock: a re-run computes the same expiry, so nothing depends on timing.
+  const now = (): number => 1_800_000_000_000;
+  const responder = new Responder(db, { client: shop, now });
+  const stepDeps: StepDeps = { db, advisors, responder, policy, now };
   return { stepDeps, model, shop };
 }
 
@@ -113,7 +115,7 @@ describe("incident workflow", () => {
 
   it("re-running a finished incident changes nothing outside", async () => {
     const { db } = testDb();
-    const incidentId = seedIncident(db);
+    const incidentId = seedIncident(db, { subject: "v-rerun" });
     const { stepDeps, shop, model } = deps(db, flood, slow);
     const incidents = createIncidentRunner({ deps: stepDeps });
     await incidents.run(incidentId);
@@ -123,6 +125,15 @@ describe("incident workflow", () => {
     expect(shop.puts).toHaveLength(1);
     // The second run asked the Analyst again but not the Commander: the decision was already recorded.
     expect(model.calls).toBe(3);
+
+    // New evidence bumps the revision: a new decision, but the limit in force already covers it.
+    seedIncident(db, { subject: "v-rerun" });
+    expect(requireIncident(db, incidentId).revision).toBe(2);
+    await incidents.run(incidentId);
+    expect(listDecisions(db).map((d) => d.incidentRevision)).toEqual([1, 2]);
+    expect(listActions(db).map((a) => a.status)).toEqual(["done", "skipped"]);
+    expect(shop.puts).toHaveLength(1);
+    expect(requireIncident(db, incidentId)).toMatchObject({ status: "acted", decidedRevision: 2 });
     db.close();
   });
 
@@ -217,6 +228,8 @@ describe("incident workflow", () => {
       endpoint: "/auth/login",
     });
     expect(requireIncident(db, incidentId).status).toBe("fix_requested");
+    // The guesser is slowed down while the fix is made.
+    expect(listActions(db).map((a) => [a.kind, a.status])).toEqual([["slow_down", "done"]]);
     db.close();
   });
 

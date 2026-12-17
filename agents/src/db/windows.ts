@@ -121,33 +121,41 @@ export function insertWindows(db: Db, rows: readonly WindowRow[], nowMs: number)
   });
 }
 
-/** A subject's counts summed over buckets starting at or after `fromMs`. */
+/** A subject's counts summed over buckets starting between `fromMs` and `toMs` (both included). */
 export function sumWindow(
   db: Db,
   kind: SubjectKind,
   subject: string,
   fromMs: number,
+  toMs: number = Number.MAX_SAFE_INTEGER,
 ): WindowCounts {
   const rows = db
     .prepare(
       `SELECT subject, address, ${COLUMNS.join(", ")}, path_counts FROM traffic_windows
-       WHERE subject_kind = ? AND subject = ? AND window_start_ms >= ? ORDER BY id`,
+       WHERE subject_kind = ? AND subject = ? AND window_start_ms >= ? AND window_start_ms <= ?
+       ORDER BY id`,
     )
-    .all(kind, subject, fromMs);
+    .all(kind, subject, fromMs, toMs);
   return rows.reduce<WindowCounts>(
     (total, row) => sumInto(total, toCounts(countsRow.parse(row))),
     emptyCounts(),
   );
 }
 
-/** Per-visitor counts for every visitor seen behind `address` since `fromMs`. */
-export function sumVisitorsAt(db: Db, address: string, fromMs: number): Map<string, WindowCounts> {
+/** Per-visitor counts for every visitor seen behind `address` in buckets from `fromMs` to `toMs`. */
+export function sumVisitorsAt(
+  db: Db,
+  address: string,
+  fromMs: number,
+  toMs: number = Number.MAX_SAFE_INTEGER,
+): Map<string, WindowCounts> {
   const rows = db
     .prepare(
       `SELECT subject, address, ${COLUMNS.join(", ")}, path_counts FROM traffic_windows
-       WHERE subject_kind = 'visitor' AND address = ? AND window_start_ms >= ? ORDER BY id`,
+       WHERE subject_kind = 'visitor' AND address = ? AND window_start_ms >= ? AND window_start_ms <= ?
+       ORDER BY id`,
     )
-    .all(address, fromMs);
+    .all(address, fromMs, toMs);
   const perVisitor = new Map<string, WindowCounts>();
   for (const raw of rows) {
     const row = countsRow.parse(raw);
@@ -157,6 +165,18 @@ export function sumVisitorsAt(db: Db, address: string, fromMs: number): Map<stri
     );
   }
   return perVisitor;
+}
+
+/**
+ * Deletes buckets that start before `beforeMs` (log time): they are only needed for the sliding
+ * window, so keeping them all night would only grow the file. Returns how many were deleted.
+ */
+export function pruneWindows(db: Db, beforeMs: number): number {
+  return inTransaction(db, () =>
+    Number(
+      db.prepare("DELETE FROM traffic_windows WHERE window_start_ms < ?").run(beforeMs).changes,
+    ),
+  );
 }
 
 export function countWindows(db: Db): number {

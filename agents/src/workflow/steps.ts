@@ -47,8 +47,8 @@ export async function analyseStep(deps: StepDeps, incidentId: number): Promise<A
 
 /**
  * Decide: the Commander's proposal, then `applyPolicy`, recorded as one decision per incident
- * revision. If that decision already exists (a re-run after a crash), it is returned unchanged
- * and the Commander is not asked again.
+ * revision together with its targets (who it applies to, fixed now). If that decision already
+ * exists (a re-run after a crash), it is returned unchanged and the Commander is not asked again.
  */
 export async function decideStep(deps: StepDeps, analysed: Analysed): Promise<Decision> {
   const existing = findDecisionByKey(deps.db, decisionKey(analysed.incident_id, analysed.revision));
@@ -75,6 +75,7 @@ export async function decideStep(deps: StepDeps, analysed: Analysed): Promise<De
         policyRules: final.rules,
         reason: final.reason,
         notes: notes.join("; "),
+        targets: final.targets,
       },
       nowMs,
     );

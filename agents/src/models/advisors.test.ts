@@ -1,5 +1,5 @@
 import type { Analysis } from "@night-watch/shared";
-import { scriptedModel } from "@future-agi/omega-core/testing";
+import { functionModel, scriptedModel } from "@future-agi/omega-core/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { ANALYST_ID, analystInput, ruleBasedAnalysis } from "../analyst/analyst.js";
 import { COMMANDER_ID, commanderInput, ruleBasedProposal } from "../commander/commander.js";
@@ -11,7 +11,7 @@ import {
   testDb,
   testThresholds,
 } from "../testing/support.js";
-import { Advisors } from "./advisors.js";
+import { Advisors, unitsPerAnswer } from "./advisors.js";
 import { ModelBudget } from "./budget.js";
 
 afterEach(cleanTempDirs);
@@ -143,6 +143,98 @@ describe("Analyst through runJson", () => {
   });
 });
 
+describe("model call limits", () => {
+  it("reserves every turn and every retry against the cap", () => {
+    expect(unitsPerAnswer(1, 0)).toBe(2);
+    expect(unitsPerAnswer(1, 3)).toBe(8);
+  });
+
+  it("retries a 5xx as configured and counts the retries", async () => {
+    const { db } = testDb();
+    seedIncident(db);
+    const vendorDown = (): Error => Object.assign(new Error("vendor down"), { status: 503 });
+    const model = scriptedModel({
+      id: "scripted-retry",
+      turns: [vendorDown(), JSON.stringify(floodVerdict)],
+    });
+    const budget = new ModelBudget(db, { perIncident: 100, perHour: 100 }, () => 1_000);
+    const team = new Advisors({
+      provider: model,
+      budget,
+      policy,
+      modelRetries: 2,
+      retryDelayMs: 1,
+    });
+    expect((await team.analyse(1, flood)).source).toBe("model");
+    expect(model.calls).toBe(2);
+    expect(budget.usedForIncident(1)).toBe(6);
+    db.close();
+  });
+
+  it("does not retry by default, so one answer costs at most 1 + maxRepairs calls", async () => {
+    const { db } = testDb();
+    seedIncident(db);
+    const model = scriptedModel({
+      id: "scripted-no-retry",
+      turns: [Object.assign(new Error("vendor down"), { status: 503 }), "unused"],
+    });
+    const budget = new ModelBudget(db, { perIncident: 100, perHour: 100 }, () => 1_000);
+    const team = new Advisors({ provider: model, budget, policy });
+    expect((await team.analyse(1, flood)).source).toBe("rules");
+    expect(model.calls).toBe(1);
+    expect(budget.usedForIncident(1)).toBe(2);
+    db.close();
+  });
+
+  function hanging(id: string) {
+    return functionModel({
+      id,
+      respond: (request) =>
+        new Promise((_, reject) => {
+          request.signal?.addEventListener("abort", () => {
+            reject(new Error("aborted"));
+          });
+        }),
+    });
+  }
+
+  it("gives up on a model that does not answer in time", async () => {
+    const { db } = testDb();
+    seedIncident(db);
+    const team = new Advisors({
+      provider: hanging("hanging"),
+      budget: new ModelBudget(db, { perIncident: 100, perHour: 100 }),
+      policy,
+      timeoutMs: 50,
+    });
+    const advice = await team.analyse(1, flood);
+    expect(advice.source).toBe("rules");
+    expect(advice.note).toBe(
+      "analyst: model call timed out after 50 ms; used the rule-based answer",
+    );
+    db.close();
+  });
+
+  it("stops a model call at shutdown and fails instead of deciding by rules", async () => {
+    const { db } = testDb();
+    seedIncident(db);
+    const controller = new AbortController();
+    const team = new Advisors({
+      provider: hanging("hanging-shutdown"),
+      budget: new ModelBudget(db, { perIncident: 100, perHour: 100 }),
+      policy,
+      timeoutMs: 60_000,
+      signal: controller.signal,
+    });
+    const advice = team.analyse(1, flood);
+    setTimeout(() => {
+      controller.abort();
+    }, 10);
+    await expect(advice).rejects.toThrow();
+    db.close();
+  });
+});
+
 describe("Commander through runJson", () => {
   it("returns a valid proposal from the model", async () => {
     const proposal = { action: "slow_down", duration_seconds: 600, reason: "Slow the script." };
@@ -189,8 +281,83 @@ describe("rule-based answers", () => {
       }),
     ).toMatchObject({ verdict: "real_rush", attack_type: null });
     expect(
-      ruleBasedAnalysis({ ...flood, signals: signals({ user_agent: "browser" }) }),
+      ruleBasedAnalysis({
+        ...flood,
+        triggers: ["failed_logins"],
+        signals: signals({
+          rps: 1,
+          user_agent: "browser",
+          journey_stages: 3,
+          top_path_share: 0.4,
+          failed_logins: 5,
+          login_attempts: 10,
+        }),
+      }),
     ).toMatchObject({ verdict: "unclear" });
+  });
+
+  it("judges a flood by its shape, whatever user agent it sends", () => {
+    const disguised = ruleBasedAnalysis({ ...flood, signals: signals({ user_agent: "browser" }) });
+    expect(disguised).toMatchObject({ verdict: "attack", attack_type: "flood", confidence: 0.75 });
+    expect(disguised.evidence).toContain("browser user agent");
+    // A script user agent only adds a little confidence.
+    expect(ruleBasedAnalysis(flood).confidence).toBe(0.8);
+    // Enough to slow it down under the default policy, with no model at all.
+    expect(disguised.confidence).toBeGreaterThanOrEqual(policy.minConfidenceToBlock);
+    // Many rotating visitors behind one address, none browsing, all on one path.
+    expect(
+      ruleBasedAnalysis({
+        subjectKind: "address",
+        triggers: ["busy_address", "many_visitors"],
+        signals: signals({
+          visitors: 25,
+          journey_visitors: 0,
+          browse_share: 0,
+          top_visitor_share: 0.05,
+          top_path_share: 0.95,
+          user_agent: "browser",
+        }),
+      }),
+    ).toMatchObject({ verdict: "attack", attack_type: "flood" });
+  });
+
+  it("judges a scanner by its shape, whatever user agent it sends", () => {
+    const decoys = signals({ decoy_hits: 3, errors: 20, error_ratio: 0.8, user_agent: "browser" });
+    expect(ruleBasedAnalysis({ ...flood, signals: decoys })).toMatchObject({
+      verdict: "attack",
+      attack_type: "scan",
+      confidence: 0.9,
+    });
+    // No decoy hit, but many missing pages across many paths.
+    const probing = signals({
+      errors: 40,
+      error_ratio: 0.9,
+      distinct_paths: 30,
+      top_path_share: 0.05,
+      journey_stages: 0,
+      user_agent: "browser",
+    });
+    expect(
+      ruleBasedAnalysis({ ...flood, triggers: ["many_errors"], signals: probing }),
+    ).toMatchObject({ verdict: "attack", attack_type: "scan", confidence: 0.75 });
+    // One stray decoy hit with no errors is weak evidence: below the trap floor.
+    const stray = ruleBasedAnalysis({
+      ...flood,
+      signals: signals({ decoy_hits: 1, user_agent: "browser" }),
+    });
+    expect(stray).toMatchObject({ verdict: "attack", attack_type: "scan" });
+    expect(stray.confidence).toBeLessThan(policy.decoyTrapMinConfidence);
+  });
+
+  it("still sees a rush without trusting its user agent", () => {
+    const rush = signals({ visitors: 12, browse_share: 0.9, journey_stages: 4 });
+    expect(
+      ruleBasedAnalysis({
+        subjectKind: "address",
+        triggers: [],
+        signals: { ...rush, user_agent: "mixed" },
+      }),
+    ).toMatchObject({ verdict: "real_rush", confidence: 0.7 });
   });
 
   it("proposes the mildest action for each verdict", () => {

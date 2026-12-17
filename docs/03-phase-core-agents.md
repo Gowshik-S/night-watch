@@ -35,7 +35,7 @@ The agents notice a traffic spike, decide whether it's an attack or a real rush,
 | `request_fix` | Ask the Fixer for a code fix (phase 6) | Needs a real weak spot |
 | `escalate` | Leave it for me in the morning report | None |
 
-- Plain-code rules override the AI. For example: `unclear` can never become a block; a decoy hit always allows `trap`; a shared address with normal browsing can never be blocked fully.
+- Plain-code rules override the AI. For example: `unclear` can never become a block; decoy hits allow `trap` (with at least two hits or a confident attack verdict, never for a real rush, and only on the visitors that hit them); a shared address with normal browsing can never be blocked fully.
 
 ### Responder (plain code, no AI)
 

@@ -1,4 +1,3 @@
-import { setTimeout as delay } from "node:timers/promises";
 import type { Analysis, Proposal } from "@night-watch/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // The test reaches into the demo shop's and traffic generator's sources so everything runs in one
@@ -25,6 +24,9 @@ let logDir: string;
 let truthDir: string;
 let shop: RunningShop;
 let app: NightWatchApp;
+/** One clock for the agents and the shop's limits, so expiry needs no waiting. */
+let clock = Date.now();
+const now = (): number => clock;
 
 /**
  * A scripted model playing both agents from the numbers it is shown, like a sensible model would.
@@ -74,7 +76,7 @@ beforeAll(async () => {
       NW_INTERNAL_PORT: "0",
       NW_INTERNAL_TOKEN: TOKEN,
     }),
-    { workCost: { msPerKib: 0.01, maxMs: 20 } },
+    { workCost: { msPerKib: 0.01, maxMs: 20 }, now },
   );
   const config = readAgentsConfig({
     NW_DB_PATH: `${tempDir("nw-e2e-db-")}/night-watch.db`,
@@ -82,7 +84,7 @@ beforeAll(async () => {
     DEMO_SHOP_INTERNAL_URL: shop.internalUrl,
     NW_INTERNAL_TOKEN: TOKEN,
   });
-  app = createNightWatchApp({ config, thresholds: testThresholds(), provider: model });
+  app = createNightWatchApp({ config, thresholds: testThresholds(), provider: model, now });
 });
 
 afterAll(async () => {
@@ -152,7 +154,10 @@ describe("Night Watch end to end", () => {
     }
 
     // The limit disappears on its own, and the Responder records that it expired.
-    await delay(2_200);
+    clock += 1_999;
+    expect(shop.limits.list()).toHaveLength(1);
+    expect(app.responder.recordExpired()).toEqual([]);
+    clock += 1;
     expect(shop.limits.list()).toEqual([]);
     expect(app.responder.recordExpired()).toHaveLength(1);
     expect(listActions(app.db).map((a) => [a.kind, a.status])).toEqual([

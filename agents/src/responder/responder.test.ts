@@ -1,4 +1,5 @@
 import type {
+  ActionState,
   ActionStateResponse,
   CommanderAction,
   Limit,
@@ -10,10 +11,10 @@ import { listActions, recordAction } from "../db/actions.js";
 import type { Db } from "../db/database.js";
 import { recordDecision } from "../db/decisions.js";
 import { listEvents } from "../db/events.js";
-import { requireIncident } from "../db/incidents.js";
+import { requireIncident, upsertIncident } from "../db/incidents.js";
 import { cleanTempDirs, seedIncident, signals, testDb } from "../testing/support.js";
 import type { LimitsClient, PutOutcome } from "./limits-client.js";
-import { Responder, actionId, targetsFor } from "./responder.js";
+import { Responder, actionId } from "./responder.js";
 
 afterEach(cleanTempDirs);
 
@@ -22,11 +23,15 @@ class FakeShop implements LimitsClient {
   readonly limits = new Map<string, Limit>();
   readonly puts: { visitorId: string; request: LimitRequest }[] = [];
   answer: PutOutcome | Error | undefined;
+  /** The shop can't be reached: every call fails. */
   listFails = false;
+  /** What `byAction` reports instead of the real state. */
+  state: ActionState | undefined;
   bootId = "1111111111111111";
 
   put(visitorId: string, request: LimitRequest): Promise<PutOutcome> {
     this.puts.push({ visitorId, request });
+    if (this.listFails) return Promise.reject(new Error("ECONNREFUSED"));
     if (this.answer instanceof Error) return Promise.reject(this.answer);
     if (this.answer !== undefined) return Promise.resolve(this.answer);
     const known = [...this.limits.values()].some((l) => l.action_id === request.action_id);
@@ -45,11 +50,12 @@ class FakeShop implements LimitsClient {
   }
 
   byAction(actionId: string): Promise<ActionStateResponse> {
+    if (this.listFails) return Promise.reject(new Error("shop down"));
     const limit = [...this.limits.values()].find((l) => l.action_id === actionId) ?? null;
     return Promise.resolve({
       boot_id: this.bootId,
       action_id: actionId,
-      state: limit === null ? "unknown" : "active",
+      state: this.state ?? (limit === null ? "unknown" : "active"),
       applied: false,
       limit,
     });
@@ -71,6 +77,7 @@ function decide(
   action: CommanderAction,
   duration = 60,
   revision = 1,
+  targets: readonly string[] = [requireIncident(db, incidentId).subject],
 ): number {
   return recordDecision(
     db,
@@ -86,6 +93,7 @@ function decide(
       policyRules: [],
       reason: "why",
       notes: "",
+      targets,
     },
     clock,
   ).decision.id;
@@ -94,7 +102,7 @@ function decide(
 function setup(client: LimitsClient | undefined = new FakeShop()) {
   clock = 1_000_000;
   const { db } = testDb();
-  return { db, responder: new Responder(db, { client, maxTargets: 2, now }) };
+  return { db, responder: new Responder(db, { client, now }) };
 }
 
 describe("actionId", () => {
@@ -102,19 +110,6 @@ describe("actionId", () => {
     expect(actionId(1, "slow_down", "v-1", 3)).toBe(actionId(1, "slow_down", "v-1", 3));
     expect(actionId(1, "slow_down", "v-1", 3)).not.toBe(actionId(1, "slow_down", "v-1", 4));
     expect(actionId(1, "slow_down", "v-1", 3)).toMatch(/^nw-[0-9a-f]{40}$/);
-  });
-
-  it("targets the visitor, or the busiest visitors behind an address", () => {
-    const address = {
-      subjectKind: "address" as const,
-      subject: "net",
-      visitorIds: ["a", "b", "c"],
-    };
-    expect(targetsFor(address, "slow_down", 2)).toEqual(["a", "b"]);
-    expect(targetsFor(address, "watch", 2)).toEqual(["net"]);
-    expect(targetsFor({ subjectKind: "visitor", subject: "v", visitorIds: [] }, "trap", 2)).toEqual(
-      ["v"],
-    );
   });
 });
 
@@ -151,17 +146,42 @@ describe("Responder.respond", () => {
     db.close();
   });
 
-  it("slows each of an address's busiest visitors", async () => {
+  it("limits the targets stored with the decision, never the live incident's visitors", async () => {
     const shop = new FakeShop();
     const { db, responder } = setup(shop);
-    const incidentId = seedIncident(db, {
-      subjectKind: "address",
+    const evidence = {
+      subjectKind: "address" as const,
       subject: "net-1",
-      visitorIds: ["v-1", "v-2", "v-3"],
+      address: "net-1",
+      triggers: ["busy_address" as const],
       signals: signals({ visitors: 3 }),
-    });
-    await responder.respond(decide(db, incidentId, "slow_down"));
+      visitorIds: ["v-1", "v-2", "v-3"],
+      summary: "Busy.",
+      seenMs: 1_000,
+    };
+    const incidentId = upsertIncident(db, evidence, 50, clock).id;
+    const decisionId = decide(db, incidentId, "slow_down", 60, 1, ["v-1", "v-2"]);
+    // New evidence arrives between the decision and the respond step.
+    upsertIncident(db, { ...evidence, visitorIds: ["v-9", "v-8"] }, 50, clock);
+    await responder.respond(decisionId);
     expect(shop.puts.map((p) => p.visitorId)).toEqual(["v-1", "v-2"]);
+    db.close();
+  });
+
+  it("applies a fix request's slow_down to its targets", async () => {
+    const shop = new FakeShop();
+    const { db, responder } = setup(shop);
+    const incidentId = seedIncident(db, { subject: "v-guess" });
+    const result = await responder.respond(decide(db, incidentId, "request_fix", 300));
+    expect(result.actions).toEqual([
+      {
+        actionId: actionId(incidentId, "slow_down", "v-guess", 1),
+        target: "v-guess",
+        status: "done",
+      },
+    ]);
+    expect(shop.puts[0]?.request.kind).toBe("slow_down");
+    expect(requireIncident(db, incidentId).status).toBe("fix_requested");
     db.close();
   });
 
@@ -192,16 +212,48 @@ describe("Responder.respond", () => {
     db.close();
   });
 
-  it("marks a limit failed when the shop can't be reached or isn't configured", async () => {
+  it("keeps a limit starting while the shop is briefly down, then applies it once", async () => {
     const shop = new FakeShop();
-    shop.answer = new Error("ECONNREFUSED");
+    shop.listFails = true;
+    const { db, responder } = setup(shop);
+    const incidentId = seedIncident(db, { subject: "v-down" });
+    const result = await responder.respond(decide(db, incidentId, "slow_down"));
+    expect(result.actions[0]?.status).toBe("starting");
+    expect(listActions(db)[0]).toMatchObject({ status: "starting", error: "ECONNREFUSED" });
+    // Not escalated: the shop may come back.
+    expect(requireIncident(db, incidentId).status).toBe("open");
+    // Still down on the next tick: still starting.
+    expect(await responder.reconcile()).toEqual([]);
+    expect(listEvents(db, { type: "action_unreachable" })).toHaveLength(2);
+
+    shop.listFails = false;
+    expect((await responder.reconcile()).map((a) => a.status)).toEqual(["done"]);
+    expect(shop.limits.get("v-down")?.action_id).toBe(result.actions[0]?.actionId);
+    expect(requireIncident(db, incidentId).status).toBe("acted");
+    expect(await responder.reconcile()).toEqual([]);
+    expect(shop.limits.size).toBe(1);
+    db.close();
+  });
+
+  it("retries a limit the shop answered with a 5xx", async () => {
+    const shop = new FakeShop();
+    shop.answer = { status: "rejected", httpStatus: 503, reason: "busy" };
     const { db, responder } = setup(shop);
     await responder.respond(decide(db, seedIncident(db), "slow_down"));
-    expect(listActions(db)[0]).toMatchObject({ status: "failed", error: "ECONNREFUSED" });
+    expect(listActions(db)[0]).toMatchObject({
+      status: "starting",
+      error: "shop answered 503: busy",
+    });
+    shop.answer = undefined;
+    expect((await responder.reconcile()).map((a) => a.status)).toEqual(["done"]);
+    db.close();
+  });
 
-    const off = new Responder(db, { client: undefined, maxTargets: 1, now });
+  it("marks a limit failed when the limits API isn't configured", async () => {
+    const { db } = setup();
+    const off = new Responder(db, { client: undefined, now });
     await off.respond(decide(db, seedIncident(db), "slow_down"));
-    expect(listActions(db)[1]).toMatchObject({
+    expect(listActions(db)[0]).toMatchObject({
       status: "failed",
       error: "internal limits API is not configured",
     });
@@ -285,7 +337,7 @@ describe("Responder.reconcile", () => {
   it("has nothing to do without starting actions, and fails them without a shop", async () => {
     const { db, responder } = setup();
     expect(await responder.reconcile()).toEqual([]);
-    const off = new Responder(db, { client: undefined, maxTargets: 1, now });
+    const off = new Responder(db, { client: undefined, now });
     starting(db, seedIncident(db), "v-5", clock + 60_000);
     expect((await off.reconcile()).map((a) => a.status)).toEqual(["failed"]);
     db.close();
@@ -402,7 +454,7 @@ describe("Responder.syncShop", () => {
       reapplied: [],
       lost: [],
     });
-    const off = new Responder(db, { client: undefined, maxTargets: 1, now });
+    const off = new Responder(db, { client: undefined, now });
     expect((await off.syncShop()).bootId).toBeUndefined();
     expect(listEvents(db, { type: "shop_boot_seen" })).toHaveLength(0);
     db.close();
@@ -434,6 +486,91 @@ describe("Responder.recordExpired", () => {
     expect(listEvents(db, { type: "action_expired" }).map((e) => e.actionId)).toEqual([expired]);
     expect(requireIncident(db, incidentId).status).toBe("closed");
     expect(responder.recordExpired()).toEqual([]);
+    db.close();
+  });
+});
+
+describe("Responder with several limits on one visitor", () => {
+  it("skips a limit that a stronger or longer one already covers, and records why", async () => {
+    const shop = new FakeShop();
+    const { db, responder } = setup(shop);
+    const address = seedIncident(db, { subjectKind: "address", subject: "net-2" });
+    const visitor = seedIncident(db, { subject: "v-both" });
+    await responder.respond(decide(db, visitor, "slow_down", 600));
+    // The address incident decides a shorter slow_down on the same visitor: skipped.
+    const shorter = await responder.respond(
+      decide(db, address, "slow_down", 60, 1, ["v-both", "v-other"]),
+    );
+    expect(shorter.actions.map((a) => [a.target, a.status])).toEqual([
+      ["v-both", "skipped"],
+      ["v-other", "done"],
+    ]);
+    expect(shop.puts.map((p) => p.visitorId)).toEqual(["v-both", "v-other"]);
+    const [skipped] = listEvents(db, { type: "action_skipped" });
+    expect(skipped?.data.reason).toMatch(/^covered by slow_down nw-/);
+    // Skipped still counts as applied: the incident is acted on, not escalated.
+    expect(requireIncident(db, address).status).toBe("acted");
+    db.close();
+  });
+
+  it("lets a stronger limit replace a weaker one, and never the other way round", async () => {
+    const shop = new FakeShop();
+    const { db, responder } = setup(shop);
+    const incidentId = seedIncident(db, { subject: "v-scan" });
+    await responder.respond(decide(db, incidentId, "slow_down", 600, 1));
+    await responder.respond(decide(db, incidentId, "trap", 60, 2));
+    expect(listActions(db).map((a) => [a.kind, a.status])).toEqual([
+      ["slow_down", "superseded"],
+      ["trap", "done"],
+    ]);
+    expect(listEvents(db, { type: "action_superseded" })).toHaveLength(1);
+    // A longer slow_down does not override the trap.
+    await responder.respond(decide(db, incidentId, "slow_down", 3_000, 3));
+    expect(listActions(db).at(-1)?.status).toBe("skipped");
+    expect(shop.limits.get("v-scan")?.kind).toBe("trap");
+    expect(shop.puts).toHaveLength(2);
+    db.close();
+  });
+
+  it("applies a longer limit of the same kind", async () => {
+    const shop = new FakeShop();
+    const { db, responder } = setup(shop);
+    const incidentId = seedIncident(db, { subject: "v-long" });
+    await responder.respond(decide(db, incidentId, "slow_down", 60, 1));
+    await responder.respond(decide(db, incidentId, "slow_down", 600, 2));
+    expect(listActions(db).map((a) => a.status)).toEqual(["superseded", "done"]);
+    db.close();
+  });
+});
+
+describe("Responder.reconcile with what the shop knows", () => {
+  async function startingAction(shop: FakeShop) {
+    const { db, responder } = setup(shop);
+    shop.listFails = true;
+    await responder.respond(decide(db, seedIncident(db, { subject: "v-r" }), "slow_down"));
+    shop.listFails = false;
+    return { db, responder };
+  }
+
+  it.each([
+    ["replaced", "superseded"],
+    ["expired", "expired"],
+    ["removed", "expired"],
+  ] as const)("records a %s action as %s", async (state, status) => {
+    const shop = new FakeShop();
+    const { db, responder } = await startingAction(shop);
+    shop.state = state;
+    expect((await responder.reconcile()).map((a) => a.status)).toEqual([status]);
+    expect(shop.puts).toHaveLength(1);
+    db.close();
+  });
+
+  it("treats a put answered `unknown` as not settled yet", async () => {
+    const shop = new FakeShop();
+    const { db, responder } = await startingAction(shop);
+    shop.answer = { status: "unchanged", state: "unknown" };
+    expect(await responder.reconcile()).toEqual([]);
+    expect(listActions(db)[0]?.status).toBe("starting");
     db.close();
   });
 });

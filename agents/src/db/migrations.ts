@@ -159,7 +159,54 @@ CREATE TABLE log_boots (
 ) STRICT;
 `;
 
+/**
+ * - `decisions.targets`: the visitors a decision applies to, fixed when it is made, so the Responder
+ *   never recomputes them from the live incident.
+ * - `incidents.visitor_profiles` (per-visitor numbers from the latest evidence, used to pick targets)
+ *   and `incidents.new_visitors_revision` (the revision at which unseen visitor IDs last appeared).
+ * - `actions` gains the `skipped` (a stronger or longer limit already covers the visitor) and
+ *   `superseded` (a newer limit replaced it in the shop) statuses. SQLite can't change a CHECK, so
+ *   the table is rebuilt; nothing references it.
+ * - Old `traffic_windows` rows may now be deleted (retention). Rows are still never edited, and
+ *   `events` stays append-only.
+ */
+const V3 = `
+ALTER TABLE decisions ADD COLUMN targets TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(targets));
+ALTER TABLE incidents ADD COLUMN visitor_profiles TEXT NOT NULL DEFAULT '[]'
+  CHECK (json_valid(visitor_profiles));
+ALTER TABLE incidents ADD COLUMN new_visitors_revision INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE actions_v3 (
+  id INTEGER PRIMARY KEY,
+  action_id TEXT NOT NULL UNIQUE,
+  decision_id INTEGER NOT NULL REFERENCES decisions (id),
+  incident_id INTEGER NOT NULL REFERENCES incidents (id),
+  kind TEXT NOT NULL CHECK (kind IN (${ACTIONS})),
+  target TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('starting', 'done', 'failed', 'recorded', 'expired',
+    'skipped', 'superseded')),
+  expires_at_ms INTEGER,
+  error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+INSERT INTO actions_v3 (id, action_id, decision_id, incident_id, kind, target, status, expires_at_ms,
+  error, created_at, updated_at)
+  SELECT id, action_id, decision_id, incident_id, kind, target, status, expires_at_ms, error,
+    created_at, updated_at FROM actions;
+DROP TABLE actions;
+ALTER TABLE actions_v3 RENAME TO actions;
+CREATE INDEX actions_status ON actions (status);
+CREATE INDEX actions_incident ON actions (incident_id);
+CREATE INDEX actions_decision ON actions (decision_id);
+CREATE INDEX actions_target ON actions (target, status);
+
+DROP TRIGGER traffic_windows_no_delete;
+CREATE INDEX traffic_windows_start ON traffic_windows (window_start_ms);
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: "core tables", sql: V1 },
   { version: 2, name: "segment log cursor", sql: V2 },
+  { version: 3, name: "decision targets, skipped actions, window retention", sql: V3 },
 ];

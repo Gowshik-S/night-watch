@@ -10,12 +10,26 @@ export function healthStatus(service: string): HealthStatus {
   return { service, status: "ok" };
 }
 
-/** A minimal HTTP server that answers `GET /health`. Later phases replace it with Fastify apps. */
-export function createHealthServer(service: string): Server {
+/** Why a service is unhealthy, or undefined while it is healthy. */
+export type HealthCheck = () => string | undefined;
+
+/**
+ * A minimal HTTP server that answers `GET /health`: 200 while `check` finds nothing wrong, 503 with
+ * the reason once it does (so Docker's health check turns red). Later phases replace it with
+ * Fastify apps.
+ */
+export function createHealthServer(service: string, check: HealthCheck = () => undefined): Server {
   return createServer((req, res) => {
     const found = req.method === "GET" && req.url === "/health";
-    res.writeHead(found ? 200 : 404, { "content-type": "application/json" });
-    res.end(JSON.stringify(found ? healthStatus(service) : { error: "not_found" }));
+    const problem = found ? check() : undefined;
+    let status = 404;
+    if (found) status = problem === undefined ? 200 : 503;
+    res.writeHead(status, { "content-type": "application/json" });
+    let body: unknown = { error: "not_found" };
+    if (found)
+      body =
+        problem === undefined ? healthStatus(service) : { service, status: "failing", problem };
+    res.end(JSON.stringify(body));
   });
 }
 
@@ -23,8 +37,9 @@ export async function startHealthServer(
   service: string,
   port: number,
   host = "0.0.0.0",
+  check?: HealthCheck,
 ): Promise<Server> {
-  const server = createHealthServer(service);
+  const server = createHealthServer(service, check);
   await new Promise<void>((resolve, reject) => {
     server.once("error", reject);
     server.listen(port, host, () => {

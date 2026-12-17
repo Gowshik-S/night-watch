@@ -1,4 +1,6 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import type { Db } from "./db/database.js";
+import { unappliedDecisions } from "./db/decisions.js";
 import { appendEvent } from "./db/events.js";
 import { pendingIncidents, setIncidentStatus } from "./db/incidents.js";
 import type { Responder } from "./responder/responder.js";
@@ -31,7 +33,7 @@ export interface NightWatchDeps {
   readonly sentinel: Sentinel;
   readonly responder: Responder;
   readonly runIncident: (incidentId: number) => Promise<IncidentRunResult>;
-  /** Most incident workflows running at once. */
+  /** Most incident jobs (workflows, or resumed decisions) running at once. */
   readonly concurrency: number;
   readonly reanalyseAfterMs: number;
   /** A workflow that fails this many times leaves its incident for the morning report. */
@@ -43,12 +45,21 @@ export interface NightWatchDeps {
 export interface TickResult {
   readonly poll: PollResult;
   readonly expired: string[];
+  /** Incidents whose unfinished decision is being carried out again. */
+  readonly resumed: number[];
+  /** Incidents whose workflow started. */
   readonly started: number[];
 }
 
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 /**
- * The main loop: Sentinel reads the log, the Responder records expired limits, and one workflow
- * starts for each incident that needs a decision, at most `concurrency` at a time.
+ * The main loop. Every tick: settle the outside world (shop restarts, actions left "starting"),
+ * then Sentinel reads the log, the Responder records expired limits, decisions that were recorded
+ * but never carried out are carried out, and one workflow starts for each incident that needs a
+ * decision. At most `concurrency` incident jobs run at a time, and at most one per incident.
  */
 export class NightWatch {
   private readonly running = new Map<number, Promise<void>>();
@@ -61,15 +72,16 @@ export class NightWatch {
     this.logger = deps.logger ?? silentLogger;
   }
 
-  /** Settles actions a crash left "starting". Run once before the first tick. */
-  async start(): Promise<void> {
-    const settled = await this.deps.responder.reconcile();
-    if (settled.length > 0) this.logger.info("reconciled actions", { count: settled.length });
-    await this.checkShop();
+  /** Settles the outside world before the first tick. The same as `maintain`. */
+  start(): Promise<void> {
+    return this.maintain();
   }
 
-  /** Re-applies still-valid limits when the demo shop restarted (its limits live in memory). */
-  async checkShop(): Promise<void> {
+  /**
+   * Re-applies still-valid limits when the demo shop restarted (its limits live in memory), then
+   * settles actions left "starting" by a crash, a network error or a timeout. Run every tick.
+   */
+  async maintain(): Promise<void> {
     const sync = await this.deps.responder.syncShop();
     if (sync.restarted)
       this.logger.info("demo shop restarted", {
@@ -77,6 +89,8 @@ export class NightWatch {
         reapplied: sync.reapplied.length,
         lost: sync.lost.length,
       });
+    const settled = await this.deps.responder.reconcile();
+    if (settled.length > 0) this.logger.info("reconciled actions", { count: settled.length });
   }
 
   tick(): TickResult {
@@ -90,47 +104,79 @@ export class NightWatch {
         lost_track: poll.lostTrack,
       });
     const expired = this.deps.responder.recordExpired();
+    const resumed = this.resumeDecisions();
     const started: number[] = [];
     for (const incident of pendingIncidents(this.deps.db, this.deps.reanalyseAfterMs)) {
       if (this.running.size >= this.deps.concurrency) break;
       if (this.running.has(incident.id)) continue;
       started.push(incident.id);
-      const job = this.runOne(incident.id).finally(() => this.running.delete(incident.id));
-      this.running.set(incident.id, job);
+      this.launch(incident.id, () => this.runOne(incident.id));
     }
-    return { poll, expired, started };
+    return { poll, expired, resumed, started };
   }
 
-  /** Resolves when every running workflow has finished. */
+  /** Resolves when every running job has finished. Jobs never reject. */
   async idle(): Promise<void> {
     while (this.running.size > 0) await Promise.all(this.running.values());
   }
 
-  /** Ticks every `pollMs` until `signal` aborts, then waits for running workflows. */
+  /**
+   * Ticks every `pollMs` until `signal` aborts, then waits for running jobs. A failing tick is
+   * logged and the loop goes on.
+   */
   async run(pollMs: number, signal: AbortSignal): Promise<void> {
-    await this.start();
     while (!signal.aborted) {
       try {
-        await this.checkShop();
+        await this.maintain();
         this.tick();
       } catch (error) {
-        this.logger.error("tick failed", {
-          error: error instanceof Error ? error.message : String(error),
-        });
+        this.logger.error("tick failed", { error: message(error) });
       }
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, pollMs);
-        signal.addEventListener(
-          "abort",
-          () => {
-            clearTimeout(timer);
-            resolve();
-          },
-          { once: true },
-        );
-      });
+      await pause(pollMs, signal);
     }
     await this.idle();
+  }
+
+  /**
+   * A decision recorded just before a crash, or before a respond step that failed, is carried out
+   * directly with the Responder. No new workflow: a fresh analysis would make a new decision with
+   * new action IDs, and the old one would still be owed.
+   */
+  private resumeDecisions(): number[] {
+    const resumed: number[] = [];
+    for (const decision of unappliedDecisions(this.deps.db)) {
+      if (this.running.size >= this.deps.concurrency) break;
+      if (this.running.has(decision.incidentId)) continue;
+      resumed.push(decision.incidentId);
+      appendEvent(
+        this.deps.db,
+        {
+          type: "decision_resumed",
+          incidentId: decision.incidentId,
+          data: { decision_id: decision.id },
+        },
+        this.now(),
+      );
+      this.launch(decision.incidentId, async () => {
+        const result = await this.deps.responder.respond(decision.id);
+        this.logger.info("decision carried out", {
+          incident: decision.incidentId,
+          decision: decision.id,
+          actions: result.actions.length,
+        });
+      });
+    }
+    return resumed;
+  }
+
+  /** Runs one incident job; a rejection is logged, never left unhandled. */
+  private launch(incidentId: number, work: () => Promise<void>): void {
+    const job = work()
+      .catch((error: unknown) => {
+        this.logger.error("incident job failed", { incident: incidentId, error: message(error) });
+      })
+      .finally(() => this.running.delete(incidentId));
+    this.running.set(incidentId, job);
   }
 
   private async runOne(incidentId: number): Promise<void> {
@@ -145,7 +191,7 @@ export class NightWatch {
       if (result.status !== "succeeded")
         problem = `workflow ${result.status}: ${JSON.stringify(result.output).slice(0, 200)}`;
     } catch (error) {
-      problem = error instanceof Error ? error.message : String(error);
+      problem = message(error);
     }
     if (problem === undefined) {
       this.failures.delete(incidentId);
@@ -161,6 +207,7 @@ export class NightWatch {
       nowMs,
     );
     if (attempts >= (this.deps.maxAttempts ?? 3)) {
+      this.failures.delete(incidentId);
       setIncidentStatus(
         this.deps.db,
         incidentId,
@@ -168,7 +215,15 @@ export class NightWatch {
         `the workflow failed ${String(attempts)} times`,
         nowMs,
       );
-      this.failures.delete(incidentId);
     }
+  }
+}
+
+/** Waits `ms`, or less when `signal` aborts. Leaves no listener behind on the signal. */
+export async function pause(ms: number, signal: AbortSignal): Promise<void> {
+  try {
+    await sleep(ms, undefined, { signal });
+  } catch (error) {
+    if (!signal.aborted) throw error;
   }
 }

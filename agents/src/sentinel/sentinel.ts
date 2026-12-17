@@ -2,12 +2,13 @@ import { requestLogLineSchema, type RequestLogLine } from "@night-watch/shared";
 import type { SentinelThresholds } from "../config/thresholds.js";
 import { loadBootMaxima, loadCursor, saveBootMaxima, saveCursor } from "../db/cursor.js";
 import { inTransaction, type Db } from "../db/database.js";
+import { appendEvent } from "../db/events.js";
 import { closeQuietIncidents, upsertIncident } from "../db/incidents.js";
-import { insertWindows, sumVisitorsAt, sumWindow } from "../db/windows.js";
-import { aggregate, bucketStart, type SubjectKind } from "./aggregate.js";
+import { insertWindows, pruneWindows, sumVisitorsAt, sumWindow } from "../db/windows.js";
+import { aggregate, bucketStart, type SubjectKind, type WindowRow } from "./aggregate.js";
 import { detectTriggers } from "./detect.js";
 import { summarizeEvidence } from "./evidence.js";
-import { computeSignals } from "./signals.js";
+import { computeSignals, visitorProfiles } from "./signals.js";
 import { LOG_CURSOR_KEY, readNewLines } from "./tail.js";
 
 export interface SentinelOptions {
@@ -29,6 +30,8 @@ export interface PollResult {
   readonly merged: number[];
   readonly closed: number[];
   readonly lostTrack: boolean;
+  /** traffic_windows rows deleted because they were older than the retention. */
+  readonly pruned: number;
 }
 
 export const DEFAULT_MAX_READ_BYTES = 4 * 1024 * 1024;
@@ -81,6 +84,44 @@ function busiestVisitors(
 }
 
 /**
+ * The buckets at which a batch is judged: the window ending at the batch's last bucket, and before
+ * it one window ending every half window back to the batch's first bucket. A live poll covers a few
+ * seconds and gets one; a backlog after a pause gets two per window of log time, so an attack early
+ * in the backlog is still seen, and a burst up to half a window long falls whole into one of them.
+ * Returned oldest first. Pure.
+ */
+export function evaluationEnds(
+  firstBucketMs: number,
+  lastBucketMs: number,
+  windowMs: number,
+  bucketMs: number,
+): number[] {
+  const step = Math.max(bucketMs, bucketStart(windowMs / 2, bucketMs));
+  const ends: number[] = [];
+  for (let end = lastBucketMs; end >= firstBucketMs; end -= step) ends.push(end);
+  return ends.reverse();
+}
+
+interface Subject {
+  readonly kind: SubjectKind;
+  readonly subject: string;
+  readonly address: string;
+}
+
+/** The subjects with counts in buckets from `fromMs` to `toMs`. */
+function subjectsIn(rows: readonly WindowRow[], fromMs: number, toMs: number): Subject[] {
+  const subjects = new Map<string, Subject>();
+  for (const row of rows)
+    if (row.windowStartMs >= fromMs && row.windowStartMs <= toMs)
+      subjects.set(`${row.subjectKind}|${row.subject}`, {
+        kind: row.subjectKind,
+        subject: row.subject,
+        address: row.address,
+      });
+  return [...subjects.values()];
+}
+
+/**
  * Sentinel: plain code, no AI. Reads new request-log lines, counts them per visitor and address,
  * and raises or updates incidents. The reading position, the counts and the incidents are
  * committed in one transaction, so after a crash no line is counted twice or skipped.
@@ -111,6 +152,7 @@ export class Sentinel {
       merged: [],
       closed: [],
       lostTrack: read.lostTrack,
+      pruned: 0,
     };
     const next = read.cursor;
     if (next === undefined) return empty;
@@ -130,59 +172,87 @@ export class Sentinel {
     const rows = aggregate(lines, t.bucketMs, t.decoyPaths);
     const nowMs = this.now();
     const logEndMs = lines.reduce((max, line) => Math.max(max, Date.parse(line.ts)), 0);
-    const fromMs = bucketStart(logEndMs, t.bucketMs) - t.windowMs + t.bucketMs;
 
     return inTransaction(this.db, () => {
       insertWindows(this.db, rows, nowMs);
       const opened: number[] = [];
-      const merged: number[] = [];
-      const subjects = new Map<string, { kind: SubjectKind; subject: string; address: string }>();
-      for (const row of rows)
-        subjects.set(`${row.subjectKind}|${row.subject}`, {
-          kind: row.subjectKind,
-          subject: row.subject,
-          address: row.address,
-        });
-      for (const { kind, subject, address } of subjects.values()) {
-        const totals = sumWindow(this.db, kind, subject, fromMs);
-        const perVisitor =
-          kind === "visitor"
-            ? new Map([[subject, totals]])
-            : sumVisitorsAt(this.db, address, fromMs);
-        const signals = computeSignals(kind, totals, perVisitor, t);
-        const triggers = detectTriggers(kind, signals, t);
-        if (triggers.length === 0) continue;
-        const result = upsertIncident(
-          this.db,
-          {
-            subjectKind: kind,
-            subject,
-            address,
-            triggers,
-            signals,
-            visitorIds: busiestVisitors(perVisitor),
-            summary: summarizeEvidence(kind, signals, triggers),
-            seenMs: logEndMs,
-          },
-          t.maxVisitorIds,
-          nowMs,
-        );
-        (result.kind === "opened" ? opened : merged).push(result.id);
-      }
+      const merged = new Set<number>();
+      for (const result of this.evaluate(rows, logEndMs, nowMs))
+        if (result.kind === "opened") opened.push(result.id);
+        else if (!opened.includes(result.id)) merged.add(result.id);
       this.options.beforeCursorSave?.();
       saveCursor(this.db, LOG_CURSOR_KEY, next, nowMs);
       saveBootMaxima(this.db, deduped.maxima, nowMs);
       const closed =
         lines.length > 0 ? closeQuietIncidents(this.db, logEndMs - t.closeAfterMs, nowMs) : [];
+      const pruned = lines.length > 0 ? this.prune(logEndMs - t.windowRetentionMs, nowMs) : 0;
       return {
         lines: lines.length,
         badLines: bad,
         duplicateLines: deduped.duplicates,
         opened,
-        merged,
+        merged: [...merged],
         closed,
         lostTrack: read.lostTrack,
+        pruned,
       };
     });
+  }
+
+  /** Judges every subject with new counts, window by window (see `evaluationEnds`). */
+  private evaluate(
+    rows: readonly WindowRow[],
+    logEndMs: number,
+    nowMs: number,
+  ): { kind: "opened" | "merged"; id: number }[] {
+    const t = this.options.thresholds;
+    if (rows.length === 0) return [];
+    let first = Number.POSITIVE_INFINITY;
+    let last = 0;
+    for (const row of rows) {
+      first = Math.min(first, row.windowStartMs);
+      last = Math.max(last, row.windowStartMs);
+    }
+    const results: { kind: "opened" | "merged"; id: number }[] = [];
+    const ends = evaluationEnds(first, last, t.windowMs, t.bucketMs);
+    for (const end of ends) {
+      const fromMs = end - t.windowMs + t.bucketMs;
+      const seenMs = Math.min(logEndMs, end + t.bucketMs - 1);
+      for (const { kind, subject, address } of subjectsIn(rows, fromMs, end)) {
+        const totals = sumWindow(this.db, kind, subject, fromMs, end);
+        const perVisitor =
+          kind === "visitor"
+            ? new Map([[subject, totals]])
+            : sumVisitorsAt(this.db, address, fromMs, end);
+        const signals = computeSignals(kind, totals, perVisitor, t);
+        const triggers = detectTriggers(kind, signals, t);
+        if (triggers.length === 0) continue;
+        const evidence = {
+          subjectKind: kind,
+          subject,
+          address,
+          triggers,
+          signals,
+          visitorIds: busiestVisitors(perVisitor),
+          visitorProfiles: visitorProfiles(perVisitor, t, t.maxVisitorIds),
+          summary: summarizeEvidence(kind, signals, triggers),
+          seenMs,
+        };
+        results.push(upsertIncident(this.db, evidence, t.maxVisitorIds, nowMs));
+      }
+    }
+    return results;
+  }
+
+  /** Deletes traffic_windows rows older than the retention, and records how many. */
+  private prune(beforeMs: number, nowMs: number): number {
+    const pruned = pruneWindows(this.db, beforeMs);
+    if (pruned > 0)
+      appendEvent(
+        this.db,
+        { type: "windows_pruned", data: { rows: pruned, before_ms: beforeMs } },
+        nowMs,
+      );
+    return pruned;
   }
 }

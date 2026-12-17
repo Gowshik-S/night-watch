@@ -3,12 +3,22 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { functionModel, type ScriptedModel } from "@future-agi/omega-core/testing";
-import type { Analysis, Proposal, RequestLogLine, TrafficPattern } from "@night-watch/shared";
+import type {
+  ActionStateResponse,
+  Analysis,
+  Limit,
+  LimitListResponse,
+  LimitRequest,
+  Proposal,
+  RequestLogLine,
+  TrafficPattern,
+} from "@night-watch/shared";
 import { requestLogLineSchema, segmentName } from "@night-watch/shared";
 import { withThresholds, type ThresholdOverrides, type Thresholds } from "../config/thresholds.js";
 import { openDatabase, type Db } from "../db/database.js";
 import { upsertIncident, type Evidence } from "../db/incidents.js";
 import { readUntrustedData } from "../models/untrusted.js";
+import type { LimitsClient, PutOutcome } from "../responder/limits-client.js";
 import type { IncidentSignals } from "../sentinel/signals.js";
 
 const dirs: string[] = [];
@@ -171,6 +181,46 @@ export function scriptedAgents(
       return { content: typeof answer === "string" ? answer : JSON.stringify(answer) };
     },
   });
+}
+
+/**
+ * An in-memory demo-shop limits API: one limit per visitor, idempotent by action_id. `down` makes
+ * every call fail like an unreachable shop.
+ */
+export class MemoryShop implements LimitsClient {
+  readonly limits = new Map<string, Limit>();
+  readonly puts: LimitRequest[] = [];
+  down = false;
+  bootId = "0000000000000000";
+
+  put(visitorId: string, request: LimitRequest): Promise<PutOutcome> {
+    this.puts.push(request);
+    if (this.down) return Promise.reject(new Error("connect ECONNREFUSED"));
+    const known = [...this.limits.values()].some((l) => l.action_id === request.action_id);
+    this.limits.set(visitorId, {
+      visitor_id: visitorId,
+      created_at: new Date(0).toISOString(),
+      ...request,
+    });
+    return Promise.resolve({ status: known ? "unchanged" : "applied", state: "active" });
+  }
+
+  list(): Promise<LimitListResponse> {
+    if (this.down) return Promise.reject(new Error("connect ECONNREFUSED"));
+    return Promise.resolve({ boot_id: this.bootId, limits: [...this.limits.values()] });
+  }
+
+  byAction(actionId: string): Promise<ActionStateResponse> {
+    if (this.down) return Promise.reject(new Error("connect ECONNREFUSED"));
+    const limit = [...this.limits.values()].find((l) => l.action_id === actionId) ?? null;
+    return Promise.resolve({
+      boot_id: this.bootId,
+      action_id: actionId,
+      state: limit === null ? "unknown" : "active",
+      applied: false,
+      limit,
+    });
+  }
 }
 
 /** The incident signals inside an Analyst or Commander input. */

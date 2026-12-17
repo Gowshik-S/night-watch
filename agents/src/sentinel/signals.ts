@@ -42,6 +42,19 @@ export const incidentSignalsSchema = z.strictObject({
 });
 export type IncidentSignals = z.infer<typeof incidentSignalsSchema>;
 
+/**
+ * One visitor's numbers behind a subject, kept with the incident (never sent to a model) so a
+ * decision can pick whom to limit: never visitors on a normal journey, and for a trap only those
+ * that hit decoy pages.
+ */
+export const visitorProfileSchema = z.strictObject({
+  id: z.string(),
+  requests: z.int().nonnegative(),
+  journey: z.boolean(),
+  decoy_hits: z.int().nonnegative(),
+});
+export type VisitorProfile = z.infer<typeof visitorProfileSchema>;
+
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 const share = (part: number, whole: number): number => (whole > 0 ? round2(part / whole) : 0);
 
@@ -83,6 +96,23 @@ function topPath(pathCounts: Readonly<Record<string, number>>): [string | null, 
     if (n > best[1] || (n === best[1] && best[0] !== null && path < best[0])) best = [path, n];
   }
   return best;
+}
+
+/** Per-visitor profiles, busiest first (requests including limited ones), at most `max`. Pure. */
+export function visitorProfiles(
+  perVisitor: ReadonlyMap<string, WindowCounts>,
+  thresholds: SentinelThresholds,
+  max: number,
+): VisitorProfile[] {
+  return [...perVisitor.entries()]
+    .map(([id, counts]) => ({
+      id,
+      requests: counts.requests + counts.limited,
+      journey: looksLikeJourney(counts, thresholds),
+      decoy_hits: counts.decoyHits,
+    }))
+    .sort((a, b) => b.requests - a.requests || a.id.localeCompare(b.id))
+    .slice(0, max);
 }
 
 /**

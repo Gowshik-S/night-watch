@@ -56,17 +56,52 @@ export function analystInput(incident: AnalystIncident): string {
   });
 }
 
+const pct = (n: number): string => `${String(Math.round(n * 100))}%`;
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+/**
+ * The user agent is only a weak hint: anyone can send a browser's. A script-like one adds a little
+ * confidence; a browser one takes none away.
+ */
+function userAgentHint(userAgent: AnalystIncident["signals"]["user_agent"]): number {
+  return userAgent === "script" || userAgent === "unknown" ? 0.05 : 0;
+}
+
+/** One busy source hammering one path with no shop journey: a flood, whatever its user agent. */
+function looksLikeFlood(incident: AnalystIncident): boolean {
+  const s = incident.signals;
+  const fast =
+    incident.triggers.includes("high_rate") ||
+    incident.triggers.includes("busy_address") ||
+    s.rps >= 3;
+  const onePath = s.top_path_share >= 0.8;
+  const noJourney = s.journey_stages <= 1 || s.journey_visitors === 0;
+  const oneSource =
+    s.top_visitor_share >= 0.8 || (incident.subjectKind === "address" && s.browse_share < 0.3);
+  return fast && onePath && noJourney && oneSource;
+}
+
+/** Many missing pages across many paths, off any shop journey: probing, even without decoys. */
+function looksLikeProbing(incident: AnalystIncident): boolean {
+  const s = incident.signals;
+  return s.errors >= 10 && s.error_ratio >= 0.5 && s.distinct_paths >= 10 && s.journey_stages <= 1;
+}
+
 /**
  * A deterministic verdict from the numbers alone, used when no model is available, the call cap
- * is reached, or the model's answer could not be used. Cautious: it says unclear unless the
- * signals are clear.
+ * is reached, or the model's answer could not be used. It judges the traffic's shape (rate, path
+ * concentration, one source, no shop journey, failed logins, decoy and missing pages); the user
+ * agent is only a weak hint, since floods and scanners often send a browser's. Cautious: it says
+ * unclear unless the shape is clear.
  */
 export function ruleBasedAnalysis(incident: AnalystIncident): Analysis {
   const s = incident.signals;
+  const hint = userAgentHint(s.user_agent);
   if (s.decoy_hits > 0) {
+    const clear = s.decoy_hits >= 2 || s.error_ratio >= 0.3;
     return {
       verdict: "attack",
-      confidence: 0.9,
+      confidence: round2(clear ? 0.9 : 0.6 + hint),
       attack_type: "scan",
       evidence: `Rules: ${String(s.decoy_hits)} decoy page hits and ${String(s.errors)} errors in ${String(s.window_seconds)} s; no real customer asks for those pages.`,
     };
@@ -79,30 +114,32 @@ export function ruleBasedAnalysis(incident: AnalystIncident): Analysis {
       evidence: `Rules: ${String(s.failed_logins)} of ${String(s.login_attempts)} logins failed in ${String(s.window_seconds)} s.`,
     };
   }
-  if (
-    incident.subjectKind === "address" &&
-    s.visitors >= 2 &&
-    s.browse_share >= 0.6 &&
-    s.user_agent === "browser"
-  ) {
+  if (incident.subjectKind === "address" && s.visitors >= 2 && s.browse_share >= 0.6) {
     return {
       verdict: "real_rush",
-      confidence: 0.8,
+      confidence: s.user_agent === "browser" ? 0.8 : 0.7,
       attack_type: null,
-      evidence: `Rules: ${String(s.visitors)} visitors, ${String(Math.round(s.browse_share * 100))}% on normal shop journeys from browsers.`,
+      evidence: `Rules: ${String(s.visitors)} visitors, ${pct(s.browse_share)} on normal shop journeys (${s.user_agent} user agent).`,
     };
   }
-  if (
-    s.journey_stages <= 1 &&
-    s.top_path_share >= 0.8 &&
-    s.user_agent !== "browser" &&
-    s.top_visitor_share >= 0.8
-  ) {
+  if (looksLikeProbing(incident)) {
     return {
       verdict: "attack",
-      confidence: 0.8,
+      confidence: round2(0.75 + hint),
+      attack_type: "scan",
+      evidence: `Rules: ${String(s.errors)} errors (${pct(s.error_ratio)}) across ${String(s.distinct_paths)} paths in ${String(s.window_seconds)} s with no shop journey.`,
+    };
+  }
+  if (looksLikeFlood(incident)) {
+    const source =
+      s.top_visitor_share >= 0.8
+        ? `${pct(s.top_visitor_share)} from one visitor`
+        : `${String(s.visitors)} visitors, ${pct(s.browse_share)} browsing`;
+    return {
+      verdict: "attack",
+      confidence: round2(0.75 + hint),
       attack_type: "flood",
-      evidence: `Rules: ${String(s.rps)} requests/s, ${String(Math.round(s.top_path_share * 100))}% on one path, from a ${s.user_agent} user agent with no shop journey.`,
+      evidence: `Rules: ${String(s.rps)} requests/s, ${pct(s.top_path_share)} on one path, ${source}, no shop journey (${s.user_agent} user agent).`,
     };
   }
   return {

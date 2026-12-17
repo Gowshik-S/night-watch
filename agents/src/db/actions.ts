@@ -1,10 +1,23 @@
-import { COMMANDER_ACTIONS, type CommanderAction } from "@night-watch/shared";
+import { COMMANDER_ACTIONS, type CommanderAction, type LimitKind } from "@night-watch/shared";
 import { z } from "zod";
 import { inTransaction, type Db } from "./database.js";
 import { appendEvent, type EventType } from "./events.js";
 
-export const ACTION_STATUSES = ["starting", "done", "failed", "recorded", "expired"] as const;
+export const ACTION_STATUSES = [
+  "starting",
+  "done",
+  "failed",
+  "recorded",
+  "expired",
+  "skipped",
+  "superseded",
+] as const;
 export type ActionStatus = (typeof ACTION_STATUSES)[number];
+
+/** The statuses an action is created with. */
+export type NewActionStatus = Extract<ActionStatus, "starting" | "recorded" | "skipped">;
+/** The statuses an action moves to later. */
+export type LaterActionStatus = Exclude<ActionStatus, NewActionStatus>;
 
 export interface NewAction {
   readonly actionId: string;
@@ -12,11 +25,12 @@ export interface NewAction {
   readonly incidentId: number;
   readonly kind: CommanderAction;
   readonly target: string;
-  readonly status: Extract<ActionStatus, "starting" | "recorded">;
+  readonly status: NewActionStatus;
   readonly expiresAtMs: number | null;
+  readonly error?: string;
 }
 
-export interface ActionRecord extends Omit<NewAction, "status"> {
+export interface ActionRecord extends Omit<NewAction, "status" | "error"> {
   readonly id: number;
   readonly status: ActionStatus;
   readonly error: string | null;
@@ -59,15 +73,30 @@ export function getAction(db: Db, actionId: string): ActionRecord | undefined {
 
 export function listActions(
   db: Db,
-  filter: { readonly status?: ActionStatus; readonly incidentId?: number } = {},
+  filter: {
+    readonly status?: ActionStatus;
+    readonly incidentId?: number;
+    readonly decisionId?: number;
+  } = {},
 ): ActionRecord[] {
   return db
     .prepare(
-      `${SELECT} WHERE (:status IS NULL OR status = :status) AND (:incident IS NULL OR incident_id = :incident) ORDER BY id`,
+      `${SELECT} WHERE (:status IS NULL OR status = :status) AND (:incident IS NULL OR incident_id = :incident)
+         AND (:decision IS NULL OR decision_id = :decision) ORDER BY id`,
     )
-    .all({ status: filter.status ?? null, incident: filter.incidentId ?? null })
+    .all({
+      status: filter.status ?? null,
+      incident: filter.incidentId ?? null,
+      decision: filter.decisionId ?? null,
+    })
     .map(toAction);
 }
+
+const CREATED_EVENT: Record<NewActionStatus, EventType> = {
+  starting: "action_starting",
+  recorded: "action_recorded",
+  skipped: "action_skipped",
+};
 
 /**
  * Records an action unless its action_id exists (`ON CONFLICT DO NOTHING`, checked in the same
@@ -82,8 +111,8 @@ export function recordAction(
     const now = new Date(nowMs).toISOString();
     const result = db
       .prepare(
-        `INSERT INTO actions (action_id, decision_id, incident_id, kind, target, status, expires_at_ms, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (action_id) DO NOTHING`,
+        `INSERT INTO actions (action_id, decision_id, incident_id, kind, target, status, expires_at_ms, error, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (action_id) DO NOTHING`,
       )
       .run(
         action.actionId,
@@ -93,6 +122,7 @@ export function recordAction(
         action.target,
         action.status,
         action.expiresAtMs,
+        action.error ?? null,
         now,
         now,
       );
@@ -101,10 +131,15 @@ export function recordAction(
       appendEvent(
         db,
         {
-          type: action.status === "starting" ? "action_starting" : "action_recorded",
+          type: CREATED_EVENT[action.status],
           incidentId: action.incidentId,
           actionId: action.actionId,
-          data: { kind: action.kind, target: action.target, expires_at_ms: action.expiresAtMs },
+          data: {
+            kind: action.kind,
+            target: action.target,
+            expires_at_ms: action.expiresAtMs,
+            ...(action.error === undefined ? {} : { reason: action.error }),
+          },
         },
         nowMs,
       );
@@ -115,23 +150,29 @@ export function recordAction(
   });
 }
 
-const STATUS_EVENT: Record<Exclude<ActionStatus, "starting" | "recorded">, EventType> = {
+const STATUS_EVENT: Record<LaterActionStatus, EventType> = {
   done: "action_done",
   failed: "action_failed",
   expired: "action_expired",
+  superseded: "action_superseded",
 };
 
-/** Moves an action to done, failed or expired, and appends the matching event. */
+/**
+ * Moves an action to done, failed, expired or superseded, and appends the matching event. Moving an
+ * action to the status it already has changes nothing (returns false), so two callers settling the
+ * same action record it once.
+ */
 export function setActionStatus(
   db: Db,
   actionId: string,
-  status: Exclude<ActionStatus, "starting" | "recorded">,
+  status: LaterActionStatus,
   nowMs: number,
   details: { readonly error?: string; readonly eventType?: EventType } = {},
-): void {
-  inTransaction(db, () => {
+): boolean {
+  return inTransaction(db, () => {
     const action = getAction(db, actionId);
     if (action === undefined) throw new Error(`action ${actionId} does not exist`);
+    if (action.status === status) return false;
     db.prepare("UPDATE actions SET status = ?, error = ?, updated_at = ? WHERE action_id = ?").run(
       status,
       details.error ?? null,
@@ -153,6 +194,114 @@ export function setActionStatus(
       },
       nowMs,
     );
+    return true;
+  });
+}
+
+/**
+ * Notes why the outside call for a "starting" action did not go through (the shop was unreachable or
+ * answered 5xx). The action stays "starting" and is retried; an event is appended only when the
+ * reason changes, so a long outage doesn't flood the history.
+ */
+export function noteActionProblem(db: Db, actionId: string, problem: string, nowMs: number): void {
+  inTransaction(db, () => {
+    const action = getAction(db, actionId);
+    if (action?.status !== "starting" || action.error === problem) return;
+    db.prepare("UPDATE actions SET error = ?, updated_at = ? WHERE action_id = ?").run(
+      problem,
+      new Date(nowMs).toISOString(),
+      actionId,
+    );
+    appendEvent(
+      db,
+      {
+        type: "action_unreachable",
+        incidentId: action.incidentId,
+        actionId,
+        data: { kind: action.kind, target: action.target, error: problem },
+      },
+      nowMs,
+    );
+  });
+}
+
+const LIMIT_STRENGTH: Readonly<Record<LimitKind, number>> = { slow_down: 1, trap: 2 };
+
+/** Whether a limit already in force makes a new one pointless: it is stronger, or as strong and lasts as long. */
+export function covers(
+  existing: { readonly kind: LimitKind; readonly expiresAtMs: number },
+  wanted: { readonly kind: LimitKind; readonly expiresAtMs: number },
+): boolean {
+  const a = LIMIT_STRENGTH[existing.kind];
+  const b = LIMIT_STRENGTH[wanted.kind];
+  return a > b || (a === b && existing.expiresAtMs >= wanted.expiresAtMs);
+}
+
+/** The visitor's limits that are applied or being applied and have not expired, oldest first. */
+export function activeLimitsOn(db: Db, target: string, nowMs: number): ActionRecord[] {
+  return db
+    .prepare(
+      `${SELECT} WHERE target = ? AND status IN ('starting', 'done') AND kind IN ('slow_down', 'trap')
+         AND expires_at_ms > ? ORDER BY id`,
+    )
+    .all(target, nowMs)
+    .map(toAction);
+}
+
+export interface NewLimit {
+  readonly actionId: string;
+  readonly decisionId: number;
+  readonly incidentId: number;
+  readonly kind: LimitKind;
+  readonly target: string;
+  readonly expiresAtMs: number;
+}
+
+/**
+ * Records a limit as "starting", or as "skipped" when the visitor already has a limit that covers it
+ * (two limits on one visitor would overwrite each other in the shop). The check and the insert
+ * share one transaction; an action_id seen before returns the stored row unchanged.
+ */
+export function recordLimit(
+  db: Db,
+  limit: NewLimit,
+  nowMs: number,
+): { action: ActionRecord; created: boolean } {
+  return inTransaction(db, () => {
+    const stored = getAction(db, limit.actionId);
+    if (stored !== undefined) return { action: stored, created: false };
+    const covering = activeLimitsOn(db, limit.target, nowMs).find((existing) =>
+      covers({ kind: existing.kind as LimitKind, expiresAtMs: existing.expiresAtMs ?? 0 }, limit),
+    );
+    return recordAction(
+      db,
+      {
+        ...limit,
+        status: covering === undefined ? "starting" : "skipped",
+        ...(covering === undefined
+          ? {}
+          : { error: `covered by ${covering.kind} ${covering.actionId}` }),
+      },
+      nowMs,
+    );
+  });
+}
+
+/**
+ * Marks the visitor's older applied limits as superseded once a newer one is in force: the shop
+ * keeps one limit per visitor, so the newer one replaced them. Returns their action IDs.
+ */
+export function supersedeOlder(db: Db, action: ActionRecord, nowMs: number): string[] {
+  return inTransaction(db, () => {
+    const older = db
+      .prepare(`${SELECT} WHERE target = ? AND status = 'done' AND id < ? ORDER BY id`)
+      .all(action.target, action.id)
+      .map(toAction);
+    for (const old of older)
+      setActionStatus(db, old.actionId, "superseded", nowMs, {
+        error: `replaced by ${action.actionId}`,
+      });
+    return older.map((old) => old.actionId);
   });
 }
 

@@ -38,14 +38,14 @@ Each piece of data has exactly **one** home. Omega knows where a workflow is; SQ
 | `PRAGMA busy_timeout = 5000` | Waits briefly instead of failing if the file is busy |
 
 4. **Strict tables.** Create tables with `STRICT`, so a wrong type (text in a number column) is rejected instead of stored silently.
-5. **Record the outside world's state carefully.** For anything that affects another system (a limit in the demo shop, a branch, a pull request), first record "starting" in SQLite, then act, then record "done". On restart, a "starting" row without "done" is checked against the real system before retrying.
+5. **Record the outside world's state carefully.** For anything that affects another system (a limit in the demo shop, a branch, a pull request), first record "starting" in SQLite, then act, then record "done". On restart and on every tick, a "starting" row without "done" is checked against the real system before retrying. A network error, a timeout or a 5xx leaves the row "starting"; only a definite 4xx marks it failed.
 
 ## Tables
 
 | Table | Holds | Key rule |
 |---|---|---|
 | `log_cursor` | File name and byte offset Sentinel has read up to | Updated in the same transaction as new incidents |
-| `traffic_windows` | Counts per visitor and address per time window | Built from the logs, never edited |
+| `traffic_windows` | Counts per visitor and address per time window | Built from the logs, never edited; rows older than `sentinel.windowRetentionMs` (6 hours by default) are deleted, with a `windows_pruned` event |
 | `incidents` | One row per incident: signals, status | `id` gives the order |
 | `decisions` | Analyst verdict and Commander action, with evidence | Points to its incident (foreign key) |
 | `actions` | Every action Responder takes, with expiry | `action_id` is `UNIQUE` |
@@ -59,6 +59,7 @@ Each piece of data has exactly **one** home. Omega knows where a workflow is; SQ
 - Only the agents container mounts it for writing.
 - Keep the file out of Git.
 - After each night, copy it safely with `VACUUM INTO 'runs/<night>/night-watch.db'` so the night can be inspected later without stopping anything.
+- `events` are never deleted during a night: they are the night's full story. They are archived with that `VACUUM INTO` copy; start the next night from a fresh file rather than deleting rows. Only `traffic_windows` is pruned while running, since the sliding window needs just the last few minutes.
 
 ## When SQLite would stop being enough
 

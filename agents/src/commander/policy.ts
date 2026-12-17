@@ -2,23 +2,32 @@ import {
   isBlocking,
   type Analysis,
   type CommanderAction,
+  type LimitKind,
   type Proposal,
 } from "@night-watch/shared";
 import type { PolicyThresholds } from "../config/thresholds.js";
-import type { SubjectKind } from "../sentinel/aggregate.js";
 import type { IncidentSignals } from "../sentinel/signals.js";
+import { chooseTargets, type TargetIncident } from "./targets.js";
 
 /** The plain-code rules that can change the Commander's proposal. */
 export const POLICY_RULES = {
-  decoy_allows_trap: "a decoy page was hit, so a trap is allowed",
+  decoy_allows_trap: "decoy pages were hit, so a trap is allowed",
+  decoy_needs_more_evidence:
+    "one decoy hit without a confident attack verdict is not enough for a trap on its own",
   unclear_never_blocks: "an unclear verdict never blocks anyone",
   real_rush_never_blocks: "a real rush is never blocked",
   low_confidence_never_blocks: "confidence too low to block",
   shared_browsing_never_trapped: "a shared address with normal browsing is never trapped",
-  shared_browsing_brief_slow: "visitors behind a shared, browsing address are only slowed briefly",
   no_real_weakness:
     "a fix needs a real weak spot (password guessing, or a flood on an endpoint without its own limit)",
+  decoy_visitors_only: "only the visitors that hit decoy pages are trapped",
+  no_decoy_visitors: "no visitor behind the address hit a decoy page, so they are slowed instead",
+  journey_visitors_spared: "visitors on a normal shop journey are never limited",
+  no_suspect_visitors:
+    "every visitor behind the address is on a normal shop journey, so only watch",
+  fix_with_slow_down: "the attacker is slowed down while the fix is made",
   duration_clamped: "duration kept within the configured limits",
+  shared_browsing_brief_slow: "visitors behind a shared, browsing address are only slowed briefly",
 } as const;
 export type PolicyRule = keyof typeof POLICY_RULES;
 
@@ -31,21 +40,25 @@ export interface FixRequest {
 
 export interface FinalDecision {
   readonly action: CommanderAction;
+  /** How long the limit lasts: for slow_down and trap, and for a fix request's slow_down. */
   readonly durationSeconds: number;
   /** The rules that applied, in the order they did. Empty when the proposal stood as it was. */
   readonly rules: PolicyRule[];
   readonly reason: string;
+  /** Who the action applies to (see `chooseTargets`). */
+  readonly targets: string[];
   /** Set for `request_fix`: what phase 6's Fixer should look at. */
   readonly fix?: FixRequest;
 }
 
-export interface PolicyIncident {
-  readonly subjectKind: SubjectKind;
+export interface PolicyIncident extends TargetIncident {
   readonly signals: IncidentSignals;
 }
 
+type SignalsOf = Pick<PolicyIncident, "subjectKind" | "signals">;
+
 /** A shared address (two or more visitors) where most visitors are on normal shop journeys. */
-export function isSharedBrowsing(incident: PolicyIncident, policy: PolicyThresholds): boolean {
+export function isSharedBrowsing(incident: SignalsOf, policy: PolicyThresholds): boolean {
   return (
     incident.subjectKind === "address" &&
     incident.signals.visitors >= 2 &&
@@ -55,7 +68,7 @@ export function isSharedBrowsing(incident: PolicyIncident, policy: PolicyThresho
 
 /** The weak spot a fix could address, or undefined when there is none. */
 export function weaknessFor(
-  incident: PolicyIncident,
+  incident: SignalsOf,
   analysis: Analysis,
   policy: PolicyThresholds,
 ): FixRequest | undefined {
@@ -73,10 +86,34 @@ export function weaknessFor(
   return undefined;
 }
 
-/** Applies the safety rules that keep people from being blocked (unless a decoy says otherwise). */
+/**
+ * Whether decoy evidence allows a trap the other checks might refuse. Never for a real rush or a
+ * shared, browsing address; and only with enough evidence: at least `decoyTrapMinHits` decoy hits,
+ * or a confident attack verdict.
+ */
+function decoyAllowsTrap(
+  incident: SignalsOf,
+  analysis: Analysis,
+  policy: PolicyThresholds,
+  rules: PolicyRule[],
+): boolean {
+  const hits = incident.signals.decoy_hits;
+  if (hits === 0 || analysis.verdict === "real_rush" || isSharedBrowsing(incident, policy))
+    return false;
+  const confident =
+    analysis.verdict === "attack" && analysis.confidence >= policy.decoyTrapMinConfidence;
+  if (hits >= policy.decoyTrapMinHits || confident) {
+    rules.push("decoy_allows_trap");
+    return true;
+  }
+  rules.push("decoy_needs_more_evidence");
+  return false;
+}
+
+/** Applies the safety rules that keep people from being blocked. */
 function downgrade(
   action: CommanderAction,
-  incident: PolicyIncident,
+  incident: SignalsOf,
   analysis: Analysis,
   policy: PolicyThresholds,
   rules: PolicyRule[],
@@ -107,15 +144,17 @@ function downgrade(
 }
 
 function durationFor(
+  limit: LimitKind | undefined,
   action: CommanderAction,
   proposed: number,
-  incident: PolicyIncident,
+  incident: SignalsOf,
   policy: PolicyThresholds,
   rules: PolicyRule[],
 ): number {
-  if (!isBlocking(action)) return 0;
-  let duration = Math.min(Math.max(proposed, policy.minDurationSeconds), policy.maxDurationSeconds);
-  if (duration !== proposed) rules.push("duration_clamped");
+  if (limit === undefined) return 0;
+  const wanted = action === "request_fix" && proposed === 0 ? policy.fixSlowDownSeconds : proposed;
+  let duration = Math.min(Math.max(wanted, policy.minDurationSeconds), policy.maxDurationSeconds);
+  if (duration !== wanted) rules.push("duration_clamped");
   if (isSharedBrowsing(incident, policy) && duration > policy.sharedMaxSlowSeconds) {
     duration = policy.sharedMaxSlowSeconds;
     rules.push("shared_browsing_brief_slow");
@@ -123,13 +162,22 @@ function durationFor(
   return duration;
 }
 
+function limitWanted(action: CommanderAction): LimitKind | undefined {
+  if (action === "slow_down" || action === "trap") return action;
+  return action === "request_fix" ? "slow_down" : undefined;
+}
+
 /**
- * Decides the final action from the Commander's proposal. Pure plain code that overrides the AI:
- * - a decoy hit always allows `trap` (except on a shared, browsing address, which is never trapped);
+ * Decides the final action and its targets from the Commander's proposal. Pure plain code that
+ * overrides the AI:
+ * - decoy hits allow `trap` (with at least `decoyTrapMinHits` hits or a confident attack verdict),
+ *   but never for a real rush or a shared, browsing address, and only on the visitors that hit them;
  * - `unclear` never blocks (becomes `watch`, or `escalate` instead of a fix);
  * - a real rush is never blocked, and nothing is blocked below the confidence threshold;
- * - a shared address whose visitors are browsing is never trapped and only briefly slowed;
- * - `request_fix` needs a real weak spot, otherwise it becomes `escalate`;
+ * - a shared address whose visitors are browsing is never trapped and only briefly slowed, and
+ *   visitors on a normal journey are never limited (with nobody else to limit: `watch`);
+ * - `request_fix` needs a real weak spot, otherwise it becomes `escalate`; a fix request also slows
+ *   the attacker down until the fix lands;
  * - durations are clamped to the configured minimum and maximum.
  */
 export function applyPolicy(
@@ -140,10 +188,8 @@ export function applyPolicy(
 ): FinalDecision {
   const rules: PolicyRule[] = [];
   let action: CommanderAction = proposal.action;
-  const decoyTrap =
-    action === "trap" && incident.signals.decoy_hits > 0 && !isSharedBrowsing(incident, policy);
-  if (decoyTrap) rules.push("decoy_allows_trap");
-  else action = downgrade(action, incident, analysis, policy, rules);
+  const decoyTrap = action === "trap" && decoyAllowsTrap(incident, analysis, policy, rules);
+  if (!decoyTrap) action = downgrade(action, incident, analysis, policy, rules);
 
   let fix: FixRequest | undefined;
   if (action === "request_fix") {
@@ -153,7 +199,18 @@ export function applyPolicy(
       action = "escalate";
     }
   }
-  const durationSeconds = durationFor(action, proposal.duration_seconds, incident, policy, rules);
+  const choice = chooseTargets(incident, limitWanted(action), policy.maxTargets);
+  rules.push(...choice.rules);
+  if (isBlocking(action)) action = choice.limit ?? "watch";
+  else if (action === "request_fix" && choice.limit !== undefined) rules.push("fix_with_slow_down");
+  const durationSeconds = durationFor(
+    choice.limit,
+    action,
+    proposal.duration_seconds,
+    incident,
+    policy,
+    rules,
+  );
   const changed = rules.filter((rule) => rule !== "decoy_allows_trap");
   const lead =
     action === proposal.action ? "Policy" : `Policy changed ${proposal.action} to ${action}`;
@@ -161,5 +218,12 @@ export function applyPolicy(
     changed.length === 0
       ? proposal.reason
       : `${proposal.reason} ${lead}: ${changed.map((r) => POLICY_RULES[r]).join("; ")}.`;
-  return { action, durationSeconds, rules, reason, ...(fix === undefined ? {} : { fix }) };
+  return {
+    action,
+    durationSeconds,
+    rules,
+    reason,
+    targets: choice.targets,
+    ...(fix === undefined ? {} : { fix }),
+  };
 }

@@ -21,6 +21,11 @@ export const EVENT_TYPES = [
   "shop_restarted",
   "action_reapplied",
   "action_reapply_failed",
+  "action_skipped",
+  "action_superseded",
+  "action_unreachable",
+  "decision_resumed",
+  "windows_pruned",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

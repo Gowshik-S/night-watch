@@ -26,6 +26,8 @@ export interface StartOptions {
   /** Test hooks: a fixed boot ID, and file-system calls for the request log. */
   readonly bootId?: string;
   readonly logFs?: LogFs;
+  /** Test hook: the clock limits expire by. */
+  readonly now?: () => number;
 }
 
 /** A new random boot ID: 16 lowercase hex digits. */
@@ -46,6 +48,7 @@ export async function startShop(
   const limits = new LimitStore({
     slowDownMax: config.slowDownMax,
     slowDownWindowMs: config.slowDownWindowMs,
+    ...(options.now === undefined ? {} : { now: options.now }),
   });
   const requestLog = new RequestLogWriter(
     { dir: config.logDir, bootId, maxBytes: config.logMaxBytes, maxFiles: config.logMaxFiles },

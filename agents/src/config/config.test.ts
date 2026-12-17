@@ -14,6 +14,7 @@ describe("readAgentsConfig", () => {
       model: DEFAULT_MODEL,
       callsPerIncident: 8,
       callsPerHour: 200,
+      modelTimeoutMs: 30_000,
       internalUrl: undefined,
       internalToken: undefined,
       concurrency: 4,
@@ -33,6 +34,7 @@ describe("readAgentsConfig", () => {
       ANTHROPIC_API_KEY: "key",
       NW_MODEL_CALLS_PER_INCIDENT: "3",
       NW_MODEL_CALLS_PER_HOUR: "",
+      NW_MODEL_TIMEOUT_MS: "5000",
       NW_THRESHOLDS_FILE: "/etc/t.json",
     });
     expect(config).toMatchObject({
@@ -45,8 +47,10 @@ describe("readAgentsConfig", () => {
       modelDisabledReason: undefined,
       callsPerIncident: 3,
       callsPerHour: 200,
+      modelTimeoutMs: 5_000,
       thresholdsFile: "/etc/t.json",
     });
+    expect(() => readAgentsConfig({ NW_MODEL_TIMEOUT_MS: "10" })).toThrow();
     expect(readAgentsConfig({ NW_INTERNAL_TOKEN: "short" }).internalToken).toBeUndefined();
     // The same rule as the demo shop: the .env.example placeholder is never used as a token.
     const placeholder = readAgentsConfig({
@@ -77,6 +81,9 @@ describe("thresholds", () => {
     expect(() =>
       withThresholds({ policy: { minDurationSeconds: 100, maxDurationSeconds: 10 } }),
     ).toThrow(/maxDurationSeconds/);
+    expect(() => withThresholds({ sentinel: { windowRetentionMs: 1_000 } })).toThrow(
+      /windowRetentionMs/,
+    );
   });
 
   it("loads overrides from a JSON file, or the defaults without one", () => {

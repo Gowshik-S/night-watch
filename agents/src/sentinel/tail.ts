@@ -109,8 +109,10 @@ export function readNewLines(
         lines.push(...text.split("\n").filter((line) => line.trim() !== ""));
         offset += end + 1;
         budget -= end + 1;
-      } else if (length === budget) {
-        // One line longer than the whole budget: skip it rather than stall forever.
+      } else if (length === budget && budget === maxBytes) {
+        // One line longer than the whole budget: skip it rather than stall forever. Only when the
+        // whole budget was free: a line cut short because an earlier segment used part of the
+        // budget is read in full by the next call.
         offset += length;
         budget = 0;
       }

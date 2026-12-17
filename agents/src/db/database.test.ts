@@ -7,6 +7,7 @@ import { recordDecision } from "./decisions.js";
 import { appendEvent, listEvents } from "./events.js";
 import { upsertIncident } from "./incidents.js";
 import { MIGRATIONS } from "./migrations.js";
+import { countWindows, pruneWindows } from "./windows.js";
 
 afterEach(cleanTempDirs);
 
@@ -43,6 +44,7 @@ function seedDecision(db: ReturnType<typeof testDb>["db"]): {
       policyRules: [],
       reason: "slow it",
       notes: "",
+      targets: ["v-1"],
     },
     1_000,
   );
@@ -67,8 +69,33 @@ describe("database", () => {
     expect(migrate(again)).toEqual([]);
     again.close();
     const fresh = openDatabase(join(tempDir(), "nested", "fresh.db"), []);
-    expect(migrate(fresh, MIGRATIONS)).toEqual([1, 2]);
+    expect(migrate(fresh, MIGRATIONS)).toEqual([1, 2, 3]);
     fresh.close();
+  });
+
+  it("keeps existing actions when version 3 rebuilds the table", () => {
+    const db = openDatabase(join(tempDir(), "v2.db"), MIGRATIONS.slice(0, 2));
+    db.exec(`
+      INSERT INTO incidents (id, subject_kind, subject, address, status, revision, triggers, signals,
+        visitor_ids, evidence, first_seen_ms, last_seen_ms, opened_at, updated_at)
+        VALUES (1, 'visitor', 'v-1', 'a', 'acted', 1, '[]', '{}', '[]', 'e', 0, 0, 'n', 'n');
+      INSERT INTO decisions (id, incident_id, decision_key, incident_revision, verdict, confidence,
+        attack_type, analysis_evidence, analysis_source, proposed_action, proposed_duration_seconds,
+        proposal_reason, proposal_source, final_action, final_duration_seconds, policy_rules, reason,
+        notes, created_at)
+        VALUES (1, 1, 'k', 1, 'attack', 0.9, 'flood', 'e', 'rules', 'slow_down', 60, 'r', 'rules',
+          'slow_down', 60, '[]', 'r', '', 'n');
+      INSERT INTO actions (action_id, decision_id, incident_id, kind, target, status, expires_at_ms,
+        created_at, updated_at) VALUES ('nw-1', 1, 1, 'slow_down', 'v-1', 'done', 5, 'n', 'n');
+    `);
+    expect(migrate(db)).toEqual([3]);
+    expect(db.prepare("SELECT action_id, status FROM actions").all()).toEqual([
+      { action_id: "nw-1", status: "done" },
+    ]);
+    expect(db.prepare("SELECT targets FROM decisions").get()).toEqual({ targets: "[]" });
+    db.prepare("UPDATE actions SET status = 'superseded'").run();
+    expect(() => db.prepare("UPDATE actions SET status = 'bogus'").run()).toThrow(/CHECK/);
+    db.close();
   });
 
   it("rejects a wrong type in a STRICT table", () => {
@@ -94,7 +121,7 @@ describe("database", () => {
     db.close();
   });
 
-  it("never lets a traffic window be edited", () => {
+  it("never lets a traffic window be edited, but prunes old ones", () => {
     const { db } = testDb();
     db.prepare(
       `INSERT INTO traffic_windows (window_start_ms, window_ms, subject_kind, subject, address, requests, limited, errors,
@@ -105,7 +132,9 @@ describe("database", () => {
     expect(() => db.prepare("UPDATE traffic_windows SET requests = 2").run()).toThrow(
       /append-only/,
     );
-    expect(() => db.prepare("DELETE FROM traffic_windows").run()).toThrow(/append-only/);
+    expect(pruneWindows(db, 0)).toBe(0);
+    expect(pruneWindows(db, 1_000)).toBe(1);
+    expect(countWindows(db)).toBe(0);
     db.close();
   });
 

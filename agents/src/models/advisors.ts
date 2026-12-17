@@ -34,9 +34,27 @@ export interface AdvisorsOptions {
   readonly policy: PolicyThresholds;
   /** Repair turns `runJson` may take after an invalid answer. Each counts against the cap. */
   readonly maxRepairs?: number;
+  /**
+   * Retries of a model request after a transient failure (5xx, reset connection). Omega retries 3
+   * times by default; it is set explicitly here and every retry counts against the cap.
+   */
+  readonly modelRetries?: number;
+  /** Backoff between those retries (tests shorten it). */
+  readonly retryDelayMs?: number;
+  /** The longest one agent's answer (repairs and retries included) may take. */
+  readonly timeoutMs?: number;
+  /** Aborted at shutdown: a call in flight stops, and the workflow fails instead of deciding. */
+  readonly signal?: AbortSignal;
 }
 
 export const DEFAULT_MAX_REPAIRS = 1;
+export const DEFAULT_MODEL_RETRIES = 0;
+export const DEFAULT_MODEL_TIMEOUT_MS = 30_000;
+
+/** Model requests one answer may make in the worst case: each turn, and each turn's retries. */
+export function unitsPerAnswer(maxRepairs: number, modelRetries: number): number {
+  return (1 + maxRepairs) * (1 + modelRetries);
+}
 const MAX_NOTE_DETAIL = 160;
 
 function detail(error: unknown): string {
@@ -53,16 +71,27 @@ function detail(error: unknown): string {
 export class Advisors {
   private readonly app: OmegaApp | undefined;
   private readonly maxRepairs: number;
+  private readonly units: number;
+  private readonly timeoutMs: number;
 
   constructor(private readonly options: AdvisorsOptions) {
     this.maxRepairs = options.maxRepairs ?? DEFAULT_MAX_REPAIRS;
+    const retries = options.modelRetries ?? DEFAULT_MODEL_RETRIES;
+    this.units = unitsPerAnswer(this.maxRepairs, retries);
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_MODEL_TIMEOUT_MS;
     const provider = options.provider;
+    const delay = options.retryDelayMs ?? 2_000;
     this.app =
       provider === undefined
         ? undefined
         : createOmega({
             providers: [provider],
             agents: [analystAgent(provider.id), commanderAgent(provider.id)],
+            // Explicit, so the cap reserves exactly what a call can spend.
+            modelRetry:
+              retries === 0
+                ? false
+                : { maxRetries: retries, baseDelayMs: delay, maxDelayMs: delay * 4 },
           });
   }
 
@@ -100,12 +129,15 @@ export class Advisors {
     });
     if (this.app === undefined)
       return fallback(this.options.disabledReason ?? "no model configured");
-    const reservation = this.options.budget.tryReserve(incidentId, agentId, 1 + this.maxRepairs);
+    const reservation = this.options.budget.tryReserve(incidentId, agentId, this.units);
     if (!reservation.ok) return fallback(reservation.reason);
+    const shutdown = this.options.signal;
+    const timeout = AbortSignal.timeout(this.timeoutMs);
     try {
       const result = await this.app.runJson(agentId, input, {
         maxRepairs: this.maxRepairs,
         includeRaw: true,
+        signal: shutdown === undefined ? timeout : AbortSignal.any([timeout, shutdown]),
       });
       if (result.parsingError !== null)
         return fallback(`model answer was invalid (${detail(result.parsingError)})`);
@@ -114,6 +146,10 @@ export class Advisors {
         return fallback(`model answer failed the schema (${detail(checked.error)})`);
       return { value: checked.data, source: "model", note: undefined };
     } catch (error) {
+      // Shutting down: fail the step, so the incident is decided after the restart, not by rules now.
+      if (shutdown?.aborted === true) throw error;
+      if (timeout.aborted)
+        return fallback(`model call timed out after ${String(this.timeoutMs)} ms`);
       return fallback(`model call failed (${detail(error)})`);
     }
   }

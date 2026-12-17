@@ -26,6 +26,12 @@ export interface NewDecision {
   readonly reason: string;
   /** Plain-words notes, such as "model call cap reached: rule-based verdict". */
   readonly notes: string;
+  /**
+   * Who the final action applies to, fixed when the decision is made: the visitor, or chosen visitors
+   * behind an address (for actions that limit no one, the subject itself). The Responder reads them
+   * from here and never recomputes them from the live incident.
+   */
+  readonly targets: readonly string[];
 }
 
 export interface Decision extends NewDecision {
@@ -52,6 +58,7 @@ const decisionRow = z.object({
   policy_rules: z.string(),
   reason: z.string(),
   notes: z.string(),
+  targets: z.string(),
 });
 
 function toDecision(raw: unknown): Decision {
@@ -79,6 +86,7 @@ function toDecision(raw: unknown): Decision {
     policyRules: z.array(z.string()).parse(JSON.parse(row.policy_rules)),
     reason: row.reason,
     notes: row.notes,
+    targets: z.array(z.string()).parse(JSON.parse(row.targets)),
   };
 }
 
@@ -129,8 +137,9 @@ export function recordDecision(
       .prepare(
         `INSERT INTO decisions (incident_id, decision_key, incident_revision, verdict, confidence, attack_type,
            analysis_evidence, analysis_source, proposed_action, proposed_duration_seconds, proposal_reason,
-           proposal_source, final_action, final_duration_seconds, policy_rules, reason, notes, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           proposal_source, final_action, final_duration_seconds, policy_rules, reason, notes, targets,
+           created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (decision_key) DO NOTHING`,
       )
       .run(
@@ -151,6 +160,7 @@ export function recordDecision(
         JSON.stringify(decision.policyRules),
         decision.reason,
         decision.notes,
+        JSON.stringify(decision.targets),
         new Date(nowMs).toISOString(),
       );
     const id = Number(result.lastInsertRowid);
@@ -164,10 +174,38 @@ export function recordDecision(
           verdict: decision.analysis.verdict,
           final_action: decision.finalAction,
           policy_rules: decision.policyRules,
+          targets: decision.targets.length,
         },
       },
       nowMs,
     );
     return { decision: { ...decision, id, decisionKey: key }, created: true };
   });
+}
+
+/** The id of the incident's newest decision, or undefined when it has none. */
+export function latestDecisionId(db: Db, incidentId: number): number | undefined {
+  const row = z
+    .object({ id: z.number().nullable() })
+    .parse(db.prepare("SELECT max(id) AS id FROM decisions WHERE incident_id = ?").get(incidentId));
+  return row.id ?? undefined;
+}
+
+/**
+ * Decisions the Responder never finished: the newest decision of an incident that is not closed,
+ * with fewer actions recorded than it has targets. That happens when the process stopped, or the
+ * respond step failed, between recording the decision and carrying it out. (Actions still
+ * "starting" are settled by `Responder.reconcile`.)
+ */
+export function unappliedDecisions(db: Db): Decision[] {
+  return db
+    .prepare(
+      `SELECT d.* FROM decisions d JOIN incidents i ON i.id = d.incident_id
+       WHERE i.status <> 'closed'
+         AND d.id = (SELECT max(id) FROM decisions WHERE incident_id = d.incident_id)
+         AND (SELECT count(*) FROM actions a WHERE a.decision_id = d.id) < json_array_length(d.targets)
+       ORDER BY d.id`,
+    )
+    .all()
+    .map(toDecision);
 }

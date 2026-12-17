@@ -49,6 +49,22 @@ describe("health server", () => {
     expect(await res.json()).toEqual({ error: "not_found" });
   });
 
+  it("answers 503 with the problem once the check finds one", async () => {
+    const state: { problem?: string } = {};
+    const server = await startHealthServer("demo", 0, "127.0.0.1", () => state.problem);
+    servers.push(server);
+    const url = `http://127.0.0.1:${String(listeningPort(server))}/health`;
+    expect((await fetch(url)).status).toBe(200);
+    state.problem = "main loop stopped";
+    const res = await fetch(url);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      service: "demo",
+      status: "failing",
+      problem: "main loop stopped",
+    });
+  });
+
   it("rejects when the port is already taken", async () => {
     const base = await start("first");
     const port = Number(new URL(base).port);

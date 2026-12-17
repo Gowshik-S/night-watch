@@ -36,6 +36,8 @@ const sentinelSchema = z.strictObject({
   reanalyseAfterMs: z.int().min(0),
   /** How many visitor IDs an address incident keeps (the busiest ones). */
   maxVisitorIds: z.int().min(1).max(500),
+  /** traffic_windows buckets older than this (log time) are deleted. Events are kept all night. */
+  windowRetentionMs: z.int().min(1_000),
 });
 
 const policySchema = z.strictObject({
@@ -54,12 +56,21 @@ const policySchema = z.strictObject({
   endpointsWithOwnLimit: z.array(z.string().startsWith("/")),
   /** At most this many visitors are limited for one address incident. */
   maxTargets: z.int().min(1).max(500),
+  /** Decoy hits that allow a trap on their own, whatever the Analyst's confidence. */
+  decoyTrapMinHits: z.int().min(1),
+  /** With fewer decoy hits, the Analyst's confidence in an attack needed for a trap. */
+  decoyTrapMinConfidence: z.number().min(0).max(1),
+  /** How long a fix request slows the attacker when the Commander gave no duration. */
+  fixSlowDownSeconds: z.int().min(1),
 });
 
 export const thresholdsSchema = z
   .strictObject({ sentinel: sentinelSchema, policy: policySchema })
   .refine((t) => t.sentinel.windowMs >= t.sentinel.bucketMs, {
     message: "sentinel.windowMs must be at least sentinel.bucketMs",
+  })
+  .refine((t) => t.sentinel.windowRetentionMs >= t.sentinel.windowMs, {
+    message: "sentinel.windowRetentionMs must be at least sentinel.windowMs",
   })
   .refine((t) => t.policy.maxDurationSeconds >= t.policy.minDurationSeconds, {
     message: "policy.maxDurationSeconds must be at least policy.minDurationSeconds",
@@ -97,6 +108,7 @@ export const DEFAULT_THRESHOLDS: Thresholds = thresholdsSchema.parse({
     closeAfterMs: 120_000,
     reanalyseAfterMs: 60_000,
     maxVisitorIds: 50,
+    windowRetentionMs: 6 * 60 * 60 * 1000,
   },
   policy: {
     minConfidenceToBlock: 0.7,
@@ -106,6 +118,9 @@ export const DEFAULT_THRESHOLDS: Thresholds = thresholdsSchema.parse({
     maxDurationSeconds: 3_600,
     endpointsWithOwnLimit: [],
     maxTargets: 50,
+    decoyTrapMinHits: 2,
+    decoyTrapMinConfidence: 0.8,
+    fixSlowDownSeconds: 300,
   },
 });
 

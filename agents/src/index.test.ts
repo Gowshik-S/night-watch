@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { healthStatus, listeningPort } from "@night-watch/shared";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNightWatchApp, modelFromConfig } from "./app.js";
 import { readAgentsConfig } from "./config/env.js";
 import { AGENT_TEAM, SERVICE_NAME, followsGoldenRule, newIncidentId } from "./index.js";
@@ -68,6 +68,46 @@ describe("main", () => {
     await running.stop();
     await running.stop();
     expect(running.server.listening).toBe(false);
+  });
+
+  it.each([
+    ["rejects", () => Promise.reject(new Error("database is gone")), /: database is gone$/],
+    ["returns on its own", () => Promise.resolve(), /^the main loop stopped$/],
+  ] as const)("turns unhealthy and exits non-zero when the main loop %s", async (_, run, why) => {
+    const dir = tempDir();
+    let exited: (code: number) => void = () => undefined;
+    const exitCode = new Promise<number>((resolve) => (exited = resolve));
+    const running = await start(
+      { PORT: "0", NW_DB_PATH: join(dir, "nw.db"), NW_LOG_DIR: join(dir, "logs") },
+      silentLogger,
+      {
+        exit: (code) => {
+          exited(code);
+        },
+        createApp: (options) => {
+          const app = createNightWatchApp(options);
+          vi.spyOn(app.nightWatch, "run").mockImplementation(run);
+          return app;
+        },
+      },
+    );
+    expect(await exitCode).toBe(1);
+    expect(running.problem()).toMatch(why);
+    expect(running.server.listening).toBe(false);
+  });
+
+  it("stays healthy while the loop runs and after a clean stop", async () => {
+    const dir = tempDir();
+    const exits: number[] = [];
+    const running = await start(
+      { PORT: "0", NW_DB_PATH: join(dir, "nw.db"), NW_LOG_DIR: join(dir, "logs") },
+      silentLogger,
+      { exit: (code) => exits.push(code) },
+    );
+    expect(running.problem()).toBeUndefined();
+    await running.stop();
+    expect(running.problem()).toBeUndefined();
+    expect(exits).toEqual([]);
   });
 
   it("closes the database when the port is taken", async () => {

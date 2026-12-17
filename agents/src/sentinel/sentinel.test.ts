@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { RequestLogWriter } from "../../../demo-shop/src/request-log.js";
 import { loadBootMaxima, loadCursor } from "../db/cursor.js";
 import { listEvents } from "../db/events.js";
-import { listIncidents, setIncidentStatus } from "../db/incidents.js";
+import { listIncidents, markDecided, setIncidentStatus } from "../db/incidents.js";
 import { countWindows } from "../db/windows.js";
 import {
   appendLog,
@@ -18,7 +18,7 @@ import {
   testThresholds,
 } from "../testing/support.js";
 import { MAX_PATH_CHARS, safePath } from "./aggregate.js";
-import { Sentinel, dropDuplicates } from "./sentinel.js";
+import { Sentinel, dropDuplicates, evaluationEnds } from "./sentinel.js";
 import { LOG_CURSOR_KEY } from "./tail.js";
 
 afterEach(cleanTempDirs);
@@ -272,13 +272,17 @@ describe("Sentinel crash safety and bookkeeping", () => {
     db.close();
   });
 
-  it("closes incidents that saw no new evidence for a while", () => {
+  it("closes decided incidents that saw no new evidence for a while", () => {
     const { db, logDir, sentinel } = setup({ sentinel: { closeAfterMs: 1_000 } });
     appendLog(logDir, fixtureLines("bot-flood"));
-    sentinel.poll();
+    const [id = 0] = sentinel.poll().opened;
+    // Never decided yet: it stays open for its verdict, however quiet it is.
+    appendLog(logDir, [logLine({ ts: "2026-12-18T08:00:00.000Z" })]);
+    expect(sentinel.poll().closed).toEqual([]);
+    markDecided(db, id, 1, 0, 1_000);
     appendLog(logDir, [logLine({ ts: "2026-12-18T09:00:00.000Z" })]);
     const later = sentinel.poll();
-    expect(later.closed).toHaveLength(1);
+    expect(later.closed).toEqual([id]);
     expect(listIncidents(db)[0]?.status).toBe("closed");
     expect(listEvents(db, { type: "incident_closed" })).toHaveLength(1);
     db.close();
@@ -325,6 +329,57 @@ describe("Sentinel crash safety and bookkeeping", () => {
     expect(incident?.signals.top_path).toHaveLength(MAX_PATH_CHARS);
     expect(incident?.signals.top_path).toContain(`${injected}?x`);
     expect(safePath("/caf\u00e9\n")).toBe("/caf??");
+    db.close();
+  });
+
+  it("still sees an attack early in a backlog read in one go", () => {
+    const { db, logDir, sentinel } = setup();
+    const at = (ms: number): string =>
+      new Date(Date.parse("2026-12-18T02:00:00.000Z") + ms).toISOString();
+    const flood = Array.from({ length: 150 }, (_, i) =>
+      logLine({ visitor_id: "v-early", user_agent_class: "script", ts: at(i * 66) }),
+    );
+    const quiet = [0, 1].map((i) => logLine({ visitor_id: "v-late", ts: at(600_000 + i) }));
+    appendLog(logDir, [...flood, ...quiet]);
+    const result = sentinel.poll();
+    expect(result.lines).toBe(152);
+    const [early] = listIncidents(db);
+    expect(result.opened).toEqual([early?.id]);
+    expect(early).toMatchObject({ subject: "v-early", status: "open" });
+    // Its evidence is dated at the flood, not at the end of the backlog.
+    expect(early?.lastSeenMs).toBeLessThan(Date.parse(at(60_000)));
+    db.close();
+  });
+
+  it("judges a backlog every half window, and a live poll once", () => {
+    expect(evaluationEnds(5_000, 5_000, 10_000, 1_000)).toEqual([5_000]);
+    expect(evaluationEnds(0, 20_000, 10_000, 1_000)).toEqual([0, 5_000, 10_000, 15_000, 20_000]);
+    expect(evaluationEnds(1_000, 3_000, 1_000, 1_000)).toEqual([1_000, 2_000, 3_000]);
+  });
+
+  it("keeps per-visitor numbers so a decision can spare people browsing", () => {
+    const { db, logDir, sentinel } = setup();
+    appendLog(logDir, fixtureLines("student-rush"));
+    sentinel.poll();
+    const [rush] = listIncidents(db);
+    expect(rush?.visitorProfiles).toHaveLength(12);
+    expect(rush?.visitorProfiles.filter((p) => p.journey).length).toBe(
+      rush?.signals.journey_visitors,
+    );
+    expect(rush?.visitorProfiles.map((p) => p.id)).toEqual(rush?.visitorIds);
+    db.close();
+  });
+
+  it("deletes traffic windows older than the retention, and records it", () => {
+    const { db, logDir, sentinel } = setup({ sentinel: { windowRetentionMs: 30_000 } });
+    appendLog(logDir, fixtureLines("bot-flood"));
+    expect(sentinel.poll().pruned).toBe(0);
+    const before = countWindows(db);
+    expect(before).toBeGreaterThan(0);
+    appendLog(logDir, [logLine({ ts: "2026-12-18T09:00:00.000Z" })]);
+    expect(sentinel.poll().pruned).toBe(before);
+    expect(countWindows(db)).toBe(2);
+    expect(listEvents(db, { type: "windows_pruned" })[0]?.data).toMatchObject({ rows: before });
     db.close();
   });
 

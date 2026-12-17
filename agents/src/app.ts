@@ -25,6 +25,8 @@ export interface NightWatchAppOptions {
   readonly now?: () => number;
   readonly logger?: Logger;
   readonly onEvent?: IncidentRunnerOptions["onEvent"];
+  /** Aborted at shutdown: model calls in flight stop. */
+  readonly shutdownSignal?: AbortSignal;
 }
 
 export interface NightWatchApp {
@@ -75,10 +77,12 @@ export function createNightWatchApp(options: NightWatchAppOptions): NightWatchAp
     thresholds: thresholds.sentinel,
     now,
   });
-  const responder = new Responder(db, { client, maxTargets: thresholds.policy.maxTargets, now });
+  const responder = new Responder(db, { client, now });
   const advisors = new Advisors({
     provider: model.provider,
     disabledReason: model.reason,
+    timeoutMs: config.modelTimeoutMs,
+    ...(options.shutdownSignal === undefined ? {} : { signal: options.shutdownSignal }),
     budget: new ModelBudget(
       db,
       { perIncident: config.callsPerIncident, perHour: config.callsPerHour },

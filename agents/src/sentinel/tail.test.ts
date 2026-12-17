@@ -135,6 +135,17 @@ describe("readNewLines", () => {
     expect(rest.lines).toEqual(["x".repeat(40), "ok"]);
   });
 
+  it("never drops half a line because an earlier segment used part of the budget", () => {
+    const dir = tempDir();
+    appendLog(dir, ["aaaa"], seg(0));
+    const long = "y".repeat(20);
+    appendLog(dir, [long, "ok"], seg(1));
+    const first = readNewLines(dir, undefined, 15);
+    expect(first.lines).toEqual(["aaaa"]);
+    expect(first.cursor).toEqual({ segment: seg(1), offset: 0 });
+    expect(readNewLines(dir, first.cursor, 30).lines).toEqual([long, "ok"]);
+  });
+
   it("lists segments in write order with their sizes", () => {
     const dir = tempDir();
     appendLog(dir, ["22"], seg(2, B));

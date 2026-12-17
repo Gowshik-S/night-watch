@@ -6,6 +6,7 @@ export {
   healthStatus,
   listeningPort,
   startHealthServer,
+  type HealthCheck,
   type HealthStatus,
 } from "./health.js";
 export { isMainModule, runIfMain, runService } from "./service.js";
