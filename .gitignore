@@ -1,0 +1,22 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies and builds
+node_modules/
+dist/
+coverage/
+
+# Local agent state (run logs in runs/ ARE committed)
+.checkpoints/
+*.db
+*.db-wal
+*.db-shm
+
+# OS and editors
+.DS_Store
+.vscode/
+.idea/
