@@ -26,6 +26,12 @@ export const EVENT_TYPES = [
   "action_unreachable",
   "decision_resumed",
   "windows_pruned",
+  "process_started",
+  "process_stopped",
+  "process_stopped_detected",
+  "incident_resumed",
+  "workflow_step_indeterminate",
+  "workflow_resume_refused",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

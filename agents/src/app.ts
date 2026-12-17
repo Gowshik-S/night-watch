@@ -2,6 +2,7 @@ import { createProviderFromModel, type ModelProvider } from "@future-agi/omega-c
 import type { AgentsConfig } from "./config/env.js";
 import { loadThresholds, type Thresholds } from "./config/thresholds.js";
 import { openDatabase, type Db } from "./db/database.js";
+import { DEFAULT_LEASE_TTL_MS, processOwner, type LeaseOptions } from "./db/leases.js";
 import { NightWatch, silentLogger, type Logger } from "./loop.js";
 import { Advisors } from "./models/advisors.js";
 import { ModelBudget } from "./models/budget.js";
@@ -13,6 +14,7 @@ import {
   type IncidentRunner,
   type IncidentRunnerOptions,
 } from "./workflow/runner.js";
+import { journalPathFor, lazyJournalStore, type ClosableJournalStore } from "./workflow/journal.js";
 
 export interface NightWatchAppOptions {
   readonly config: AgentsConfig;
@@ -25,8 +27,12 @@ export interface NightWatchAppOptions {
   readonly now?: () => number;
   readonly logger?: Logger;
   readonly onEvent?: IncidentRunnerOptions["onEvent"];
-  /** Aborted at shutdown: model calls in flight stop. */
+  /** Aborted at shutdown: model calls in flight stop, and workflows drain at the next step. */
   readonly shutdownSignal?: AbortSignal;
+  /** The durable tool journal; `false` turns it off. Defaults to SQLite beside the database. */
+  readonly journal?: ClosableJournalStore | false;
+  /** Who owns incident workflows (default: this process, 30 s leases). */
+  readonly lease?: LeaseOptions;
 }
 
 export interface NightWatchApp {
@@ -37,6 +43,7 @@ export interface NightWatchApp {
   readonly advisors: Advisors;
   readonly incidents: IncidentRunner;
   readonly nightWatch: NightWatch;
+  readonly lease: LeaseOptions;
   close(): void;
 }
 
@@ -90,8 +97,18 @@ export function createNightWatchApp(options: NightWatchAppOptions): NightWatchAp
     ),
     policy: thresholds.policy,
   });
+  const logger = options.logger ?? silentLogger;
+  const lease = options.lease ?? { owner: processOwner(), ttlMs: DEFAULT_LEASE_TTL_MS };
+  const journal =
+    options.journal ?? lazyJournalStore(journalPathFor(config.dbPath, config.toolJournalPath));
   const incidents = createIncidentRunner({
     deps: { db, advisors, responder, policy: thresholds.policy, now },
+    journal,
+    lease,
+    logger,
+    stepPauseMs: config.demoStepPauseMs,
+    stepDelayMs: config.demoStepDelayMs,
+    ...(options.shutdownSignal === undefined ? {} : { drain: options.shutdownSignal }),
     ...(options.onEvent === undefined ? {} : { onEvent: options.onEvent }),
   });
   const nightWatch = new NightWatch({
@@ -99,10 +116,12 @@ export function createNightWatchApp(options: NightWatchAppOptions): NightWatchAp
     sentinel,
     responder,
     runIncident: (id) => incidents.run(id),
+    resumeIncident: (id) => incidents.resume(id),
+    unfinishedWorkflows: () => incidents.unfinished(),
     concurrency: config.concurrency,
     reanalyseAfterMs: thresholds.sentinel.reanalyseAfterMs,
     now,
-    logger: options.logger ?? silentLogger,
+    logger,
   });
   return {
     db,
@@ -112,7 +131,9 @@ export function createNightWatchApp(options: NightWatchAppOptions): NightWatchAp
     advisors,
     incidents,
     nightWatch,
+    lease,
     close: () => {
+      if (journal !== false) void journal.close();
       db.close();
     },
   };

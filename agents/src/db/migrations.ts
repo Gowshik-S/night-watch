@@ -205,8 +205,43 @@ DROP TRIGGER traffic_windows_no_delete;
 CREATE INDEX traffic_windows_start ON traffic_windows (window_start_ms);
 `;
 
+/**
+ * Crash safety (phase 4):
+ * - `workflow_checkpoints`: the latest checkpoint of each incident's workflow, with the durable tool
+ *   journal's run id, written in the awaited `workflow.checkpointed` handler. `status` says whether
+ *   the workflow still has to be resumed after a restart.
+ * - `workflow_leases`: which process owns an incident's workflow right now, with an expiry, so two
+ *   processes never run or resume the same incident at once.
+ */
+const V4 = `
+CREATE TABLE workflow_checkpoints (
+  incident_id INTEGER PRIMARY KEY REFERENCES incidents (id),
+  run_no INTEGER NOT NULL CHECK (run_no >= 1),
+  journal_run_id TEXT NOT NULL,
+  workflow_run_id TEXT,
+  status TEXT NOT NULL CHECK (status IN ('running', 'finished', 'failed', 'abandoned')),
+  phase TEXT,
+  superstep INTEGER,
+  next_step TEXT,
+  checkpoint TEXT CHECK (checkpoint IS NULL OR json_valid(checkpoint)),
+  saved_count INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX workflow_checkpoints_status ON workflow_checkpoints (status);
+
+CREATE TABLE workflow_leases (
+  incident_id INTEGER PRIMARY KEY REFERENCES incidents (id),
+  owner TEXT NOT NULL,
+  owner_host TEXT NOT NULL,
+  owner_pid INTEGER NOT NULL,
+  expires_at_ms INTEGER NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+`;
+
 export const MIGRATIONS: readonly Migration[] = [
   { version: 1, name: "core tables", sql: V1 },
   { version: 2, name: "segment log cursor", sql: V2 },
   { version: 3, name: "decision targets, skipped actions, window retention", sql: V3 },
+  { version: 4, name: "workflow checkpoints and leases", sql: V4 },
 ];

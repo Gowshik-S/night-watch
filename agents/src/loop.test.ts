@@ -92,6 +92,7 @@ const quietTick: TickResult = {
     pruned: 0,
   },
   expired: [],
+  resumedWorkflows: [],
   resumed: [],
   started: [],
 };

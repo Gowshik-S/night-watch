@@ -42,6 +42,77 @@ Omega also warns when there is no durable tool journal. Read its "Pause inside a
 
 > Make each Night Watch incident an Omega workflow with one step per agent, saving checkpoints to disk after every step, following examples/cookbook/39-crash-safe-workflow and the "resume after a crash" docs. Make every step that changes something idempotent: Responder checks the action ID, Fixer reuses one branch per incident, Judge checks for an existing pull request, Reporter overwrites the night's report. Write a timestamped log line when the process stops and when it resumes, naming the step. Add an automated test that kills the process mid-incident with SIGKILL, restarts it and checks that no action ran twice. Keep the SonarQube checks passing.
 
+## How it is implemented
+
+**One workflow per incident, saved to SQLite.** `agents/src/workflow/runner.ts` runs
+`input -> analyse -> decide -> respond -> output`, one step per superstep. Its awaited `onEvent`
+handler writes every `workflow.checkpointed` event to the `workflow_checkpoints` table (migration 4)
+in one `UPDATE`, before Omega starts the next step (Omega's "save checkpoints to your own store").
+The table keeps the latest resumable checkpoint per incident with its run number, the journal run
+id, Omega's run id, the next step and a status (`running`, `finished`, `failed`, `abandoned`). A row
+is written as `running` before the run starts, so a kill before the first checkpoint is noticed
+too. `finished` is set by the `finished` checkpoint; a `failed` checkpoint only notes the phase,
+and the runner decides what the failure means.
+
+**Durable tool journal.** Omega's `SqliteOmegaDurableTaskJournalStore` (from
+`@future-agi/omega-core`) lives in `omega-tool-journal.db` beside the database
+(`NW_TOOL_JOURNAL_PATH` overrides it; `workflow/journal.ts` opens it lazily). Each incident run
+has one stable journal run id, `nw-incident-<id>-run-<n>`, shared by every resume of that run, and
+Omega keys each tool step by that id plus the run lineage it stores in the checkpoint. A step that
+finished replays from the journal instead of running again.
+
+- `analyse` and `decide` are marked `idempotent`: they change nothing outside Night Watch's own
+  records (decide returns the decision already recorded for that incident revision). After a kill
+  in the middle of one, Omega finds a `started` record and runs it again.
+- `respond` calls the demo shop, so it is **not** marked idempotent. After a kill in the middle of
+  it, Omega fails closed: the resume ends `failed` with "its external effect is indeterminate".
+  The runner (`afterIndeterminate`) then reconciles: `Responder.reconcile()` asks the shop about
+  every action still `starting` (recorded before the call, see data-model.md) and settles or
+  re-sends it by its action ID. It records a `workflow_step_indeterminate` event, gives the run a
+  fresh journal run id (`...-r<random>`, Omega requires it: the old `started` record can never be
+  reused) and resumes from the same checkpoint. `respond` runs again and skips every action that is
+  already settled, so no limit is applied twice. A kill during that handling leaves the workflow
+  `running`, and the next start does the same again.
+
+**Resume on start-up.** `main.ts` first records `process_started`. If the last lifecycle event is a
+`process_started` with no `process_stopped` after it, the previous process was killed: it logs
+"detected that night watch was stopped without a clean shutdown" and records one
+`process_stopped_detected` event per unfinished incident (`step`, `step_index`, `total_steps`).
+The main loop's first tick resumes every `running` workflow before any new work (`resumeWorkflows`
+in `loop.ts`), logs "incident N: picked up again from step X of Y (step)" and records
+`incident_resumed` (`incident_id`, `step`, `step_index`, `total_steps`). A fresh workflow or a
+direct decision job is never started for an incident whose workflow is unfinished. The runner uses
+`superstepBudget: "per-invocation"`, so many resumes in one night never hit the superstep limit.
+
+**Two processes.** Each incident run holds a row in `workflow_leases` (owner, host, pid, expiry),
+taken in one `BEGIN IMMEDIATE` transaction and renewed every third of its 30 s lifetime and at each
+checkpoint. Another process may take it only when it expired or when its owner is on the same host
+and its pid is gone (so a restart after `kill -9` does not wait). A process that finds the lease
+taken skips the incident (`busy`). Omega's `OmegaRunInProgressError` is treated the same way.
+
+**Graph changes.** Omega stamps each checkpoint with a fingerprint of the workflow graph and
+refuses to resume it under a different graph (`WorkflowGraphChangedError`). The runner does not
+hide that: it logs an error naming the incident, records `workflow_resume_refused`, marks the old
+run `abandoned` and starts the incident's workflow again from step 1. That is safe because decide
+reuses the recorded decision and respond skips settled action IDs.
+
+**Graceful stop.** SIGTERM and SIGINT abort the shutdown signal, which is Omega's `drain` signal:
+running workflows finish their current step and return `waiting` at that checkpoint. They stay
+`running` in the table, `process_stopped` is recorded, and the next start says they "will be
+picked up again".
+
+**Run log.** Every log line also goes to `runs/<night-id>/night-watch.log` (one synchronous append
+per line, so a kill never loses a logged line), with each step's start and each saved checkpoint.
+
+**Tests.** `agents/src/crash.test.ts` starts the real agents process as a child (TypeScript
+sources through `agents/src/testing/ts-hooks.ts`), feeds it a bot flood from three visitors and
+kills it with SIGKILL in the middle of analyse, in the middle of respond and between decide and
+respond, restarting it each time. It checks every workflow finished, one `action_done` per action
+ID, one limit per visitor in the demo shop, every request line counted exactly once, and the
+resume lines in the run log. `workflow/resume.test.ts` covers the two-process guard, a drained
+workflow, a graph change and the indeterminate respond step. `npm run demo:pull-the-plug` shows the
+same thing for the video.
+
 ## Watch out for
 
 - Test this early. Fixing crash safety at the end is much harder.

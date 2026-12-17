@@ -8,6 +8,7 @@ import type {
 } from "@night-watch/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { listActions } from "../db/actions.js";
+import { saveCheckpoint, setWorkflowStatus } from "../db/checkpoints.js";
 import type { Db } from "../db/database.js";
 import { listDecisions } from "../db/decisions.js";
 import { listEvents } from "../db/events.js";
@@ -142,26 +143,34 @@ describe("incident workflow", () => {
     const incidentId = seedIncident(db);
     const { stepDeps, shop } = deps(db, flood, slow);
     const checkpoints: AgentWorkflowCheckpoint[] = [];
+    const ran: string[] = [];
     const incidents = createIncidentRunner({
       deps: stepDeps,
       onEvent: (event) => {
         if (event.kind === "workflow.checkpointed" && event.checkpoint !== undefined)
           checkpoints.push(event.checkpoint);
+        if (event.kind === "workflow.step.finished" && event.nodeId !== undefined)
+          ran.push(event.nodeId);
       },
     });
     await incidents.run(incidentId);
     const saved = checkpoints.find((c) => c.nextNodeIds.includes("respond"));
     if (saved === undefined) throw new Error("no checkpoint before respond");
-    // As if the process died while respond was running: resume re-runs only respond.
-    const resumed = await incidents.runner.resume(
-      incidents.workflow,
-      { input: saved.state.input ?? null },
-      { checkpoint: saved },
-    );
+    // As if the process died while respond was running: the stored checkpoint is the one before it.
+    saveCheckpoint(db, incidentId, "run-before-crash", saved, 1);
+    setWorkflowStatus(db, incidentId, "running", 1);
+    expect(incidents.unfinished()).toEqual([incidentId]);
+    ran.length = 0;
+    const resumed = await incidents.resume(incidentId);
     expect(resumed.status).toBe("succeeded");
-    expect(resumed.steps.filter((s) => s.superstep > saved.superstep).map((s) => s.nodeId)).toEqual(
-      ["respond", "output"],
-    );
+    expect(ran).toEqual(["respond", "output"]);
+    expect(incidents.unfinished()).toEqual([]);
+    expect(listEvents(db, { type: "incident_resumed" })[0]?.data).toMatchObject({
+      incident_id: incidentId,
+      step: "respond",
+      step_index: 3,
+      total_steps: 4,
+    });
     expect(shop.puts).toHaveLength(1);
     expect(listActions(db)).toHaveLength(1);
     db.close();

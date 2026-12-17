@@ -10,6 +10,14 @@ import { cleanTempDirs, seedIncident, tempDir } from "./testing/support.js";
 
 afterEach(cleanTempDirs);
 
+/** The environment `start` runs with, everything inside `dir` (the run log too). */
+const runEnv = (dir: string) => ({
+  PORT: "0",
+  NW_DB_PATH: join(dir, "nw.db"),
+  NW_LOG_DIR: join(dir, "logs"),
+  NW_RUNS_DIR: join(dir, "runs"),
+});
+
 describe("agent team", () => {
   it("never lets an AI agent take an action", () => {
     expect(followsGoldenRule(AGENT_TEAM)).toBe(true);
@@ -59,6 +67,7 @@ describe("main", () => {
         PORT: "0",
         NW_DB_PATH: join(dir, "nw.db"),
         NW_LOG_DIR: join(dir, "logs"),
+        NW_RUNS_DIR: join(dir, "runs"),
         NW_POLL_MS: "100",
       },
       silentLogger,
@@ -77,20 +86,16 @@ describe("main", () => {
     const dir = tempDir();
     let exited: (code: number) => void = () => undefined;
     const exitCode = new Promise<number>((resolve) => (exited = resolve));
-    const running = await start(
-      { PORT: "0", NW_DB_PATH: join(dir, "nw.db"), NW_LOG_DIR: join(dir, "logs") },
-      silentLogger,
-      {
-        exit: (code) => {
-          exited(code);
-        },
-        createApp: (options) => {
-          const app = createNightWatchApp(options);
-          vi.spyOn(app.nightWatch, "run").mockImplementation(run);
-          return app;
-        },
+    const running = await start(runEnv(dir), silentLogger, {
+      exit: (code) => {
+        exited(code);
       },
-    );
+      createApp: (options) => {
+        const app = createNightWatchApp(options);
+        vi.spyOn(app.nightWatch, "run").mockImplementation(run);
+        return app;
+      },
+    });
     expect(await exitCode).toBe(1);
     expect(running.problem()).toMatch(why);
     expect(running.server.listening).toBe(false);
@@ -99,11 +104,7 @@ describe("main", () => {
   it("stays healthy while the loop runs and after a clean stop", async () => {
     const dir = tempDir();
     const exits: number[] = [];
-    const running = await start(
-      { PORT: "0", NW_DB_PATH: join(dir, "nw.db"), NW_LOG_DIR: join(dir, "logs") },
-      silentLogger,
-      { exit: (code) => exits.push(code) },
-    );
+    const running = await start(runEnv(dir), silentLogger, { exit: (code) => exits.push(code) });
     expect(running.problem()).toBeUndefined();
     await running.stop();
     expect(running.problem()).toBeUndefined();
@@ -112,7 +113,7 @@ describe("main", () => {
 
   it("closes the database when the port is taken", async () => {
     const dir = tempDir();
-    const env = { PORT: "0", NW_DB_PATH: join(dir, "nw.db"), NW_LOG_DIR: dir };
+    const env = { ...runEnv(dir), NW_LOG_DIR: dir };
     const first = await start(env, silentLogger);
     const port = String(listeningPort(first.server));
     await expect(

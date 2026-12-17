@@ -1,4 +1,3 @@
-import { setTimeout as sleep } from "node:timers/promises";
 import type { Db } from "./db/database.js";
 import { unappliedDecisions } from "./db/decisions.js";
 import { appendEvent } from "./db/events.js";
@@ -6,33 +5,19 @@ import { pendingIncidents, setIncidentStatus } from "./db/incidents.js";
 import type { Responder } from "./responder/responder.js";
 import type { PollResult, Sentinel } from "./sentinel/sentinel.js";
 import type { IncidentRunResult } from "./workflow/runner.js";
+import { errorMessage as message, pause, silentLogger, type Logger } from "./log.js";
 
-export interface Logger {
-  info(message: string, fields?: Record<string, unknown>): void;
-  error(message: string, fields?: Record<string, unknown>): void;
-}
-
-export const silentLogger: Logger = { info: () => undefined, error: () => undefined };
-
-/** A JSON-lines logger on stdout/stderr. */
-export const jsonLogger: Logger = {
-  info: (message, fields) => {
-    process.stdout.write(
-      `${JSON.stringify({ ts: new Date().toISOString(), level: "info", message, ...fields })}\n`,
-    );
-  },
-  error: (message, fields) => {
-    process.stderr.write(
-      `${JSON.stringify({ ts: new Date().toISOString(), level: "error", message, ...fields })}\n`,
-    );
-  },
-};
+export { jsonLogger, pause, silentLogger, type Logger } from "./log.js";
 
 export interface NightWatchDeps {
   readonly db: Db;
   readonly sentinel: Sentinel;
   readonly responder: Responder;
   readonly runIncident: (incidentId: number) => Promise<IncidentRunResult>;
+  /** Continues an incident's workflow from its last saved checkpoint (after a crash or a drain). */
+  readonly resumeIncident?: (incidentId: number) => Promise<IncidentRunResult>;
+  /** Incidents whose workflow was started but never finished. */
+  readonly unfinishedWorkflows?: () => readonly number[];
   /** Most incident jobs (workflows, or resumed decisions) running at once. */
   readonly concurrency: number;
   readonly reanalyseAfterMs: number;
@@ -45,20 +30,19 @@ export interface NightWatchDeps {
 export interface TickResult {
   readonly poll: PollResult;
   readonly expired: string[];
+  /** Incidents whose unfinished workflow is being resumed from its last checkpoint. */
+  readonly resumedWorkflows: number[];
   /** Incidents whose unfinished decision is being carried out again. */
   readonly resumed: number[];
   /** Incidents whose workflow started. */
   readonly started: number[];
 }
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /**
  * The main loop. Every tick: settle the outside world (shop restarts, actions left "starting"),
- * then Sentinel reads the log, the Responder records expired limits, decisions that were recorded
- * but never carried out are carried out, and one workflow starts for each incident that needs a
+ * then Sentinel reads the log, the Responder records expired limits, unfinished workflows (a crash
+ * or a drain) resume from their last checkpoint before anything new starts, decisions that were
+ * recorded but never carried out are carried out, and one workflow starts for each incident that needs a
  * decision. At most `concurrency` incident jobs run at a time, and at most one per incident.
  */
 export class NightWatch {
@@ -104,15 +88,18 @@ export class NightWatch {
         lost_track: poll.lostTrack,
       });
     const expired = this.deps.responder.recordExpired();
+    const resumedWorkflows = this.resumeWorkflows();
     const resumed = this.resumeDecisions();
     const started: number[] = [];
+    const unfinished = new Set(this.deps.unfinishedWorkflows?.() ?? []);
     for (const incident of pendingIncidents(this.deps.db, this.deps.reanalyseAfterMs)) {
       if (this.running.size >= this.deps.concurrency) break;
-      if (this.running.has(incident.id)) continue;
+      // An unfinished workflow is resumed, never replaced by a fresh one.
+      if (this.running.has(incident.id) || unfinished.has(incident.id)) continue;
       started.push(incident.id);
-      this.launch(incident.id, () => this.runOne(incident.id));
+      this.launch(incident.id, () => this.runOne(incident.id, this.deps.runIncident));
     }
-    return { poll, expired, resumed, started };
+    return { poll, expired, resumedWorkflows, resumed, started };
   }
 
   /** Resolves when every running job has finished. Jobs never reject. */
@@ -138,15 +125,35 @@ export class NightWatch {
   }
 
   /**
+   * Workflows that were started but never finished (the process was killed, or drained at shutdown)
+   * continue from their last saved checkpoint. Launched before anything else, so a resumed incident
+   * holds its slot and no fresh workflow or decision job runs for it at the same time.
+   */
+  private resumeWorkflows(): number[] {
+    const resume = this.deps.resumeIncident;
+    if (resume === undefined || this.deps.unfinishedWorkflows === undefined) return [];
+    const resumed: number[] = [];
+    for (const incidentId of this.deps.unfinishedWorkflows()) {
+      if (this.running.size >= this.deps.concurrency) break;
+      if (this.running.has(incidentId)) continue;
+      resumed.push(incidentId);
+      this.launch(incidentId, () => this.runOne(incidentId, resume));
+    }
+    return resumed;
+  }
+
+  /**
    * A decision recorded just before a crash, or before a respond step that failed, is carried out
    * directly with the Responder. No new workflow: a fresh analysis would make a new decision with
    * new action IDs, and the old one would still be owed.
    */
   private resumeDecisions(): number[] {
     const resumed: number[] = [];
+    const unfinished = new Set(this.deps.unfinishedWorkflows?.() ?? []);
     for (const decision of unappliedDecisions(this.deps.db)) {
       if (this.running.size >= this.deps.concurrency) break;
-      if (this.running.has(decision.incidentId)) continue;
+      // Its workflow's respond step will carry it out when the workflow resumes.
+      if (this.running.has(decision.incidentId) || unfinished.has(decision.incidentId)) continue;
       resumed.push(decision.incidentId);
       appendEvent(
         this.deps.db,
@@ -179,16 +186,20 @@ export class NightWatch {
     this.running.set(incidentId, job);
   }
 
-  private async runOne(incidentId: number): Promise<void> {
+  private async runOne(
+    incidentId: number,
+    work: (incidentId: number) => Promise<IncidentRunResult>,
+  ): Promise<void> {
     let problem: string | undefined;
     try {
-      const result = await this.deps.runIncident(incidentId);
+      const result = await work(incidentId);
       this.logger.info("incident workflow finished", {
         incident: incidentId,
         status: result.status,
         run: result.workflowRunId,
       });
-      if (result.status !== "succeeded")
+      // waiting: drained at shutdown, resumed after the restart. busy: another process owns it.
+      if (!["succeeded", "waiting", "busy"].includes(result.status))
         problem = `workflow ${result.status}: ${JSON.stringify(result.output).slice(0, 200)}`;
     } catch (error) {
       problem = message(error);
@@ -216,14 +227,5 @@ export class NightWatch {
         nowMs,
       );
     }
-  }
-}
-
-/** Waits `ms`, or less when `signal` aborts. Leaves no listener behind on the signal. */
-export async function pause(ms: number, signal: AbortSignal): Promise<void> {
-  try {
-    await sleep(ms, undefined, { signal });
-  } catch (error) {
-    if (!signal.aborted) throw error;
   }
 }

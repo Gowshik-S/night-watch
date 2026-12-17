@@ -29,6 +29,14 @@ const envSchema = z.object({
   NW_POLL_MS: intFrom(2_000, 100, 60_000),
   NW_WORKFLOW_CONCURRENCY: intFrom(4, 1, 64),
   NW_THRESHOLDS_FILE: z.string().optional(),
+  NW_RUNS_DIR: z.string().min(1).default("runs"),
+  NW_NIGHT_ID: z
+    .string()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/, "letters, digits, dots, dashes and underscores only")
+    .optional(),
+  NW_TOOL_JOURNAL_PATH: z.string().min(1).optional(),
+  NW_DEMO_STEP_PAUSE_MS: intFrom(0, 0, 60_000),
+  NW_DEMO_STEP_DELAY_MS: intFrom(0, 0, 60_000),
 });
 
 export interface AgentsConfig {
@@ -49,6 +57,16 @@ export interface AgentsConfig {
   readonly pollMs: number;
   readonly concurrency: number;
   readonly thresholdsFile: string | undefined;
+  /** Where each night's run log goes: `<runsDir>/<night-id>/night-watch.log`. */
+  readonly runsDir: string;
+  /** The night's folder name; undefined: the date the night started. */
+  readonly nightId: string | undefined;
+  /** Omega's durable tool journal file; undefined: beside the database. */
+  readonly toolJournalPath: string | undefined;
+  /** Demo only: a pause after each workflow step, so the plug can be pulled between steps. */
+  readonly demoStepPauseMs: number;
+  /** Demo only: the least time each workflow step takes, so the plug can be pulled mid-step. */
+  readonly demoStepDelayMs: number;
 }
 
 /** Reads the agents' settings from environment variables. Empty values count as unset. */
@@ -79,5 +97,10 @@ export function readAgentsConfig(env: NodeJS.ProcessEnv): AgentsConfig {
     pollMs: parsed.NW_POLL_MS,
     concurrency: parsed.NW_WORKFLOW_CONCURRENCY,
     thresholdsFile: parsed.NW_THRESHOLDS_FILE,
+    runsDir: parsed.NW_RUNS_DIR,
+    nightId: parsed.NW_NIGHT_ID,
+    toolJournalPath: parsed.NW_TOOL_JOURNAL_PATH,
+    demoStepPauseMs: parsed.NW_DEMO_STEP_PAUSE_MS,
+    demoStepDelayMs: parsed.NW_DEMO_STEP_DELAY_MS,
   };
 }

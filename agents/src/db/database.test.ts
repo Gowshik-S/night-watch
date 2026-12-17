@@ -69,7 +69,7 @@ describe("database", () => {
     expect(migrate(again)).toEqual([]);
     again.close();
     const fresh = openDatabase(join(tempDir(), "nested", "fresh.db"), []);
-    expect(migrate(fresh, MIGRATIONS)).toEqual([1, 2, 3]);
+    expect(migrate(fresh, MIGRATIONS)).toEqual([1, 2, 3, 4]);
     fresh.close();
   });
 
@@ -88,7 +88,7 @@ describe("database", () => {
       INSERT INTO actions (action_id, decision_id, incident_id, kind, target, status, expires_at_ms,
         created_at, updated_at) VALUES ('nw-1', 1, 1, 'slow_down', 'v-1', 'done', 5, 'n', 'n');
     `);
-    expect(migrate(db)).toEqual([3]);
+    expect(migrate(db, MIGRATIONS.slice(0, 3))).toEqual([3]);
     expect(db.prepare("SELECT action_id, status FROM actions").all()).toEqual([
       { action_id: "nw-1", status: "done" },
     ]);

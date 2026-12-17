@@ -1,0 +1,100 @@
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { beginWorkflowRun, saveCheckpoint } from "./db/checkpoints.js";
+import { listEvents } from "./db/events.js";
+import {
+  formatLogLine,
+  nightId,
+  nightLogger,
+  nightLogPath,
+  recordStartup,
+  recordStop,
+} from "./lifecycle.js";
+import { silentLogger } from "./log.js";
+import { readLog } from "./testing/child.js";
+import { cleanTempDirs, seedIncident, tempDir, testDb } from "./testing/support.js";
+
+afterEach(cleanTempDirs);
+
+const owner = (pid: number) => ({ id: `host:${String(pid)}`, host: "host", pid });
+
+describe("run log", () => {
+  it("files a night under the evening it started, across midnight", () => {
+    expect(nightId(Date.parse("2026-12-18T02:00:00Z"))).toBe("2026-12-17");
+    expect(nightId(Date.parse("2026-12-17T21:00:00Z"))).toBe("2026-12-17");
+    expect(nightLogPath("runs", "n1")).toBe(join("runs", "n1", "night-watch.log"));
+  });
+
+  it("writes timestamped lines to the file and the base logger", () => {
+    const path = join(tempDir(), "runs", "n1", "night-watch.log");
+    const seen: string[] = [];
+    const logger = nightLogger(
+      { info: (m) => seen.push(m), error: (m) => seen.push(`!${m}`) },
+      path,
+      () => Date.parse("2026-12-18T02:00:00Z"),
+    );
+    logger.info("hello", { a: 1 });
+    logger.error("oops");
+    expect(readLog(path)).toBe(
+      '2026-12-18T02:00:00.000Z INFO  hello {"a":1}\n2026-12-18T02:00:00.000Z ERROR oops\n',
+    );
+    expect(seen).toEqual(["hello", "!oops"]);
+    expect(formatLogLine(new Date(0), "info", "x", {})).toBe("1970-01-01T00:00:00.000Z INFO  x\n");
+  });
+});
+
+describe("start-up record", () => {
+  it("tells a clean stop from a kill, naming the step of each unfinished incident", () => {
+    const { db } = testDb();
+    const lines: string[] = [];
+    const logger = { info: (m: string) => lines.push(m), error: (m: string) => lines.push(m) };
+    expect(recordStartup(db, owner(1), logger, 1_000).stoppedUncleanly).toBe(false);
+    recordStop(db, owner(1), silentLogger, 2_000);
+    expect(recordStartup(db, owner(2), logger, 3_000).stoppedUncleanly).toBe(false);
+    expect(listEvents(db, { type: "process_stopped_detected" })).toHaveLength(0);
+
+    // Process 2 is killed with no incident in flight: one detection without an incident.
+    expect(recordStartup(db, owner(3), logger, 4_000).previousPid).toBe(2);
+    expect(listEvents(db, { type: "process_stopped_detected" })[0]?.data).toMatchObject({
+      incident_id: null,
+    });
+
+    // Process 3 is killed while an incident waits for its decide step.
+    const incidentId = seedIncident(db);
+    beginWorkflowRun(db, incidentId, 5_000);
+    saveCheckpoint(
+      db,
+      incidentId,
+      "run-1",
+      {
+        id: "cp",
+        phase: "after_superstep",
+        superstep: 1,
+        createdAt: "",
+        completedNodeIds: ["input", "analyse"],
+        scheduledNodeIds: [],
+        matchedEdgeIds: [],
+        nextNodeIds: ["decide"],
+        state: { input: { incident_id: incidentId } },
+      },
+      5_000,
+    );
+    const report = recordStartup(db, owner(4), logger, 6_000);
+    expect(report.unfinished).toEqual([
+      { incidentId, position: { step: "decide", index: 2, total: 4 } },
+    ]);
+    expect(listEvents(db, { type: "process_stopped_detected" }).at(-1)?.data).toMatchObject({
+      incident_id: incidentId,
+      step: "decide",
+      step_index: 2,
+      total_steps: 4,
+    });
+    expect(lines).toContain(`incident ${String(incidentId)} was stopped at step 2 of 4 (decide)`);
+
+    // A clean stop with the incident drained: the next start says it will be picked up.
+    recordStop(db, owner(4), silentLogger, 7_000);
+    recordStartup(db, owner(5), logger, 8_000);
+    expect(lines.at(-1)).toBe("1 incident paused at the last shutdown will be picked up again");
+    db.close();
+  });
+});

@@ -3,6 +3,7 @@ import { readPort, runIfMain, startHealthServer } from "@night-watch/shared";
 import { createNightWatchApp, type NightWatchApp } from "./app.js";
 import { readAgentsConfig } from "./config/env.js";
 import { DEFAULT_PORT, SERVICE_NAME } from "./index.js";
+import { nightId, nightLogger, nightLogPath, recordStartup, recordStop } from "./lifecycle.js";
 import { jsonLogger, type Logger } from "./loop.js";
 
 export interface RunningAgents {
@@ -27,13 +28,22 @@ export interface StartHooks {
  * Starts the health endpoint and the Night Watch main loop from environment variables. If the main
  * loop ever stops on its own, /health turns red (503) and the process exits non-zero, so Docker
  * restarts it instead of keeping a healthy-looking container that does nothing.
+ *
+ * Every line is also written to `runs/<night-id>/night-watch.log`. Before the loop starts, the
+ * start is recorded and a previous process that never stopped cleanly is reported, with the step
+ * each unfinished incident had reached; the loop then resumes those incidents first. SIGTERM and
+ * SIGINT drain: running workflows stop at the next step and resume after the restart.
  */
 export async function start(
   env: NodeJS.ProcessEnv = process.env,
-  logger: Logger = jsonLogger,
+  baseLogger: Logger = jsonLogger,
   hooks: StartHooks = {},
 ): Promise<RunningAgents> {
   const config = readAgentsConfig(env);
+  const logger = nightLogger(
+    baseLogger,
+    nightLogPath(config.runsDir, config.nightId ?? nightId(Date.now())),
+  );
   const controller = new AbortController();
   const app = (hooks.createApp ?? createNightWatchApp)({
     config,
@@ -59,7 +69,8 @@ export async function start(
     logger.info("limits disabled: the Responder records actions but can't apply them", {
       reason: config.internalTokenProblem,
     });
-  logger.info("night watch started", {
+  recordStartup(app.db, app.lease.owner, logger, Date.now());
+  logger.info("settings", {
     model: config.model,
     poll_ms: config.pollMs,
     concurrency: config.concurrency,
@@ -79,15 +90,16 @@ export async function start(
   const stop = (): Promise<void> => {
     stopping ??= (async () => {
       for (const signal of SIGNALS) process.off(signal, onSignal);
+      logger.info("stopping: running workflows finish their current step, then pause");
       controller.abort();
       await done;
+      recordStop(app.db, app.lease.owner, logger, Date.now());
       app.close();
       await new Promise<void>((resolve) =>
         server.close(() => {
           resolve();
         }),
       );
-      logger.info("night watch stopped");
     })();
     return stopping;
   };
