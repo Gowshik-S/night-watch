@@ -38,6 +38,7 @@ const behind = (
     requests: 100 - i,
     journey: i < journeys,
     decoy_hits: i >= n - decoys ? 1 : 0,
+    decoy_key_uses: 0,
   }));
   return {
     subjectKind: "address",

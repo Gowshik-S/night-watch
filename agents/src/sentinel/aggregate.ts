@@ -13,6 +13,8 @@ export interface WindowCounts {
   loginAttempts: number;
   failedLogins: number;
   decoyHits: number;
+  /** Phase 5: requests carrying a current or retired decoy key. */
+  decoyKeyUses: number;
   browse: number;
   account: number;
   uploads: number;
@@ -50,10 +52,10 @@ export function safePath(path: string): string {
 }
 
 export function pathKind(
-  line: Pick<RequestLogLine, "method" | "path">,
+  line: Pick<RequestLogLine, "method" | "path"> & Partial<Pick<RequestLogLine, "decoy">>,
   decoys: ReadonlySet<string>,
 ): PathKind {
-  if (decoys.has(line.path)) return "decoy";
+  if (line.decoy === true || decoys.has(line.path)) return "decoy";
   if (line.method === "GET" && line.path === "/shops") return "browse";
   if (line.method === "POST" && (line.path === "/auth/login" || line.path === "/auth/register"))
     return "account";
@@ -70,6 +72,7 @@ export function emptyCounts(): WindowCounts {
     loginAttempts: 0,
     failedLogins: 0,
     decoyHits: 0,
+    decoyKeyUses: 0,
     browse: 0,
     account: 0,
     uploads: 0,
@@ -114,6 +117,7 @@ export function addLine(
   counts.requests += 1;
   counts[KIND_FIELD[pathKind(line, decoys)]] += 1;
   if (line.status >= 400) counts.errors += 1;
+  if (line.decoy_key_used === true) counts.decoyKeyUses += 1;
   if (line.method === "POST" && line.path === "/auth/login") {
     counts.loginAttempts += 1;
     if (line.status === 401) counts.failedLogins += 1;

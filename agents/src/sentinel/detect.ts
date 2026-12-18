@@ -9,6 +9,7 @@ export const TRIGGERS = [
   "failed_logins",
   "decoy_hits",
   "many_errors",
+  "decoy_key_used",
 ] as const;
 export type Trigger = (typeof TRIGGERS)[number];
 
@@ -33,6 +34,7 @@ export function detectTriggers(
   if (s.failed_logins >= t.failedLogins) triggers.push("failed_logins");
   if (s.decoy_hits >= t.decoyHits) triggers.push("decoy_hits");
   if (s.errors >= t.errors && s.error_ratio >= t.errorRatio) triggers.push("many_errors");
+  if (s.decoy_key_uses > 0) triggers.push("decoy_key_used");
   return triggers;
 }
 

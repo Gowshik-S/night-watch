@@ -13,7 +13,8 @@ students can share a campus address). Decide whether it is an attack or a real r
 
 Signals: rps is requests per second over window_seconds. browse_share is the share of visitors whose
 requests follow the normal journey (shops, login, upload, order). journey_stages counts which of
-those four stages appear. decoy_hits are requests for pages no real customer asks for.
+those four stages appear. decoy_hits are requests for pages no real customer asks for, and
+decoy_key_uses are requests carrying a fake key that only appears inside those pages.
 failed_logins are wrong passwords. user_agent says whether requests came from browsers or scripts.
 
 Rules of thumb: many visitors on normal journeys from browsers is a real rush. One script hitting one
@@ -97,13 +98,14 @@ function looksLikeProbing(incident: AnalystIncident): boolean {
 export function ruleBasedAnalysis(incident: AnalystIncident): Analysis {
   const s = incident.signals;
   const hint = userAgentHint(s.user_agent);
-  if (s.decoy_hits > 0) {
-    const clear = s.decoy_hits >= 2 || s.error_ratio >= 0.3;
+  if (s.decoy_hits > 0 || s.decoy_key_uses > 0) {
+    // Using the fake key is deliberate: it only appears inside a decoy page.
+    const clear = s.decoy_hits >= 2 || s.decoy_key_uses > 0 || s.error_ratio >= 0.3;
     return {
       verdict: "attack",
       confidence: round2(clear ? 0.9 : 0.6 + hint),
       attack_type: "scan",
-      evidence: `Rules: ${String(s.decoy_hits)} decoy page hits and ${String(s.errors)} errors in ${String(s.window_seconds)} s; no real customer asks for those pages.`,
+      evidence: `Rules: ${String(s.decoy_hits)} decoy page hits, ${String(s.decoy_key_uses)} uses of the fake decoy key and ${String(s.errors)} errors in ${String(s.window_seconds)} s; no real customer asks for those pages.`,
     };
   }
   if (s.failed_logins >= 5 && s.failed_logins >= s.login_attempts * 0.8) {

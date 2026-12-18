@@ -32,6 +32,13 @@ export const EVENT_TYPES = [
   "incident_resumed",
   "workflow_step_indeterminate",
   "workflow_resume_refused",
+  // Phase 5: decoys, the decoy key and the trap.
+  "decoy_hit",
+  "decoy_key_rotated",
+  "decoy_key_pushed",
+  "decoy_key_push_failed",
+  "visitor_trapped",
+  "trap_expired",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

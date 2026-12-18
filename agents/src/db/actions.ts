@@ -1,7 +1,7 @@
 import { COMMANDER_ACTIONS, type CommanderAction, type LimitKind } from "@night-watch/shared";
 import { z } from "zod";
 import { inTransaction, type Db } from "./database.js";
-import { appendEvent, type EventType } from "./events.js";
+import { appendEvent, type EventType, type NewEvent } from "./events.js";
 
 export const ACTION_STATUSES = [
   "starting",
@@ -194,8 +194,32 @@ export function setActionStatus(
       },
       nowMs,
     );
+    const trapEvent = trapEventFor(action, status);
+    if (trapEvent !== undefined) appendEvent(db, trapEvent, nowMs);
     return true;
   });
+}
+
+/**
+ * Phase 5: the trap's own event when a trap action changes status, so the dashboard and the report
+ * see a visitor go into the trap (`visitor_trapped`) and come out (`trap_expired`). Pure.
+ */
+export function trapEventFor(
+  action: ActionRecord,
+  status: LaterActionStatus,
+): NewEvent | undefined {
+  if (action.kind !== "trap") return undefined;
+  const base = { incidentId: action.incidentId, actionId: action.actionId };
+  if (status === "done")
+    return {
+      ...base,
+      type: "visitor_trapped",
+      data: { visitor: action.target, expires_at_ms: action.expiresAtMs },
+    };
+  // Only a trap that was in force can end; one that never got applied was never a trap.
+  if (action.status === "done" && (status === "expired" || status === "superseded"))
+    return { ...base, type: "trap_expired", data: { visitor: action.target, reason: status } };
+  return undefined;
 }
 
 /**

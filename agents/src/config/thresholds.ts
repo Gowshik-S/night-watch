@@ -93,6 +93,7 @@ export const DEFAULT_THRESHOLDS: Thresholds = thresholdsSchema.parse({
     errorRatio: 0.5,
     decoyPaths: [
       "/.env",
+      "/config.json",
       "/.git/config",
       "/.aws/credentials",
       "/wp-admin",

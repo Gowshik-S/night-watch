@@ -51,6 +51,7 @@ Each piece of data has exactly **one** home. Omega knows where a workflow is; SQ
 | `actions` | Every action Responder takes, with expiry | `action_id` is `UNIQUE` |
 | `fixes` | Branch, Tirion result, Judge checks, pull request link | One branch per incident (`UNIQUE`) |
 | `decoy_keys` | Current and retired fake keys | Only one active at a time |
+| `trap_requests` | What trapped visitors sent the trap app, copied from `trap.jsonl` | Append-only; its byte offset is saved in `log_cursor` in the same transaction |
 | `events` | Append-only history of everything above | Never updated or deleted |
 
 ## Running it in Docker

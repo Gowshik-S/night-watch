@@ -30,6 +30,8 @@ services:
       NW_INTERNAL_PORT: "3100"
       # At least 32 characters, and not a placeholder; otherwise the internal API stays off.
       NW_INTERNAL_TOKEN: ${NW_INTERNAL_TOKEN:-}
+      # Trapped visitors' requests are forwarded here, over the `trap` network only.
+      NW_TRAP_URL: http://trap:3001
     volumes:
       - logs:/var/log/night-watch
     # Only the public shop is published, and only on the host's loopback address. The host port
@@ -62,7 +64,18 @@ services:
       target: trap
     environment:
       PORT: "3001"
-    # No volumes: the trap has no route to the SQLite data or the logs, and no published port.
+      HOST: 0.0.0.0
+      NW_TRAP_LOG_DIR: /var/log/night-watch-trap
+      NW_TRAP_DELAY_MS: "1500"
+      NW_TRAP_JITTER_MS: "1000"
+      NW_TRAP_MAX_CONNECTIONS: "32"
+    # Its own log volume only: the trap has no route to the SQLite data, the request logs or any
+    # secret, no published port, and no other writable path (read-only root filesystem).
+    volumes:
+      - trap-logs:/var/log/night-watch-trap
+    # Caps memory so a flood of trapped requests can't starve the host.
+    mem_limit: 256m
+    pids_limit: 128
     networks:
       - trap
 
@@ -78,6 +91,7 @@ services:
       PORT: "3002"
       NW_DB_PATH: /var/lib/night-watch/night-watch.db
       NW_LOG_DIR: /var/log/night-watch
+      NW_TRAP_LOG_DIR: /var/log/night-watch-trap
       DEMO_SHOP_URL: http://demo-shop:3000
       DEMO_SHOP_INTERNAL_URL: http://demo-shop-internal:3100
       # Same token the demo shop checks; ANTHROPIC_API_KEY and NW_MODEL come from .env. Without a
@@ -89,6 +103,7 @@ services:
     volumes:
       - data:/var/lib/night-watch
       - logs:/var/log/night-watch:ro
+      - trap-logs:/var/log/night-watch-trap:ro
     # Time to finish running workflows after SIGTERM before Docker kills the process.
     stop_grace_period: 30s
     networks:
@@ -126,3 +141,5 @@ networks:
 volumes:
   logs: {}
   data: {}
+  # Written only by the trap; the agents read it to report what attackers tried.
+  trap-logs: {}

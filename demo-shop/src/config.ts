@@ -32,6 +32,11 @@ export interface ShopConfig {
   /** Time a client has to send a whole request, and how long an idle connection may stay open. */
   readonly requestTimeoutMs: number;
   readonly connectionTimeoutMs: number;
+  /** Phase 5: base URL of the trap app; undefined leaves a trap recorded but not routed. */
+  readonly trapUrl: string | undefined;
+  readonly trapTimeoutMs: number;
+  readonly trapMaxBodyBytes: number;
+  readonly trapMaxResponseBytes: number;
 }
 
 const intFrom = (fallback: number, min: number, max: number) =>
@@ -54,6 +59,10 @@ const envSchema = z.object({
   NW_MAX_CONCURRENT_HASHES: intFrom(4, 1, 1000),
   NW_REQUEST_TIMEOUT_MS: intFrom(15_000, 1000, 600_000),
   NW_CONNECTION_TIMEOUT_MS: intFrom(30_000, 1000, 600_000),
+  NW_TRAP_URL: z.url({ protocol: /^http$/ }).optional(),
+  NW_TRAP_PROXY_TIMEOUT_MS: intFrom(15_000, 100, 120_000),
+  NW_TRAP_PROXY_MAX_BODY_BYTES: intFrom(64 * 1024, 0, 10 * 1024 * 1024),
+  NW_TRAP_PROXY_MAX_RESPONSE_BYTES: intFrom(256 * 1024, 1024, 10 * 1024 * 1024),
 });
 
 /** Reads the demo shop's settings from environment variables. Empty values count as unset. */
@@ -80,5 +89,9 @@ export function readConfig(env: NodeJS.ProcessEnv): ShopConfig {
     maxConcurrentHashes: parsed.NW_MAX_CONCURRENT_HASHES,
     requestTimeoutMs: parsed.NW_REQUEST_TIMEOUT_MS,
     connectionTimeoutMs: parsed.NW_CONNECTION_TIMEOUT_MS,
+    trapUrl: parsed.NW_TRAP_URL,
+    trapTimeoutMs: parsed.NW_TRAP_PROXY_TIMEOUT_MS,
+    trapMaxBodyBytes: parsed.NW_TRAP_PROXY_MAX_BODY_BYTES,
+    trapMaxResponseBytes: parsed.NW_TRAP_PROXY_MAX_RESPONSE_BYTES,
   };
 }

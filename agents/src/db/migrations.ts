@@ -1,3 +1,5 @@
+import { MIGRATION_005_TRAP } from "./migration-005-trap.js";
+
 /**
  * Schema migrations, versioned in code and applied in order at start-up (see docs/data-model.md).
  * Never edit a migration that has shipped: add a new one.
@@ -244,4 +246,5 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 2, name: "segment log cursor", sql: V2 },
   { version: 3, name: "decision targets, skipped actions, window retention", sql: V3 },
   { version: 4, name: "workflow checkpoints and leases", sql: V4 },
+  MIGRATION_005_TRAP,
 ];

@@ -39,8 +39,8 @@ export interface TargetChoice {
 /**
  * Whom a limit applies to. Pure.
  * - A visitor incident: that visitor.
- * - A trap on an address: only the visitors that hit decoy pages, never the address's busiest
- *   visitors; when none did, a slow_down instead.
+ * - A trap on an address: only the visitors that hit decoy pages or used the decoy key, never the
+ *   address's busiest visitors; when none did, a slow_down instead.
  * - A slow_down on an address: its busiest visitors that are not on a normal shop journey (all its
  *   busiest visitors when the incident has no per-visitor numbers).
  * - Nobody left to limit: no limit, and the subject as the only target.
@@ -58,7 +58,7 @@ export function chooseTargets(
   const profiles = incident.visitorProfiles;
   if (wanted === "trap") {
     const decoy = profiles
-      .filter((p) => p.decoy_hits > 0)
+      .filter((p) => p.decoy_hits > 0 || p.decoy_key_uses > 0)
       .map((p) => p.id)
       .slice(0, maxTargets);
     if (decoy.length > 0) return { limit: "trap", targets: decoy, rules: ["decoy_visitors_only"] };

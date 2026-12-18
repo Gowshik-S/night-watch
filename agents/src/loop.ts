@@ -2,8 +2,10 @@ import type { Db } from "./db/database.js";
 import { unappliedDecisions } from "./db/decisions.js";
 import { appendEvent } from "./db/events.js";
 import { pendingIncidents, setIncidentStatus } from "./db/incidents.js";
+import type { DecoyKeyRotator } from "./responder/decoy-rotator.js";
 import type { Responder } from "./responder/responder.js";
 import type { PollResult, Sentinel } from "./sentinel/sentinel.js";
+import type { TrapReader } from "./sentinel/trap-reader.js";
 import type { IncidentRunResult } from "./workflow/runner.js";
 import { errorMessage as message, pause, silentLogger, type Logger } from "./log.js";
 
@@ -25,6 +27,10 @@ export interface NightWatchDeps {
   readonly maxAttempts?: number;
   readonly now?: () => number;
   readonly logger?: Logger;
+  /** Phase 5: copies trap.jsonl into SQLite on every tick. */
+  readonly trapReader?: TrapReader | undefined;
+  /** Phase 5: keeps the demo shop serving the current decoy key (also after it restarts). */
+  readonly decoyKeys?: DecoyKeyRotator | undefined;
 }
 
 export interface TickResult {
@@ -75,6 +81,7 @@ export class NightWatch {
       });
     const settled = await this.deps.responder.reconcile();
     if (settled.length > 0) this.logger.info("reconciled actions", { count: settled.length });
+    if (await this.deps.decoyKeys?.sync()) this.logger.info("decoy key pushed to the demo shop");
   }
 
   tick(): TickResult {
@@ -87,6 +94,9 @@ export class NightWatch {
         opened: poll.opened,
         lost_track: poll.lostTrack,
       });
+    const trap = this.deps.trapReader?.poll();
+    if (trap !== undefined && trap.lines + trap.badLines > 0)
+      this.logger.info("trap log", { lines: trap.lines, bad: trap.badLines });
     const expired = this.deps.responder.recordExpired();
     const resumedWorkflows = this.resumeWorkflows();
     const resumed = this.resumeDecisions();

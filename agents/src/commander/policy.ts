@@ -11,9 +11,10 @@ import { chooseTargets, type TargetIncident } from "./targets.js";
 
 /** The plain-code rules that can change the Commander's proposal. */
 export const POLICY_RULES = {
-  decoy_allows_trap: "decoy pages were hit, so a trap is allowed",
+  decoy_allows_trap: "decoy pages were hit or the fake decoy key was used, so a trap is allowed",
   decoy_needs_more_evidence:
     "one decoy hit without a confident attack verdict is not enough for a trap on its own",
+  decoy_key_rotates: "the fake decoy key was used, so it is replaced with a new one",
   unclear_never_blocks: "an unclear verdict never blocks anyone",
   real_rush_never_blocks: "a real rush is never blocked",
   low_confidence_never_blocks: "confidence too low to block",
@@ -88,8 +89,8 @@ export function weaknessFor(
 
 /**
  * Whether decoy evidence allows a trap the other checks might refuse. Never for a real rush or a
- * shared, browsing address; and only with enough evidence: at least `decoyTrapMinHits` decoy hits,
- * or a confident attack verdict.
+ * shared, browsing address; and only with enough evidence: at least `decoyTrapMinHits` decoy
+ * touches (decoy page hits plus uses of the fake decoy key), or a confident attack verdict.
  */
 function decoyAllowsTrap(
   incident: SignalsOf,
@@ -97,7 +98,7 @@ function decoyAllowsTrap(
   policy: PolicyThresholds,
   rules: PolicyRule[],
 ): boolean {
-  const hits = incident.signals.decoy_hits;
+  const hits = incident.signals.decoy_hits + incident.signals.decoy_key_uses;
   if (hits === 0 || analysis.verdict === "real_rush" || isSharedBrowsing(incident, policy))
     return false;
   const confident =
@@ -170,8 +171,10 @@ function limitWanted(action: CommanderAction): LimitKind | undefined {
 /**
  * Decides the final action and its targets from the Commander's proposal. Pure plain code that
  * overrides the AI:
- * - decoy hits allow `trap` (with at least `decoyTrapMinHits` hits or a confident attack verdict),
- *   but never for a real rush or a shared, browsing address, and only on the visitors that hit them;
+ * - decoy hits and decoy key uses allow `trap` (with at least `decoyTrapMinHits` of them or a
+ *   confident attack verdict), but never for a real rush or a shared, browsing address, and only on
+ *   the visitors that touched a decoy; an address is never trapped as a whole;
+ * - a visitor's decoy key use also replaces the key (`decoy_key_rotates`);
  * - `unclear` never blocks (becomes `watch`, or `escalate` instead of a fix);
  * - a real rush is never blocked, and nothing is blocked below the confidence threshold;
  * - a shared address whose visitors are browsing is never trapped and only briefly slowed, and
@@ -190,6 +193,9 @@ export function applyPolicy(
   let action: CommanderAction = proposal.action;
   const decoyTrap = action === "trap" && decoyAllowsTrap(incident, analysis, policy, rules);
   if (!decoyTrap) action = downgrade(action, incident, analysis, policy, rules);
+  // Replacing the key limits no one, so it does not depend on the verdict.
+  if (incident.subjectKind === "visitor" && incident.signals.decoy_key_uses > 0)
+    rules.push("decoy_key_rotates");
 
   let fix: FixRequest | undefined;
   if (action === "request_fix") {
@@ -211,7 +217,9 @@ export function applyPolicy(
     policy,
     rules,
   );
-  const changed = rules.filter((rule) => rule !== "decoy_allows_trap");
+  const changed = rules.filter(
+    (rule) => rule !== "decoy_allows_trap" && rule !== "decoy_key_rotates",
+  );
   const lead =
     action === proposal.action ? "Policy" : `Policy changed ${proposal.action} to ${action}`;
   const reason =

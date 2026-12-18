@@ -37,6 +37,7 @@ const envSchema = z.object({
   NW_TOOL_JOURNAL_PATH: z.string().min(1).optional(),
   NW_DEMO_STEP_PAUSE_MS: intFrom(0, 0, 60_000),
   NW_DEMO_STEP_DELAY_MS: intFrom(0, 0, 60_000),
+  NW_TRAP_LOG_DIR: z.string().optional(),
 });
 
 export interface AgentsConfig {
@@ -67,6 +68,8 @@ export interface AgentsConfig {
   readonly demoStepPauseMs: number;
   /** Demo only: the least time each workflow step takes, so the plug can be pulled mid-step. */
   readonly demoStepDelayMs: number;
+  /** Phase 5: folder holding the trap app's trap.jsonl (read-only); undefined skips it. */
+  readonly trapLogDir: string | undefined;
 }
 
 /** Reads the agents' settings from environment variables. Empty values count as unset. */
@@ -102,5 +105,6 @@ export function readAgentsConfig(env: NodeJS.ProcessEnv): AgentsConfig {
     toolJournalPath: parsed.NW_TOOL_JOURNAL_PATH,
     demoStepPauseMs: parsed.NW_DEMO_STEP_PAUSE_MS,
     demoStepDelayMs: parsed.NW_DEMO_STEP_DELAY_MS,
+    trapLogDir: parsed.NW_TRAP_LOG_DIR,
   };
 }

@@ -17,6 +17,7 @@ import {
 import type { Db } from "../db/database.js";
 import { latestDecisionId, requireDecision, type Decision } from "../db/decisions.js";
 import { requireIncident, setIncidentStatus, type IncidentStatus } from "../db/incidents.js";
+import type { DecoyKeyRotator, RotateResult } from "./decoy-rotator.js";
 import type { LimitsClient } from "./limits-client.js";
 import { ShopWatcher, errorText, type ShopSync } from "./shop-sync.js";
 
@@ -57,12 +58,16 @@ export interface RespondResult {
     readonly target: string;
     readonly status: ActionRecord["status"];
   }[];
+  /** Phase 5: set when the decision replaced the decoy key. */
+  readonly decoyKey?: RotateResult;
 }
 
 export interface ResponderOptions {
   /** Undefined when the internal limits API is not configured: limits then fail and are logged. */
   readonly client: LimitsClient | undefined;
   readonly now?: () => number;
+  /** Phase 5: carries out `rotate_decoy_key` when the policy asks for it. */
+  readonly decoyKeys?: DecoyKeyRotator | undefined;
 }
 
 const NO_CLIENT = "internal limits API is not configured";
@@ -106,6 +111,12 @@ export class Responder {
       results.push({ actionId: action.actionId, target, status: action.status });
     }
     this.settleIncident(decision.id);
+    // Phase 5: one rotation per incident (its action ID), so running this again changes nothing.
+    const rotator = this.options.decoyKeys;
+    if (rotator !== undefined && decision.policyRules.includes("decoy_key_rotates")) {
+      const decoyKey = await rotator.rotateFor(decision.incidentId);
+      return { decisionId, action: decision.finalAction, actions: results, decoyKey };
+    }
     return { decisionId, action: decision.finalAction, actions: results };
   }
 

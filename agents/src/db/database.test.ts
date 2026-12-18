@@ -69,8 +69,16 @@ describe("database", () => {
     expect(migrate(again)).toEqual([]);
     again.close();
     const fresh = openDatabase(join(tempDir(), "nested", "fresh.db"), []);
-    expect(migrate(fresh, MIGRATIONS)).toEqual([1, 2, 3, 4]);
+    expect(migrate(fresh, MIGRATIONS)).toEqual(MIGRATIONS.map((m) => m.version));
     fresh.close();
+  });
+
+  it("gives every migration a unique, strictly increasing version", () => {
+    const versions = MIGRATIONS.map((m) => m.version);
+    expect(versions[0]).toBe(1);
+    versions.slice(1).forEach((version, i) => {
+      expect(version).toBe((versions[i] ?? 0) + 1);
+    });
   });
 
   it("keeps existing actions when version 3 rebuilds the table", () => {

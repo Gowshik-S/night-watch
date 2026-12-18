@@ -5,10 +5,13 @@ import Fastify, {
   type FastifyServerOptions,
 } from "fastify";
 import { outcomeFor, type RequestLogLine, type UserAgentClass } from "@night-watch/shared";
+import { bodyCarrier, decoyLogFields, keyCarriers, type DecoyKeyStore } from "./decoy-keys.js";
+import { registerDecoyRoutes } from "./decoy-routes.js";
 import { harden } from "./http.js";
 import type { LimitStore } from "./limits.js";
 import type { UnsequencedLine } from "./request-log.js";
 import { registerRoutes, type RouteDeps } from "./routes.js";
+import type { TrapProxy } from "./trap-proxy.js";
 import {
   ConnectionIds,
   addressFrom,
@@ -32,6 +35,10 @@ export interface ShopAppDeps extends RouteDeps {
   readonly requestTimeoutMs?: number;
   /** How long an idle connection may stay open (Fastify `connectionTimeout`). */
   readonly connectionTimeoutMs?: number;
+  /** Phase 5: the decoy key served in the fake config files and recognised in any request. */
+  readonly decoyKeys?: DecoyKeyStore;
+  /** Phase 5: where trapped visitors' requests go; without it, a trap is only recorded. */
+  readonly trap?: TrapProxy | undefined;
 }
 
 interface RequestContext {
@@ -40,6 +47,8 @@ interface RequestContext {
   readonly userAgentClass: UserAgentClass;
   limited: boolean;
   resBytes: number;
+  decoyKeyId: string | undefined;
+  trapped: boolean;
 }
 
 /** JSON bodies other than uploads are small. */
@@ -95,15 +104,29 @@ export function buildShopApp(deps: ShopAppDeps): FastifyInstance {
       userAgentClass: classifyUserAgent(request.headers["user-agent"]),
       limited: false,
       resBytes: 0,
+      decoyKeyId: deps.decoyKeys?.match(keyCarriers(request.headers, request.url)),
+      trapped: false,
     };
     contexts.set(request, context);
     const admission = deps.limits.admit(context.visitorId);
+    if (admission.allowed && admission.limit?.kind === "trap" && deps.trap !== undefined) {
+      context.trapped = true;
+      return deps.trap.forward(request, reply);
+    }
     if (admission.allowed) return;
     context.limited = true;
     return reply
       .code(429)
       .header("retry-after", String(admission.retryAfterSeconds))
       .send({ error: "too_many_requests" });
+  });
+
+  // Phase 5: a decoy key can also arrive in a JSON body, which is parsed by now.
+  app.addHook("preHandler", (request, _reply, done) => {
+    const context = contexts.get(request);
+    if (context?.decoyKeyId === undefined && context !== undefined)
+      context.decoyKeyId = deps.decoyKeys?.match([bodyCarrier(request.body)]);
+    done();
   });
 
   app.addHook("onSend", async (request, reply, payload) => {
@@ -129,10 +152,12 @@ export function buildShopApp(deps: ShopAppDeps): FastifyInstance {
       res_bytes: context.resBytes,
       user_agent_class: context.userAgentClass,
       outcome: outcomeFor(reply.statusCode, context.limited),
+      ...decoyLogFields(logPath(request.url), context.decoyKeyId, context.trapped),
     });
   });
 
   harden(app);
   registerRoutes(app, deps);
+  if (deps.decoyKeys !== undefined) registerDecoyRoutes(app, deps.decoyKeys);
   return app;
 }

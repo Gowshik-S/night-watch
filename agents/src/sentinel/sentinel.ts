@@ -6,6 +6,7 @@ import { appendEvent } from "../db/events.js";
 import { closeQuietIncidents, upsertIncident } from "../db/incidents.js";
 import { insertWindows, pruneWindows, sumVisitorsAt, sumWindow } from "../db/windows.js";
 import { aggregate, bucketStart, type SubjectKind, type WindowRow } from "./aggregate.js";
+import { decoyHits } from "./decoy-events.js";
 import { detectTriggers } from "./detect.js";
 import { summarizeEvidence } from "./evidence.js";
 import { computeSignals, visitorProfiles } from "./signals.js";
@@ -175,6 +176,9 @@ export class Sentinel {
 
     return inTransaction(this.db, () => {
       insertWindows(this.db, rows, nowMs);
+      // In the cursor's transaction, so each decoy hit is recorded once, also after a crash.
+      for (const hit of decoyHits(lines, new Set(t.decoyPaths)))
+        appendEvent(this.db, { type: "decoy_hit", data: { ...hit } }, nowMs);
       const opened: number[] = [];
       const merged = new Set<number>();
       for (const result of this.evaluate(rows, logEndMs, nowMs))

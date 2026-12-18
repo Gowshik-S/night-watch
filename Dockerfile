@@ -34,8 +34,8 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 # folders the named volumes mount on (owned by that user so it can write to them).
 FROM base AS runtime
 ENV NODE_ENV=production
-RUN mkdir -p /var/lib/night-watch /var/log/night-watch \
-  && chown node:node /var/lib/night-watch /var/log/night-watch
+RUN mkdir -p /var/lib/night-watch /var/log/night-watch /var/log/night-watch-trap \
+  && chown node:node /var/lib/night-watch /var/log/night-watch /var/log/night-watch-trap
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./
 COPY --from=build /app/shared/package.json shared/
