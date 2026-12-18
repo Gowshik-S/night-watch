@@ -39,12 +39,19 @@ const eventRowSchema = z.object({
 }) satisfies z.ZodType<EventRow>;
 
 const trafficRowSchema = z
-  .object({ id: z.int(), window_start_ms: z.int(), window_ms: z.int(), requests: z.int() })
+  .object({
+    id: z.int(),
+    window_start_ms: z.int(),
+    window_ms: z.int(),
+    requests: z.int(),
+    limited: z.int(),
+  })
   .transform((row): TrafficRow => ({
     id: row.id,
     windowStartMs: row.window_start_ms,
     windowMs: row.window_ms,
     requests: row.requests,
+    limited: row.limited,
   }));
 
 /** A row as SQLite returned it, with its types checked. */
@@ -102,11 +109,11 @@ export class EventReader {
         ),
         latest: db.prepare("SELECT max(id) AS id FROM events"),
         traffic: db.prepare(
-          "SELECT id, window_start_ms, window_ms, requests FROM traffic_windows WHERE id > ? AND subject_kind = 'address' ORDER BY id LIMIT ?",
+          "SELECT id, window_start_ms, window_ms, requests, limited FROM traffic_windows WHERE id > ? AND subject_kind = 'address' ORDER BY id LIMIT ?",
         ),
         decision: db.prepare("SELECT * FROM decisions WHERE id = ?"),
         incident: db.prepare(
-          "SELECT subject_kind, subject, address, first_seen_ms FROM incidents WHERE id = ?",
+          "SELECT subject_kind, subject, address, first_seen_ms, last_seen_ms, signals FROM incidents WHERE id = ?",
         ),
       };
       return this.statements;

@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { BLOCKING_ACTIONS } from "@night-watch/shared";
+import { SHOP_CHANGING_KINDS } from "./handler-kit.js";
 import { describe, expect, it } from "vitest";
 import { T0, ev, nightStory } from "../testing/fixtures.js";
 import { AUDIT_KINDS, EVENT_MAP } from "./event-map.js";
@@ -11,6 +13,12 @@ const incident = (state: DashboardState, id = 1) => {
   if (found === undefined) throw new Error(`no incident ${String(id)}`);
   return found;
 };
+
+describe("actions that change the shop", () => {
+  it("are the shared blocking actions", () => {
+    expect(SHOP_CHANGING_KINDS).toEqual(BLOCKING_ACTIONS);
+  });
+});
 
 describe("reduce: replay determinism", () => {
   const events = nightStory();
@@ -132,8 +140,11 @@ describe("reduce: the night story", () => {
       incidents: 1,
       decisions: 1,
       actionsApplied: 2,
+      watchDecisions: 0,
       trapsSet: 1,
-      decoyHits: 2,
+      // One decoy_hit event with one page hit and one key use.
+      decoyHits: 1,
+      decoyKeyUses: 1,
       fixesRequested: 1,
       prsOpened: 1,
       modelCalls: 4,
@@ -275,12 +286,46 @@ const ROWS: readonly Row[] = [
     },
   ],
   [
-    "action_recorded marks the Responder done without a limit",
+    "action_recorded marks the Responder done without a limit, and applies nothing",
     [opened, ev(2, "action_recorded", { kind: "escalate", target: "v-1" }, { actionId: "x" })],
     (s) => {
       expect(incident(s).nodes.responder).toBe("done");
-      expect(s.counters.actionsApplied).toBe(1);
+      expect(s.counters).toMatchObject({ actionsApplied: 0, watchDecisions: 0 });
       expect(s.limits).toEqual({});
+    },
+  ],
+  [
+    "only slow_down and trap actions that took effect count as applied; watch is counted apart",
+    [
+      opened,
+      ...["w1", "w2", "w3"].map((id, i) =>
+        ev(2 + i, "action_recorded", { kind: "watch", target: "v-1" }, { actionId: id }),
+      ),
+      ev(5, "action_done", { kind: "slow_down", target: "v-1", status: "done" }, { actionId: "s" }),
+      ev(
+        6,
+        "action_starting",
+        { kind: "trap", target: "v-2", expires_at_ms: T0 + 9e5 },
+        { actionId: "t" },
+      ),
+      // No kind on the event: the kind of the action it finishes.
+      ev(7, "action_reconciled", { target: "v-2", status: "done" }, { actionId: "t" }),
+      ev(
+        8,
+        "action_done",
+        { kind: "request_fix", target: "/login", status: "done" },
+        { actionId: "f" },
+      ),
+      ev(
+        9,
+        "action_starting",
+        { kind: "slow_down", target: "v-3", expires_at_ms: T0 + 9e5 },
+        { actionId: "n" },
+      ),
+      ev(10, "action_failed", { kind: "slow_down", target: "v-3", error: "x" }, { actionId: "n" }),
+    ],
+    (s) => {
+      expect(s.counters).toMatchObject({ actionsApplied: 2, watchDecisions: 3, actionsFailed: 1 });
     },
   ],
   [
@@ -580,7 +625,7 @@ const ROWS: readonly Row[] = [
       ),
     ],
     (s) => {
-      expect(s.counters).toMatchObject({ decoyKeyRotations: 2, decoyHits: 3 });
+      expect(s.counters).toMatchObject({ decoyKeyRotations: 2, decoyHits: 3, decoyKeyUses: 0 });
       expect(JSON.stringify(s)).not.toContain("sk-fake");
       expect(s.activity.map((a) => a.text)).toEqual([
         "Decoy key issued",

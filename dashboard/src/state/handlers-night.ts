@@ -108,8 +108,9 @@ export function decoyHit(state: DashboardState, event: WireEvent): Handled {
   const uses = num(event.data, "key_uses") ?? 0;
   const path = text(event.data, "path");
   const what = uses > 0 ? "Decoy key used" : "Decoy page hit";
+  // Count requests (hits and key uses), not events: one event covers a batch of log lines.
   return done(
-    count(state, "decoyHits", Math.max(1, hits + uses)),
+    count(count(state, "decoyHits", Math.max(0, hits)), "decoyKeyUses", Math.max(0, uses)),
     `${what}${visitor === null ? "" : ` by ${maskText(visitor)}`}${path === null ? "" : ` on ${maskText(path)}`}`,
   );
 }

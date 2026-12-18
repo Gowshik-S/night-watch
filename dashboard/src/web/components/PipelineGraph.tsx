@@ -1,5 +1,23 @@
-import { Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from "@xyflow/react";
-import { graphEdges, graphNodes } from "../../state/graph.js";
+import {
+  Handle,
+  Position,
+  ReactFlow,
+  type Edge,
+  type Node,
+  type NodeHandle,
+  type NodeProps,
+  type ReactFlowInstance,
+} from "@xyflow/react";
+import { memo } from "react";
+import {
+  NODE_HANDLES,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+  graphEdges,
+  graphNodes,
+  sameStatuses,
+  type HandleSide,
+} from "../../state/graph.js";
 import type { NodeStatus, NodeStatuses } from "../../state/types.js";
 
 type AgentNode = Node<{ label: string; role: string; status: NodeStatus }, "agent">;
@@ -27,12 +45,45 @@ function AgentBox({ data }: NodeProps<AgentNode>) {
 
 const NODE_TYPES = { agent: AgentBox };
 
-/** Read-only: nothing can be dragged, connected, selected or deleted. */
-export function PipelineGraph({ statuses }: { readonly statuses: NodeStatuses }) {
+const SIDES: Readonly<Record<HandleSide, Position>> = {
+  left: Position.Left,
+  right: Position.Right,
+  top: Position.Top,
+  bottom: Position.Bottom,
+};
+
+/** Where AgentBox draws its handles, so arrows can be drawn before the browser measures them. */
+const HANDLES: NodeHandle[] = NODE_HANDLES.map((handle) => ({
+  id: handle.id,
+  type: handle.type,
+  position: SIDES[handle.side],
+  x: handle.x,
+  y: handle.y,
+  width: handle.width,
+  height: handle.height,
+}));
+
+const fitOnInit = (flow: ReactFlowInstance<AgentNode>): void => {
+  void flow.fitView();
+};
+
+/**
+ * Read-only: nothing can be dragged, connected, selected or deleted.
+ *
+ * React Flow hides a box until it knows its size and draws an arrow only between known handles. The
+ * boxes are controlled (rebuilt from the statuses), so every rebuild drops what React Flow measured.
+ * Giving each box its fixed size and handles keeps the graph visible on every render, and `memo`
+ * skips rebuilding while the statuses stay the same (the screen re-renders every second).
+ */
+function PipelineGraphView({ statuses }: { readonly statuses: NodeStatuses }) {
   const nodes: AgentNode[] = graphNodes(statuses).map((node) => ({
     id: node.id,
     type: "agent",
     position: { x: node.x, y: node.y },
+    width: NODE_WIDTH,
+    height: NODE_HEIGHT,
+    measured: { width: NODE_WIDTH, height: NODE_HEIGHT },
+    handles: HANDLES,
     data: { label: node.label, role: node.role, status: node.status },
     draggable: false,
     selectable: false,
@@ -43,7 +94,8 @@ export function PipelineGraph({ statuses }: { readonly statuses: NodeStatuses })
     id: edge.id,
     source: edge.source,
     target: edge.target,
-    ...(edge.target === "fixer" ? { sourceHandle: "down", targetHandle: "up" } : {}),
+    sourceHandle: edge.sourceHandle,
+    targetHandle: edge.targetHandle,
     animated: edge.animated,
     className: `edge-${edge.status}`,
     selectable: false,
@@ -56,6 +108,7 @@ export function PipelineGraph({ statuses }: { readonly statuses: NodeStatuses })
         edges={edges}
         nodeTypes={NODE_TYPES}
         fitView
+        onInit={fitOnInit}
         nodesDraggable={false}
         nodesConnectable={false}
         elementsSelectable={false}
@@ -69,3 +122,7 @@ export function PipelineGraph({ statuses }: { readonly statuses: NodeStatuses })
     </div>
   );
 }
+
+export const PipelineGraph = memo(PipelineGraphView, (before, after) =>
+  sameStatuses(before.statuses, after.statuses),
+);

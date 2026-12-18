@@ -37,13 +37,33 @@ const DECISION_FIELDS: Readonly<Record<string, string>> = {
   notes: "notes",
 };
 
-/** Incident columns that never change after the incident opens. */
+/**
+ * Incident columns for `incident_opened`: all but `last_seen_ms` never change after the incident
+ * opens, and `last_seen_ms` only grows, so a replay ends on the same value as the live view.
+ */
 const INCIDENT_FIELDS: Readonly<Record<string, string>> = {
   subject_kind: "subject_kind",
   subject: "subject",
   address: "address",
   first_seen_ms: "first_seen_ms",
+  last_seen_ms: "last_seen_ms",
+  window_seconds: "window_seconds",
 };
+
+/** For `incident_updated` and `incident_closed`: how far the wave's traffic has reached. */
+const SEEN_FIELDS: Readonly<Record<string, string>> = { last_seen_ms: "last_seen_ms" };
+
+/**
+ * The incident row as the screen needs it: its columns plus the length of Sentinel's sliding window,
+ * read from the `signals` JSON (`window_seconds`), which is not sent on.
+ */
+export function incidentDetails(row: Payload | null): Payload | null {
+  if (row === null) return null;
+  const { signals, ...columns } = row;
+  const windowSeconds =
+    typeof signals === "string" ? num(parseData(signals), "window_seconds") : null;
+  return windowSeconds === null ? columns : { ...columns, window_seconds: windowSeconds };
+}
 
 export function parseData(raw: string): Payload {
   try {
@@ -79,8 +99,12 @@ export function enrich(
       ? data
       : fillMissing(data, lookups.decision(decisionId), DECISION_FIELDS);
   }
-  if (type === "incident_opened" && incidentId !== null) {
-    return fillMissing(data, lookups.incident(incidentId), INCIDENT_FIELDS);
+  if (incidentId === null) return data;
+  if (type === "incident_opened") {
+    return fillMissing(data, incidentDetails(lookups.incident(incidentId)), INCIDENT_FIELDS);
+  }
+  if (type === "incident_updated" || type === "incident_closed") {
+    return fillMissing(data, lookups.incident(incidentId), SEEN_FIELDS);
   }
   return data;
 }

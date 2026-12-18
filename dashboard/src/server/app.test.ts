@@ -114,7 +114,8 @@ describe("read-only API", () => {
 
   it("adds decision and incident details, masked", async () => {
     temp.db.exec(
-      "INSERT INTO incidents VALUES (1, 'address', '203.0.113.101', '203.0.113.101', 1000)",
+      `INSERT INTO incidents VALUES (1, 'address', '203.0.113.101', '203.0.113.101', 1000, 4000,
+        '{"window_seconds":10,"top_path":"/from/203.0.113.101"}')`,
     );
     temp.db.exec(
       "INSERT INTO decisions VALUES (1, 1, 0.9, 'flood', 'lots from 203.0.113.101', 'trap', 600, 'r', '')",
@@ -144,10 +145,14 @@ describe("read-only API", () => {
     );
     const { app } = build();
     const { events } = (await app.inject("/api/events")).json<{ events: WireEvent[] }>();
-    expect(events[0]?.data).toMatchObject({
+    expect(events[0]?.data).toEqual({
+      triggers: ["high_rate"],
+      subject_kind: "address",
       subject: "203.0.113.x",
       address: "203.0.113.x",
       first_seen_ms: 1000,
+      last_seen_ms: 4000,
+      window_seconds: 10,
     });
     expect(events[1]?.data).toMatchObject({
       verdict: "attack",
@@ -167,7 +172,7 @@ describe("read-only API", () => {
 
   it("serves traffic rows by address", async () => {
     temp.db.exec(
-      "INSERT INTO traffic_windows VALUES (1, 1000, 1000, 'address', 'a', 5), (2, 1000, 1000, 'visitor', 'v', 5), (3, 2000, 1000, 'address', 'a', 7)",
+      "INSERT INTO traffic_windows VALUES (1, 1000, 1000, 'address', 'a', 5, 0), (2, 1000, 1000, 'visitor', 'v', 5, 0), (3, 2000, 1000, 'address', 'a', 7, 4)",
     );
     const { app } = build();
     const body = (await app.inject("/api/traffic?after=1")).json<{
@@ -175,7 +180,7 @@ describe("read-only API", () => {
       last_id: number;
     }>();
     expect(body).toEqual({
-      rows: [{ id: 3, windowStartMs: 2000, windowMs: 1000, requests: 7 }],
+      rows: [{ id: 3, windowStartMs: 2000, windowMs: 1000, requests: 7, limited: 4 }],
       last_id: 3,
       has_more: false,
     });

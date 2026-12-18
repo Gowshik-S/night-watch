@@ -169,11 +169,15 @@ nav a.current {
 
 /* Pipeline graph */
 .pipeline {
+  width: 100%;
   height: 300px;
 }
 
+/* React Flow sizes the box (NODE_WIDTH by NODE_HEIGHT in state/graph.ts); the card fills it. */
 .agent {
-  width: 180px;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid var(--line);
@@ -347,7 +351,7 @@ a {
 /* Summary */
 .counters {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 12px;
 }
 

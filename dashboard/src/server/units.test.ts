@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { ev, morningSummary } from "../testing/fixtures.js";
 import type { WireEvent } from "../state/types.js";
 import { readDashboardConfig } from "./config.js";
-import { enrich, fillMissing, parseData, toWireEvent } from "./enrich.js";
+import { enrich, fillMissing, incidentDetails, parseData, toWireEvent } from "./enrich.js";
 import { MAX_SUMMARY_BYTES, SUMMARY_FILE, readMorningSummary } from "./morning.js";
 import { EventReader, toEventRow, toTrafficRow } from "./reader.js";
 import { frame, startCursor, streamEvents } from "./sse.js";
@@ -97,6 +97,34 @@ describe("enrich", () => {
     expect(enrich("model_call", { a: 1 }, 1, lookups)).toEqual({ a: 1 });
   });
 
+  it("adds when the incident's traffic happened, and never sends the signals on", () => {
+    const row = {
+      subject: "v-1",
+      first_seen_ms: 19_999,
+      last_seen_ms: 30_999,
+      signals: JSON.stringify({ window_seconds: 10, requests: 400 }),
+    };
+    const lookups = { decision: () => null, incident: () => row };
+    expect(enrich("incident_opened", { triggers: ["high_rate"] }, 1, lookups)).toEqual({
+      triggers: ["high_rate"],
+      subject: "v-1",
+      first_seen_ms: 19_999,
+      last_seen_ms: 30_999,
+      window_seconds: 10,
+    });
+    expect(enrich("incident_updated", { revision: 2 }, 1, lookups)).toEqual({
+      revision: 2,
+      last_seen_ms: 30_999,
+    });
+    expect(enrich("incident_closed", { reason: "quiet" }, 1, lookups)).toEqual({
+      reason: "quiet",
+      last_seen_ms: 30_999,
+    });
+    expect(incidentDetails(null)).toBeNull();
+    expect(incidentDetails({ subject: "v-1", signals: "{" })).toEqual({ subject: "v-1" });
+    expect(incidentDetails({ subject: "v-1", signals: 4 })).toEqual({ subject: "v-1" });
+  });
+
   it("builds the wire event", () => {
     expect(
       toWireEvent({
@@ -157,12 +185,18 @@ describe("reader rows", () => {
       data: "{}",
       created_at_ms: 0,
     });
-    expect(toTrafficRow({ id: 1, window_start_ms: 1, window_ms: 1, requests: "2" })).toBeNull();
-    expect(toTrafficRow({ id: 1, window_start_ms: 1, window_ms: 1, requests: 2 })).toEqual({
+    expect(
+      toTrafficRow({ id: 1, window_start_ms: 1, window_ms: 1, requests: "2", limited: 0 }),
+    ).toBeNull();
+    expect(toTrafficRow({ id: 1, window_start_ms: 1, window_ms: 1, requests: 2 })).toBeNull();
+    expect(
+      toTrafficRow({ id: 1, window_start_ms: 1, window_ms: 1, requests: 2, limited: 3 }),
+    ).toEqual({
       id: 1,
       windowStartMs: 1,
       windowMs: 1,
       requests: 2,
+      limited: 3,
     });
     expect(toEventRow({ id: 2, type: 5, data: null, created_at_ms: 1.5 })).toMatchObject({
       type: "unknown",

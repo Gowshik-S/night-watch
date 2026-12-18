@@ -68,8 +68,15 @@ export interface IncidentView {
   readonly reason: string | null;
   readonly notes: string | null;
   readonly openedAtMs: number;
-  /** Log time of the first evidence (Sentinel's clock), when known. */
+  /**
+   * Log time (Sentinel's clock) at which Sentinel's sliding window first crossed a threshold: the
+   * end of that window, not the start of the traffic. When known.
+   */
   readonly firstSeenMs: number | null;
+  /** Length of Sentinel's sliding window, so the wave can start where its traffic started. */
+  readonly windowMs: number | null;
+  /** Log time of the latest evidence Sentinel added (only grows). */
+  readonly lastSeenMs: number | null;
   readonly lastEventMs: number;
   readonly closedAtMs: number | null;
   readonly nodes: NodeStatuses;
@@ -128,11 +135,17 @@ export interface NightCounters {
   readonly events: number;
   readonly incidents: number;
   readonly decisions: number;
+  /** Limits that took effect in the shop: slow_down and trap actions that were done. */
   readonly actionsApplied: number;
+  /** Decisions to only watch (`action_recorded` with kind `watch`): nothing changed in the shop. */
+  readonly watchDecisions: number;
   readonly actionsFailed: number;
   readonly limitsExpired: number;
   readonly trapsSet: number;
+  /** Requests for decoy pages (`decoy_hit` hits), not the number of events. */
   readonly decoyHits: number;
+  /** Requests that used the fake decoy key (`decoy_hit` key uses). */
+  readonly decoyKeyUses: number;
   readonly decoyKeyRotations: number;
   readonly fixesRequested: number;
   readonly fixesFailed: number;
@@ -149,7 +162,10 @@ export interface NightCounters {
 /** Requests per second for one second of log time. */
 export interface TrafficPoint {
   readonly atMs: number;
+  /** Requests the shop served. */
   readonly requests: number;
+  /** Requests the shop turned away with 429 because a limit was in force. */
+  readonly limited: number;
 }
 
 export interface DashboardState {

@@ -13,6 +13,10 @@ export function MorningPanel({ morning }: { readonly morning: MorningSummary }) 
       <ul className="plain">
         <li>Attacks stopped: {facts.attacks_stopped}</li>
         <li>Real rushes let through: {facts.rushes_let_through}</li>
+        <li>
+          Limits applied: {morning.totals.limits_applied}, actions failed:{" "}
+          {morning.totals.actions_failed}
+        </li>
         <li>Mistakes owned up to: {facts.mistakes}</li>
         <li>
           Saved (estimate): {saved.blocked_requests} blocked and {saved.trapped_requests} trapped

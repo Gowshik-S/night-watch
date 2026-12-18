@@ -41,6 +41,8 @@ const trafficRowSchema = z.object({
   windowStartMs: z.int(),
   windowMs: z.int(),
   requests: z.int(),
+  /** Requests refused with 429; an older API that does not send it means none. */
+  limited: z.int().default(0),
 }) satisfies z.ZodType<TrafficRow>;
 
 /** The valid rows of a `/api/traffic` page; invalid rows are dropped one by one. */

@@ -15,6 +15,20 @@ export const done = (state: DashboardState, line: string): Handled => ({
 });
 
 /**
+ * Whether an action of this kind changes something in the shop (slow_down, trap), the same rule the
+ * morning report uses for "limits applied". `watch`, `escalate` and `request_fix` do not.
+ */
+export function changesShop(kind: string | null): boolean {
+  return kind !== null && SHOP_CHANGING_KINDS.includes(kind);
+}
+
+/**
+ * `BLOCKING_ACTIONS` from `@night-watch/shared`, copied because this file runs in the browser and
+ * the shared package's entry point also loads Node-only modules. A test keeps the two equal.
+ */
+export const SHOP_CHANGING_KINDS: readonly string[] = ["slow_down", "trap"];
+
+/**
  * Which pipeline node runs each workflow step. Crash and resume events name the step of the incident
  * workflow (analyse, decide, respond, output) or the fix workflow (prepare, fix, judge, pr, sonar,
  * output); `fix_failed` names a stage (tirion, judge, sonar, pr).

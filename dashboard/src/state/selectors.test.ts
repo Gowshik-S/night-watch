@@ -14,8 +14,10 @@ import {
   policyOverride,
   waveLabel,
   waveSpans,
+  waveTime,
 } from "./selectors.js";
 import { summarize } from "./summary.js";
+import { applyTraffic } from "./traffic.js";
 import type { IncidentView } from "./types.js";
 
 const story = replay(nightStory());
@@ -121,12 +123,97 @@ describe("waves", () => {
       ev(1, "incident_opened", { triggers: ["high_rate"], first_seen_ms: T0 }, { incidentId: 1 }),
       ev(2, "incident_opened", { triggers: ["high_rate"] }, { incidentId: 2 }),
       ev(30, "incident_opened", { triggers: ["failed_logins"] }, { incidentId: 3 }),
-      ev(40, "incident_closed", {}, { incidentId: 1 }),
+      ev(40, "incident_closed", { last_seen_ms: T0 + 40_000 }, { incidentId: 1 }),
     ]);
     expect(waveSpans(state)).toEqual([
       { fromMs: T0, toMs: T0 + 40_000, label: "busy?" },
       { fromMs: T0 + 30_000, toMs: T0 + 31_000, label: "password guessing?" },
     ]);
+  });
+
+  it("puts each wave where its traffic is on the chart, not where the agents decided", () => {
+    // A known timeline, in log time. Flood: 40 req/s from 00:10 to 00:40, then slowed down.
+    // Rush: 8 req/s from 01:30 to 02:00. Sentinel's window is 10 s.
+    const second = (s: number) => T0 + s * 1000;
+    const rows = [
+      ...Array.from({ length: 31 }, (_, i) => ({
+        id: i + 1,
+        windowStartMs: second(10 + i),
+        windowMs: 1000,
+        requests: i < 15 ? 40 : 2,
+        limited: i < 15 ? 0 : 38,
+      })),
+      ...Array.from({ length: 31 }, (_, i) => ({
+        id: 100 + i,
+        windowStartMs: second(90 + i),
+        windowMs: 1000,
+        requests: 8,
+        limited: 0,
+      })),
+    ];
+    const at = (s: number) => ({ atMs: second(s) });
+    let state = replay([
+      // Sentinel: the flood's window [00:10, 00:19] crosses the threshold at 00:19.999.
+      ev(
+        1,
+        "incident_opened",
+        { triggers: ["high_rate"], first_seen_ms: second(19) + 999, window_seconds: 10 },
+        { incidentId: 1, ...at(21) },
+      ),
+      // The agents decide a while later; that time must not move the wave.
+      ev(
+        2,
+        "decision_recorded",
+        { verdict: "attack", attack_type: "flood", final_action: "slow_down" },
+        { incidentId: 1, ...at(30) },
+      ),
+      ev(3, "incident_updated", { last_seen_ms: second(30) + 999 }, { incidentId: 1, ...at(32) }),
+      ev(
+        4,
+        "incident_opened",
+        { triggers: ["high_rate"], first_seen_ms: second(99) + 999, window_seconds: 10 },
+        { incidentId: 2, ...at(101) },
+      ),
+      ev(
+        5,
+        "decision_recorded",
+        { verdict: "real_rush", final_action: "watch" },
+        { incidentId: 2, ...at(112) },
+      ),
+      ev(6, "incident_updated", { last_seen_ms: second(120) + 400 }, { incidentId: 2, ...at(122) }),
+      // Closed after the quiet timeout: long after the traffic stopped.
+      ev(7, "incident_closed", { last_seen_ms: second(40) + 999 }, { incidentId: 1, ...at(170) }),
+      ev(8, "incident_closed", { last_seen_ms: second(120) + 400 }, { incidentId: 2, ...at(240) }),
+    ]);
+    state = applyTraffic(state, rows);
+    const waves = waveSpans(state);
+    expect(waves).toEqual([
+      { fromMs: second(10), toMs: second(40), label: "flood" },
+      { fromMs: second(90), toMs: second(120), label: "rush" },
+    ]);
+    // Same time base and bucket as the series: each wave starts and ends on a traffic point, the
+    // first and last second of its traffic (served or refused).
+    const points = new Map(state.traffic.map((p) => [p.atMs, p.requests + p.limited]));
+    for (const wave of waves) {
+      expect(points.get(wave.fromMs)).toBeGreaterThan(0);
+      expect(points.get(wave.toMs)).toBeGreaterThan(0);
+      expect(points.has(wave.fromMs - 1000)).toBe(false);
+      expect(points.has(wave.toMs + 1000)).toBe(false);
+    }
+  });
+
+  it("places a wave without Sentinel's window or last-seen time on its first-seen second", () => {
+    const seen = { ...base, firstSeenMs: T0 + 5_500 };
+    expect(waveTime(seen)).toEqual({ fromMs: T0 + 5_000, toMs: T0 + 6_000 });
+    expect(waveTime({ ...seen, windowMs: 3000, lastSeenMs: T0 + 9_100 })).toEqual({
+      fromMs: T0 + 3_000,
+      toMs: T0 + 9_000,
+    });
+    // Without Sentinel's times (an incident known only from later events): the event times.
+    expect(waveTime({ ...base, lastEventMs: T0 + 8_000 })).toEqual({
+      fromMs: T0,
+      toMs: T0 + 8_000,
+    });
   });
 });
 

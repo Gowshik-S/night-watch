@@ -11,7 +11,7 @@ const SCHEMA = `
 PRAGMA journal_mode = WAL;
 CREATE TABLE incidents (
   id INTEGER PRIMARY KEY, subject_kind TEXT NOT NULL, subject TEXT NOT NULL, address TEXT NOT NULL,
-  first_seen_ms INTEGER NOT NULL
+  first_seen_ms INTEGER NOT NULL, last_seen_ms INTEGER NOT NULL, signals TEXT NOT NULL
 ) STRICT;
 CREATE TABLE decisions (
   id INTEGER PRIMARY KEY, incident_id INTEGER NOT NULL, confidence REAL NOT NULL,
@@ -20,7 +20,8 @@ CREATE TABLE decisions (
 ) STRICT;
 CREATE TABLE traffic_windows (
   id INTEGER PRIMARY KEY, window_start_ms INTEGER NOT NULL, window_ms INTEGER NOT NULL,
-  subject_kind TEXT NOT NULL, subject TEXT NOT NULL, requests INTEGER NOT NULL
+  subject_kind TEXT NOT NULL, subject TEXT NOT NULL, requests INTEGER NOT NULL,
+  limited INTEGER NOT NULL
 ) STRICT;
 CREATE TABLE events (
   id INTEGER PRIMARY KEY, type TEXT NOT NULL, incident_id INTEGER, action_id TEXT,

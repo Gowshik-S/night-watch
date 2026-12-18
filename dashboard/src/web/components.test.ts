@@ -96,8 +96,8 @@ describe("panels", () => {
 describe("live view", () => {
   it("renders every area and has no buttons", () => {
     const state = applyTraffic(story, [
-      { id: 1, windowStartMs: T0, windowMs: 1000, requests: 40 },
-      { id: 2, windowStartMs: T0 + 1000, windowMs: 1000, requests: 60 },
+      { id: 1, windowStartMs: T0, windowMs: 1000, requests: 40, limited: 0 },
+      { id: 2, windowStartMs: T0 + 1000, windowMs: 1000, requests: 60, limited: 20 },
     ]);
     const { container } = render(createElement(LiveView, { state, nowMs: T0 }));
     for (const name of [
@@ -129,6 +129,13 @@ describe("summary view", () => {
     render(createElement(SummaryView, { summary: summarize(story, "2026-12-17") }));
     expect(screen.getByText("Night of 2026-12-17")).toBeTruthy();
     expect(screen.getByText("Pull requests").previousSibling?.textContent).toBe("1");
+    // Applied limits only (a slow down and a trap), watch decisions apart, requests not events.
+    const count = (label: string) => screen.getByText(label).previousSibling?.textContent;
+    expect(count("Limits applied")).toBe("2");
+    expect(count("Watched only")).toBe("0");
+    expect(count("Decoy page hits")).toBe("1");
+    expect(count("Decoy key uses")).toBe("1");
+    expect(screen.queryByText("Actions applied")).toBeNull();
     expect(screen.getByText("Incident 1: pull request waiting for your review")).toBeTruthy();
     expect(screen.getByText("Saved (estimate): 400 blocked and 12 trapped requests")).toBeTruthy();
     expect(screen.getByText(/checks 2\/2/)).toBeTruthy();
@@ -142,6 +149,7 @@ describe("summary view", () => {
     render(createElement(SummaryView, { summary: summarize(story, "2026-12-17"), morning }));
     const panel = screen.getByRole("region", { name: "Morning report" });
     expect(within(panel).getByText("Attacks stopped: 3")).toBeTruthy();
+    expect(panel.textContent).toContain("Limits applied: 5, actions failed: 1");
     expect(panel.textContent).toContain("400 blocked and 0 trapped requests, 2.0 s");
     expect(panel.textContent).toContain("Tirion runs: 3 ($1.75)");
     expect(within(panel).getByText(/rejected\): blocks real students/)).toBeTruthy();

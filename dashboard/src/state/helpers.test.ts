@@ -162,25 +162,28 @@ describe("nights", () => {
 
 describe("traffic", () => {
   it("spreads a window over its seconds", () => {
-    expect(rowToSeconds({ id: 1, windowStartMs: 10_500, windowMs: 2000, requests: 10 })).toEqual([
-      { atMs: 10_000, requests: 5 },
-      { atMs: 11_000, requests: 5 },
+    const row = { id: 1, windowStartMs: 10_500, windowMs: 2000, requests: 10, limited: 4 };
+    expect(rowToSeconds(row)).toEqual([
+      { atMs: 10_000, requests: 5, limited: 2 },
+      { atMs: 11_000, requests: 5, limited: 2 },
     ]);
-    expect(rowToSeconds({ id: 1, windowStartMs: 0, windowMs: 100, requests: 3 })).toHaveLength(1);
+    expect(
+      rowToSeconds({ id: 1, windowStartMs: 0, windowMs: 100, requests: 3, limited: 0 }),
+    ).toHaveLength(1);
   });
 
   it("adds rows up the same way however they are paged, and ignores repeats", () => {
     const rows = [
-      { id: 1, windowStartMs: T0, windowMs: 1000, requests: 4 },
-      { id: 2, windowStartMs: T0, windowMs: 1000, requests: 6 },
-      { id: 3, windowStartMs: T0 + 1000, windowMs: 1000, requests: 2 },
+      { id: 1, windowStartMs: T0, windowMs: 1000, requests: 4, limited: 0 },
+      { id: 2, windowStartMs: T0, windowMs: 1000, requests: 6, limited: 3 },
+      { id: 3, windowStartMs: T0 + 1000, windowMs: 1000, requests: 2, limited: 1 },
     ];
     const once = applyTraffic(initialState(), rows);
     const paged = applyTraffic(applyTraffic(initialState(), rows.slice(0, 1)), rows);
     expect(paged).toEqual(once);
     expect(once.traffic).toEqual([
-      { atMs: T0, requests: 10 },
-      { atMs: T0 + 1000, requests: 2 },
+      { atMs: T0, requests: 10, limited: 3 },
+      { atMs: T0 + 1000, requests: 2, limited: 1 },
     ]);
     expect(once.trafficCursor).toBe(3);
     expect(applyTraffic(once, rows)).toBe(once);
@@ -188,10 +191,20 @@ describe("traffic", () => {
 
   it("keeps only the recent horizon", () => {
     const state = applyTraffic(initialState(), [
-      { id: 1, windowStartMs: T0, windowMs: 1000, requests: 1 },
-      { id: 2, windowStartMs: T0 + TRAFFIC_HORIZON_MS, windowMs: 1000, requests: 1 },
+      { id: 1, windowStartMs: T0, windowMs: 1000, requests: 1, limited: 0 },
+      { id: 2, windowStartMs: T0 + TRAFFIC_HORIZON_MS, windowMs: 1000, requests: 1, limited: 0 },
     ]);
     expect(state.traffic.map((p) => p.atMs)).toEqual([T0 + TRAFFIC_HORIZON_MS]);
+  });
+
+  it("keeps a slowed-down flood visible: refused requests stay in the series", () => {
+    // 50 req/s, then a limit: the shop serves 2 and refuses 48 each second.
+    const state = applyTraffic(initialState(), [
+      { id: 1, windowStartMs: T0, windowMs: 1000, requests: 50, limited: 0 },
+      { id: 2, windowStartMs: T0 + 1000, windowMs: 1000, requests: 2, limited: 48 },
+    ]);
+    expect(state.traffic.map((p) => p.requests + p.limited)).toEqual([50, 50]);
+    expect(state.traffic[1]).toEqual({ atMs: T0 + 1000, requests: 2, limited: 48 });
   });
 });
 
@@ -230,11 +243,17 @@ describe("wire parsing", () => {
     expect(
       parseTrafficRows({
         rows: [
-          { id: 1, windowStartMs: 2, windowMs: 1000, requests: 3 },
+          { id: 1, windowStartMs: 2, windowMs: 1000, requests: 3, limited: 5 },
           { id: "1", windowStartMs: 2, windowMs: 1000, requests: 3 },
+          // An API without the column: nothing was refused.
+          { id: 2, windowStartMs: 2, windowMs: 1000, requests: 3 },
+          { id: 3, windowStartMs: 2, windowMs: 1000, requests: 3, limited: "5" },
         ],
       }),
-    ).toEqual([{ id: 1, windowStartMs: 2, windowMs: 1000, requests: 3 }]);
+    ).toEqual([
+      { id: 1, windowStartMs: 2, windowMs: 1000, requests: 3, limited: 5 },
+      { id: 2, windowStartMs: 2, windowMs: 1000, requests: 3, limited: 0 },
+    ]);
     expect(parseTrafficRows({})).toEqual([]);
   });
 

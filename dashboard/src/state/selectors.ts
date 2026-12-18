@@ -1,6 +1,7 @@
 /** Read-only views of the screen state that the components show. Pure; the clock is a parameter. */
 import { actionWords } from "./event-map.js";
 import { IDLE_NODES } from "./ops.js";
+import { TRAFFIC_BUCKET_MS } from "./traffic.js";
 import type { DashboardState, FixView, IncidentView, LimitView, NodeStatuses } from "./types.js";
 
 /** Limits and traps still running at `nowMs`, soonest expiry first. Expired ones drop off at once. */
@@ -114,14 +115,31 @@ export interface WaveSpan {
   readonly label: string;
 }
 
+const toBucket = (ms: number): number => Math.floor(ms / TRAFFIC_BUCKET_MS) * TRAFFIC_BUCKET_MS;
+
+/**
+ * When an incident's traffic happened, on the chart's time base (log time, one point per second at
+ * the start of that second). Sentinel's `first_seen_ms` is the end of the sliding window that first
+ * crossed a threshold, so the traffic began a window earlier: the wave runs from the window's first
+ * second to the second of the last evidence (`last_seen_ms`). Decision and event times (when the
+ * agents got round to it) are only a fallback for incidents without Sentinel's times.
+ */
+export function waveTime(incident: IncidentView): { fromMs: number; toMs: number } {
+  if (incident.firstSeenMs === null) {
+    const fromMs = incident.openedAtMs;
+    return { fromMs, toMs: Math.max(incident.closedAtMs ?? incident.lastEventMs, fromMs + 1000) };
+  }
+  const seen = toBucket(incident.firstSeenMs);
+  const windowMs = Math.max(incident.windowMs ?? TRAFFIC_BUCKET_MS, TRAFFIC_BUCKET_MS);
+  const fromMs = seen + TRAFFIC_BUCKET_MS - windowMs;
+  const last = toBucket(Math.max(incident.lastSeenMs ?? seen, seen));
+  return { fromMs, toMs: Math.max(last, fromMs + TRAFFIC_BUCKET_MS) };
+}
+
 /** One span per wave: incidents with the same label that overlap in time become one span. */
 export function waveSpans(state: DashboardState): WaveSpan[] {
   const spans = Object.values(state.incidents)
-    .map((incident) => {
-      const fromMs = incident.firstSeenMs ?? incident.openedAtMs;
-      const toMs = Math.max(incident.closedAtMs ?? incident.lastEventMs, fromMs + 1000);
-      return { fromMs, toMs, label: waveLabel(incident) };
-    })
+    .map((incident) => ({ ...waveTime(incident), label: waveLabel(incident) }))
     .sort((a, b) => a.fromMs - b.fromMs || a.label.localeCompare(b.label));
   const merged: WaveSpan[] = [];
   for (const span of spans) {

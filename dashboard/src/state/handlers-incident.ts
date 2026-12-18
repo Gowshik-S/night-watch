@@ -4,8 +4,8 @@
  */
 import { maskText } from "./mask.js";
 import { count, failActive, putLimit, removeLimit, setNodes, withIncident } from "./ops.js";
-import { list, num, text } from "./payload.js";
-import { actionWords, done, limitKey, targetOf, type Handled } from "./handler-kit.js";
+import { list, num, text, type Payload } from "./payload.js";
+import { actionWords, changesShop, done, limitKey, targetOf, type Handled } from "./handler-kit.js";
 import type { DashboardState, WireEvent } from "./types.js";
 
 // ---- Incidents (Sentinel) -------------------------------------------------------------------
@@ -22,6 +22,8 @@ export function incidentOpened(state: DashboardState, event: WireEvent): Handled
         subject: subject === null ? null : maskText(subject),
         triggers: list(data, "triggers"),
         firstSeenMs: num(data, "first_seen_ms"),
+        windowMs: windowMsOf(data),
+        lastSeenMs: laterOf(incident.lastSeenMs, num(data, "last_seen_ms")),
       },
       { sentinel: "done", analyst: "active" },
     ),
@@ -33,6 +35,18 @@ export function incidentOpened(state: DashboardState, event: WireEvent): Handled
   );
 }
 
+/** Sentinel's window length from `window_seconds` (the API copies it from the incident's signals). */
+function windowMsOf(data: Payload): number | null {
+  const seconds = num(data, "window_seconds");
+  return seconds === null || seconds <= 0 ? null : seconds * 1000;
+}
+
+/** `last_seen_ms` only grows, so a replay and a live view end on the same value. */
+function laterOf(current: number | null, seen: number | null): number | null {
+  if (seen === null) return current;
+  return current === null ? seen : Math.max(current, seen);
+}
+
 export function incidentUpdated(state: DashboardState, event: WireEvent): Handled {
   const revision = num(event.data, "revision");
   const triggers = list(event.data, "triggers");
@@ -42,6 +56,7 @@ export function incidentUpdated(state: DashboardState, event: WireEvent): Handle
         ...incident,
         revision: revision ?? incident.revision + 1,
         triggers: triggers.length > 0 ? triggers : incident.triggers,
+        lastSeenMs: laterOf(incident.lastSeenMs, num(event.data, "last_seen_ms")),
       },
       { sentinel: "done" },
     ),
@@ -72,6 +87,7 @@ export function incidentClosed(state: DashboardState, event: WireEvent): Handled
     ...incident,
     status: "closed",
     closedAtMs: event.createdAtMs,
+    lastSeenMs: laterOf(incident.lastSeenMs, num(event.data, "last_seen_ms")),
   }));
   const reason = text(event.data, "reason");
   return done(
@@ -158,13 +174,14 @@ export function actionDone(state: DashboardState, event: WireEvent): Handled {
   const key = limitKey(event, data);
   const existing = state.limits[key];
   const expiresAtMs = num(data, "expires_at_ms") ?? existing?.expiresAtMs ?? null;
-  let next = withIncident(count(state, "actionsApplied"), event, (i) =>
-    setNodes(i, { responder: "done" }),
-  );
+  const kind = text(data, "kind") ?? existing?.kind ?? null;
+  // Only a slow_down or trap that took effect changes the shop; other kinds are not "applied".
+  const counted = changesShop(kind) ? count(state, "actionsApplied") : state;
+  let next = withIncident(counted, event, (i) => setNodes(i, { responder: "done" }));
   if (expiresAtMs !== null) {
     next = putLimit(next, {
       key,
-      kind: text(data, "kind") ?? existing?.kind ?? "limit",
+      kind: kind ?? "limit",
       target: targetOf(data),
       incidentId: event.incidentId,
       startedAtMs: existing?.startedAtMs ?? event.createdAtMs,
@@ -175,10 +192,10 @@ export function actionDone(state: DashboardState, event: WireEvent): Handled {
   return done(next, `Responder applied: ${actionWords(text(data, "kind"))} on ${targetOf(data)}`);
 }
 
+/** A decision recorded without touching the shop (watch, escalate, request_fix): never "applied". */
 export function actionRecorded(state: DashboardState, event: WireEvent): Handled {
-  const next = withIncident(count(state, "actionsApplied"), event, (i) =>
-    setNodes(i, { responder: "done" }),
-  );
+  const watched = text(event.data, "kind") === "watch" ? count(state, "watchDecisions") : state;
+  const next = withIncident(watched, event, (i) => setNodes(i, { responder: "done" }));
   return done(next, `Responder recorded: ${actionWords(text(event.data, "kind"))}`);
 }
 

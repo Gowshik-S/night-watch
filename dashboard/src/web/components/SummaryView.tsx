@@ -6,10 +6,15 @@ import { MorningNeedsYou, MorningPanel } from "./MorningPanel.js";
 const COUNTER_LABELS: readonly (readonly [keyof NightCounters, string])[] = [
   ["incidents", "Incidents"],
   ["decisions", "Decisions"],
-  ["actionsApplied", "Actions applied"],
+  // Only slow_down and trap actions that took effect; a decision to watch changes nothing.
+  ["actionsApplied", "Limits applied"],
+  ["watchDecisions", "Watched only"],
   ["limitsExpired", "Limits expired"],
-  ["trapsSet", "Visitors trapped"],
-  ["decoyHits", "Decoy hits"],
+  // One per trap set (a visitor trapped twice counts twice); the report counts distinct visitors.
+  ["trapsSet", "Traps set"],
+  // Requests, not events: one decoy_hit event covers a batch of hits.
+  ["decoyHits", "Decoy page hits"],
+  ["decoyKeyUses", "Decoy key uses"],
   ["fixesRequested", "Fixes requested"],
   ["prsOpened", "Pull requests"],
   ["modelCalls", "Model calls"],

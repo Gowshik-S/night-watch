@@ -40,14 +40,17 @@ export const EVENT_MAP: Readonly<Record<string, EventSpec>> = {
   incident_opened: {
     source: "agents/src/db/incidents.ts",
     payload:
-      "{ triggers: string[], subject_kind: 'visitor'|'address' } (+ subject, address, first_seen_ms from the API)",
-    screen: "New incident; Sentinel done, Analyst active; incident counter",
+      "{ triggers: string[], subject_kind: 'visitor'|'address' } (+ subject, address, first_seen_ms, last_seen_ms and the signals' window_seconds from the API)",
+    screen:
+      "New incident; Sentinel done, Analyst active; incident counter; its wave on the traffic chart",
     handle: incident.incidentOpened,
   },
   incident_updated: {
     source: "agents/src/db/incidents.ts",
-    payload: "{ revision: number, triggers: string[], new_visitors: number }",
-    screen: "Incident revision and triggers; Sentinel done",
+    payload:
+      "{ revision: number, triggers: string[], new_visitors: number } (+ last_seen_ms from the API)",
+    screen:
+      "Incident revision and triggers; Sentinel done; the wave grows to the last traffic seen",
     handle: incident.incidentUpdated,
   },
   incident_status: {
@@ -59,7 +62,7 @@ export const EVENT_MAP: Readonly<Record<string, EventSpec>> = {
   },
   incident_closed: {
     source: "agents/src/db/incidents.ts",
-    payload: "{ status: 'closed', reason: string }",
+    payload: "{ status: 'closed', reason: string } (+ last_seen_ms from the API)",
     screen: "Incident closed",
     handle: incident.incidentClosed,
   },
@@ -99,7 +102,8 @@ export const EVENT_MAP: Readonly<Record<string, EventSpec>> = {
   action_recorded: {
     source: "agents/src/db/actions.ts",
     payload: ACTION_CREATED,
-    screen: "Responder done (watch, request_fix, escalate: nothing applied to the shop)",
+    screen:
+      "Responder done (watch, request_fix, escalate: nothing applied to the shop); watch counter",
     handle: incident.actionRecorded,
   },
   action_skipped: {
@@ -111,7 +115,7 @@ export const EVENT_MAP: Readonly<Record<string, EventSpec>> = {
   action_done: {
     source: "agents/src/db/actions.ts",
     payload: ACTION_STATUS,
-    screen: "Responder done; limit active with countdown",
+    screen: "Responder done; limit active with countdown; slow_down/trap: limits-applied counter",
     handle: incident.actionDone,
   },
   action_failed: {
@@ -209,7 +213,7 @@ export const EVENT_MAP: Readonly<Record<string, EventSpec>> = {
   decoy_hit: {
     source: "agents/src/sentinel/sentinel.ts (payload: sentinel/decoy-events.ts)",
     payload: "{ visitor: string, path: string, key_id?: string, hits: number, key_uses: number }",
-    screen: "Decoy counter grows by hits + key uses (never the key itself)",
+    screen: "Decoy hit and decoy key use counters grow by requests (never the key itself)",
     handle: night.decoyHit,
   },
   decoy_key_rotated: {

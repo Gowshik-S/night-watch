@@ -2,6 +2,7 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
+  Legend,
   ReferenceArea,
   ResponsiveContainer,
   Tooltip,
@@ -13,7 +14,13 @@ import type { TrafficPoint } from "../../state/types.js";
 
 const clock = (ms: number): string => new Date(ms).toISOString().slice(11, 19);
 
-/** Requests per second, with each wave labelled by what Night Watch thinks it is. */
+const SERVED = "served";
+const LIMITED = "turned away by a limit (429)";
+
+/**
+ * Requests per second, with each wave labelled by what Night Watch thinks it is. Served and refused
+ * (429) requests are stacked, so a flood that has been slowed down still shows at its full height.
+ */
 export function TrafficChart({
   traffic,
   waves,
@@ -29,7 +36,7 @@ export function TrafficChart({
   const visible = waves.filter((wave) => wave.toMs >= first && wave.fromMs <= last);
   return (
     <div className="chart">
-      <ResponsiveContainer width="100%" height={220}>
+      <ResponsiveContainer width="100%" height={244}>
         <AreaChart data={[...traffic]} margin={{ top: 24, right: 16, bottom: 0, left: 0 }}>
           <CartesianGrid stroke="#1f2a3a" strokeDasharray="3 3" />
           <XAxis
@@ -42,9 +49,10 @@ export function TrafficChart({
           <YAxis stroke="#7d8ba1" width={48} />
           <Tooltip
             labelFormatter={(value) => clock(Number(value))}
-            formatter={(value) => [`${Number(value).toFixed(1)} req/s`, "traffic"]}
+            formatter={(value, name) => [`${Number(value).toFixed(1)} req/s`, String(name)]}
             contentStyle={{ background: "#121a26", border: "1px solid #2a3850" }}
           />
+          <Legend height={24} />
           {visible.map((wave) => (
             <ReferenceArea
               key={`${String(wave.fromMs)}-${wave.label}`}
@@ -58,9 +66,21 @@ export function TrafficChart({
           <Area
             type="monotone"
             dataKey="requests"
+            name={SERVED}
+            stackId="rps"
             stroke="#6aa8ff"
             fill="#6aa8ff"
             fillOpacity={0.25}
+            isAnimationActive={false}
+          />
+          <Area
+            type="monotone"
+            dataKey="limited"
+            name={LIMITED}
+            stackId="rps"
+            stroke="#e3b341"
+            fill="#e3b341"
+            fillOpacity={0.3}
             isAnimationActive={false}
           />
         </AreaChart>
