@@ -81,3 +81,29 @@ The dashboard never writes to the database and never talks to the agents directl
 - Build it only after phases 3, 4 and 6 work. A beautiful screen on top of broken agents won't score.
 - Keep the visual logic separate from the data logic, and test the data logic, so SonarQube's coverage check passes.
 - Never show real IP addresses, keys or customer data on screen, because the video is public.
+
+## As built
+
+Everything lives in the `dashboard` workspace.
+
+| Part | Where | Notes |
+|---|---|---|
+| Read-only events API | `dashboard/src/server/` | Fastify on `127.0.0.1` (only `0.0.0.0` inside its container). Opens SQLite with `readOnly: true` and `PRAGMA query_only`. Only GET routes |
+| Event kind to screen state | `dashboard/src/state/event-map.ts` | One table: each kind the agents emit, the agents file that appends it, and its real payload. Audit-trail kinds (`fix_queued`, `fix_step_*`, `report_delivery_starting`, `shop_boot_seen`, `windows_pruned`) and unknown kinds go to the "Other activity" feed. A test checks the table against `agents/src/db/events.ts` |
+| Wire parsing | `dashboard/src/state/wire.ts`, `morning.ts` | Zod schemas for what the screen receives (events, traffic rows, summaries) and for the Reporter's `summary.json` |
+| Pure reducer | `dashboard/src/state/reducer.ts` | `reduce(state, event)`; ignores IDs it has already applied, so replays and reconnects give the same state |
+| Screen | `dashboard/src/web/` | Vite + React. Live view and morning report (`#/summary`). No buttons, inputs or forms |
+
+API routes:
+
+| Route | What it returns |
+|---|---|
+| `GET /api/events?after=<id>&limit=<n>` | Events in ID order, a page at a time (`last_id`, `has_more`) |
+| `GET /api/stream?after=<id>` | Server-Sent Events: replays from `Last-Event-ID` (or `after`), then streams new rows by polling the table by ID; heartbeats; waits for the socket to drain |
+| `GET /api/traffic?after=<id>` | Sentinel's per-address `traffic_windows` rows, for requests per second |
+| `GET /api/summary/:nightId` | The night summary counted from the events (`YYYY-MM-DD`, a night runs 12:00 to 12:00 UTC; `latest`; `all`), plus `morning`: the Reporter's own `NW_RUNS_DIR/<night>/summary.json` once written (else `null`), which the morning report page shows instead of its own counts |
+| `GET /api/health`, `GET /health` | Status, whether the database is open yet, latest event ID |
+
+The API masks every string it sends (the last octet of an IPv4 address, everything after the second group of an IPv6 address) and hides secret-named fields; the screen masks again. For `decision_recorded` and `incident_opened` it adds the decision's and the incident's fixed columns (confidence, evidence, proposed action, subject) when the event does not carry them.
+
+Run it locally: `npm run dashboard` (builds the shared and dashboard workspaces, then serves the screen and the API on http://127.0.0.1:3003). Set `NW_DB_PATH` to the agents' database and `NW_RUNS_DIR` to their run folder (both are read from the `dashboard/` folder, so use absolute paths). For screen work, run the API and `npm run dev:web -w dashboard` (Vite on 127.0.0.1:5173, which forwards `/api`). In Docker, the `dashboard` service mounts the data volume read-only and is published on `127.0.0.1:3003` only.

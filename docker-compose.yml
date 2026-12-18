@@ -129,12 +129,18 @@ services:
     environment:
       PORT: "3003"
       NW_DB_PATH: /var/lib/night-watch/night-watch.db
+      # Listens on the container's interfaces so Docker can forward the port; Docker publishes it
+      # on the host's 127.0.0.1 only. The app refuses any other host (see dashboard/src/server).
+      NW_DASHBOARD_HOST: 0.0.0.0
+      # Where the agents write each night's summary.json (same data volume, read-only here).
+      NW_RUNS_DIR: /var/lib/night-watch/runs
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    # Serves the built screen and the read-only events API. It opens SQLite read-only, on a
+    # read-only mount of the data volume, and talks to no other service (default network only).
     volumes:
       - data:/var/lib/night-watch:ro
     ports:
       - "127.0.0.1:3003:3003"
-    networks:
-      - shop
 
 networks:
   shop: {}

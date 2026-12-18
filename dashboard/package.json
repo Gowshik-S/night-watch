@@ -5,9 +5,11 @@
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "start": "node dist/main.js"
+    "start": "node dist/main.js",
+    "dashboard": "npm run build && node dist/main.js",
+    "dev:web": "vite"
   },
   "dependencies": {
     "@night-watch/shared": "0.1.0",
@@ -15,7 +17,8 @@
     "fastify": "5.12.10",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "recharts": "3.11.3"
+    "recharts": "3.11.3",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@testing-library/dom": "10.4.2",
