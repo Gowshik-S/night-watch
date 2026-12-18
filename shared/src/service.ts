@@ -1,14 +1,32 @@
+import { realpathSync } from "node:fs";
 import type { Server } from "node:http";
-import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { readPort } from "./env.js";
 import { closeOnSignals, startHealthServer } from "./health.js";
 
-/** True when the module at `moduleUrl` is the script Node was started with. */
+/** The path with every symlink resolved, or just made absolute when it does not exist. */
+function realPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+
+/**
+ * True when the module at `moduleUrl` is the script Node was started with. Node gives the entry
+ * module its real path while `process.argv[1]` keeps the path as typed, so both are compared with
+ * symlinks resolved (on macOS the temp folder itself sits behind one: /var -> /private/var).
+ */
 export function isMainModule(
   moduleUrl: string,
   entry: string | undefined = process.argv[1],
 ): boolean {
-  return entry !== undefined && pathToFileURL(entry).href === moduleUrl;
+  if (entry === undefined) return false;
+  if (pathToFileURL(entry).href === moduleUrl) return true;
+  if (!moduleUrl.startsWith("file:")) return false;
+  return realPath(fileURLToPath(moduleUrl)) === realPath(entry);
 }
 
 export async function runIfMain(

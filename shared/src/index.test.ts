@@ -1,4 +1,8 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   closeOnSignals,
@@ -104,6 +108,24 @@ describe("service helpers", () => {
     expect(isMainModule("file:///app/main.js", "/app/main.js")).toBe(true);
     expect(isMainModule("file:///app/main.js", "/app/other.js")).toBe(false);
     expect(isMainModule("file:///app/main.js", undefined)).toBe(false);
+    expect(isMainModule("node:test", "/app/main.js")).toBe(false);
+  });
+
+  it("knows the entry script when it was started through a symlinked folder", () => {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), "nw-main-")));
+    try {
+      mkdirSync(join(dir, "real", "dist"), { recursive: true });
+      writeFileSync(join(dir, "real", "dist", "main.js"), "");
+      writeFileSync(join(dir, "real", "dist", "other.js"), "");
+      symlinkSync(join(dir, "real"), join(dir, "link"));
+      // Node names the module by its real path; argv[1] keeps the symlinked one.
+      const moduleUrl = pathToFileURL(join(dir, "real", "dist", "main.js")).href;
+      expect(isMainModule(moduleUrl, join(dir, "link", "dist", "main.js"))).toBe(true);
+      expect(isMainModule(moduleUrl, join(dir, "link", "dist", "other.js"))).toBe(false);
+      expect(isMainModule(moduleUrl, join(dir, "link", "dist", "missing.js"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("runs only when the module is the entry script", async () => {

@@ -174,6 +174,32 @@ export async function prepareCheckout(
   };
 }
 
+/** One thrown value as text: an error's message, a primitive as is, an object as JSON. */
+function describe(value: unknown): string {
+  if (value instanceof Error) return value.message;
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint")
+    return value.toString();
+  if (typeof value === "object") return JSON.stringify(value);
+  return typeof value;
+}
+
+/**
+ * An error's message on one line, with its causes (fetch hides the real reason, such as
+ * ECONNREFUSED, in `cause`), cut to `max` characters, for a check's summary. Pure.
+ */
+export function errorDetail(error: unknown, max = 400): string {
+  const parts: string[] = [];
+  let current: unknown = error;
+  for (let depth = 0; current !== undefined && current !== null && depth < 4; depth += 1) {
+    const text = describe(current);
+    if (text !== "" && !parts.includes(text)) parts.push(text);
+    current = current instanceof Error ? current.cause : undefined;
+  }
+  const line = parts.join(": ").replaceAll(/\s+/g, " ").trim() || "unknown error";
+  return line.length > max ? `${line.slice(0, max)}...` : line;
+}
+
 /** Replays the incident's attack against a running shop; passes when the shop now stops it. */
 export async function replayAttack(
   replayer: Replayer,
@@ -260,7 +286,11 @@ export async function judge(deps: JudgeDeps, input: JudgeInput): Promise<JudgeVe
       shop = await deps.launchShop(input.checkout);
     } catch (error) {
       return fail(
-        { name: "replay", passed: false, summary: "the fixed demo shop did not start" },
+        {
+          name: "replay",
+          passed: false,
+          summary: `the fixed demo shop did not start: ${errorDetail(error)}`,
+        },
         error instanceof Error ? error.message : String(error),
       );
     }
@@ -277,7 +307,11 @@ export async function judge(deps: JudgeDeps, input: JudgeInput): Promise<JudgeVe
       results.push(rush);
     } catch (error) {
       return fail(
-        { name: "replay", passed: false, summary: "a replay request failed or timed out" },
+        {
+          name: "replay",
+          passed: false,
+          summary: `a replay request failed or timed out: ${errorDetail(error)}`,
+        },
         error instanceof Error ? error.message : String(error),
       );
     } finally {

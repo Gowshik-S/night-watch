@@ -17,6 +17,18 @@ export function listeningUrl(text: string): string | undefined {
   return /listening at (http:\/\/127\.0\.0\.1:\d+)/.exec(text)?.[1];
 }
 
+/** Why a shop that never listened stopped, with the end of what it printed. Pure. */
+export function startFailure(message: string, output: string, maxChars = 1000): string {
+  const printed = output.trim();
+  return `${message}: ${printed === "" ? "(no output)" : printed.slice(-maxChars)}`;
+}
+
+/** How a process ended, from its exit code or signal. Pure. */
+export function exitDescription(code: number | null, signal: NodeJS.Signals | null): string {
+  if (signal !== null) return `signal ${signal}`;
+  return `code ${String(code)}`;
+}
+
 /**
  * Starts the worktree's built demo shop (`demo-shop/dist/main.js`, built by the Judge's build check)
  * on 127.0.0.1 port 0, with its request log in a temporary folder and the internal API off. The
@@ -75,7 +87,7 @@ export function builtShopLauncher(startTimeoutMs = 20_000, graceMs = 3000): Shop
         clearTimeout(timer);
         killGroup(child.pid, "SIGKILL");
         cleanup();
-        reject(new Error(`${message}: ${output.slice(-1000)}`));
+        reject(new Error(startFailure(message, output)));
       };
       const timer = setTimeout(() => {
         fail("the demo shop did not start in time");
@@ -90,8 +102,11 @@ export function builtShopLauncher(startTimeoutMs = 20_000, graceMs = 3000): Shop
       };
       child.stdout.on("data", onData);
       child.stderr.on("data", onData);
-      child.once("exit", (code) => {
-        fail(`the demo shop exited with ${String(code)}`);
+      child.once("exit", (code, signal) => {
+        fail(`the demo shop exited with ${exitDescription(code, signal)} before it listened`);
+      });
+      child.once("error", (error) => {
+        fail(`the demo shop could not be started: ${error.message}`);
       });
     });
 }

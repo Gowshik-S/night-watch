@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer, type AddressInfo } from "node:net";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { instanceId } from "../db/instance.js";
@@ -12,9 +13,18 @@ import {
   sessionIdFor,
   worktreeFor,
 } from "./config.js";
-import { nodeExec, tail } from "./exec.js";
+import { nodeExec, tail, type Exec } from "./exec.js";
 import { gateFromChecks } from "./github.js";
-import { checkEnv, cloneNodeModules, outOfScope, scopeCheck } from "./judge.js";
+import {
+  checkEnv,
+  cloneNodeModules,
+  errorDetail,
+  judge,
+  outOfScope,
+  scopeCheck,
+  type JudgeDeps,
+  type JudgeInput,
+} from "./judge.js";
 import { acquireLock, groupAlive, parseLockOwner, stopGroup } from "./lock.js";
 import {
   attackPlan,
@@ -25,7 +35,13 @@ import {
   type ReplayRequest,
 } from "./replay.js";
 import { createFixerService, RUSH_RECORDING } from "./service.js";
-import { builtShopLauncher, listeningUrl } from "./shop-launcher.js";
+import {
+  builtShopLauncher,
+  exitDescription,
+  listeningUrl,
+  startFailure,
+  type ShopLauncher,
+} from "./shop-launcher.js";
 import { startFixer } from "./start.js";
 import { buildRetryTask, buildTask, EVIDENCE_BEGIN, FAILURE_END } from "./task.js";
 import { classify, costOf, parseResultJson, tirionArgs, tirionEnv } from "./tirion.js";
@@ -362,6 +378,94 @@ describe("judge helpers", () => {
     ).toBe("worktree");
     expect(await cloneNodeModules(nodeExec, repo, worktree)).toBe("present");
   });
+
+  it("puts an error and its causes on one short line", () => {
+    const refused = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:9"), {
+      code: "ECONNREFUSED",
+    });
+    expect(errorDetail(new TypeError("fetch failed", { cause: refused }))).toBe(
+      "fetch failed: connect ECONNREFUSED 127.0.0.1:9",
+    );
+    expect(errorDetail(new Error("exited\n  (no output)"))).toBe("exited (no output)");
+    expect(errorDetail("plain")).toBe("plain");
+    expect(errorDetail({ code: 7 })).toBe('{"code":7}');
+    expect(errorDetail(Symbol("s"))).toBe("symbol");
+    expect(errorDetail(42)).toBe("42");
+    expect(errorDetail(new Error(""))).toBe("unknown error");
+    expect(errorDetail(new Error("x".repeat(50)), 10)).toBe(`${"x".repeat(10)}...`);
+  });
+});
+
+/** A loopback port nothing listens on any more (connections to it are refused). */
+function closedPort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as AddressInfo;
+      server.close(() => {
+        resolve(port);
+      });
+    });
+  });
+}
+
+describe("judge replay failures", () => {
+  const passingExec: Exec = () =>
+    Promise.resolve({ exitCode: 0, stdout: "", stderr: "", timedOut: false });
+
+  function judgeWith(launchShop: ShopLauncher): ReturnType<typeof judge> {
+    const checkout = tempDir();
+    mkdirSync(join(checkout, "node_modules"));
+    const deps: JudgeDeps = {
+      exec: passingExec,
+      checks: [],
+      launchShop,
+      checkTimeoutMs: 5000,
+      env: { PATH: process.env.PATH ?? "" },
+      requestTimeoutMs: 2000,
+    };
+    const input: JudgeInput = {
+      repoDir: checkout,
+      checkout,
+      spot: WEAK_SPOTS.login_lockout,
+      signals: signals({ failed_logins: 20, login_attempts: 20 }),
+      rush: [],
+      changedFiles: ["demo-shop/src/routes.ts"],
+    };
+    return judge(deps, input);
+  }
+
+  it("names why the shop did not start in the summary", async () => {
+    const verdict = await judgeWith(() =>
+      Promise.reject(new Error("the demo shop exited with code 0 before it listened: (no output)")),
+    );
+    expect(verdict.passed).toBe(false);
+    expect(verdict.results.at(-1)).toEqual({
+      name: "replay",
+      passed: false,
+      summary:
+        "the fixed demo shop did not start: the demo shop exited with code 0 before it listened: (no output)",
+    });
+  });
+
+  it("names why a replay request failed in the summary", async () => {
+    const port = await closedPort();
+    let closed = 0;
+    const verdict = await judgeWith(() =>
+      Promise.resolve({
+        url: `http://127.0.0.1:${String(port)}`,
+        close: () => {
+          closed += 1;
+          return Promise.resolve();
+        },
+      }),
+    );
+    expect(verdict.results.at(-1)?.summary).toMatch(
+      /^a replay request failed or timed out: fetch failed: .*ECONNREFUSED/,
+    );
+    expect(closed).toBe(1);
+  });
 });
 
 describe("lock", () => {
@@ -423,11 +527,21 @@ describe("built shop launcher", () => {
 
   it("reports a shop that exits or never starts", async () => {
     await expect(builtShopLauncher()(fakeWorktree("process.exit(3);"))).rejects.toThrow(
-      /exited with 3/,
+      /exited with code 3 before it listened: \(no output\)$/,
     );
+    await expect(
+      builtShopLauncher()(fakeWorktree('console.error("boom"); process.exit(0);')),
+    ).rejects.toThrow(/exited with code 0 before it listened: boom$/);
     await expect(
       builtShopLauncher(300)(fakeWorktree("setTimeout(() => {}, 10000);")),
     ).rejects.toThrow(/did not start in time/);
+  });
+
+  it("describes how a shop that never listened ended", () => {
+    expect(exitDescription(3, null)).toBe("code 3");
+    expect(exitDescription(null, "SIGKILL")).toBe("signal SIGKILL");
+    expect(startFailure("exited", "  \n")).toBe("exited: (no output)");
+    expect(startFailure("exited", "abcdef\n", 3)).toBe("exited: def");
   });
 });
 
