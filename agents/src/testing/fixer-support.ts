@@ -1,4 +1,5 @@
 /** Fakes for the Fixer and Judge tests: a fake `tirion`, a fake `gh`, a git repo and a fake shop. */
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -32,10 +33,13 @@ export const FIX_FILE = join("demo-shop", "src", "login-lockout.ts");
 
 /**
  * A fake `tirion`: `vortex status` answers from TIRION_FAKE_VORTEX; a `--prompt @file` run behaves
- * as TIRION_FAKE_MODE says (good, block-all, bad-then-good, ask, hang, fail) and prints result JSON.
+ * as TIRION_FAKE_MODE says (good, block-all, bad-then-good, ask, hang, slow, fail, tamper-config)
+ * and prints result JSON. Each run appends `start` and `end` lines (with its pid) to
+ * `<TIRION_FAKE_LOG>.events`, and a `concurrent` line when another fake run is still alive.
  */
 const FAKE_TIRION = String.raw`
-import { appendFileSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 const args = process.argv.slice(2);
 const log = process.env.TIRION_FAKE_LOG;
 if (log) appendFileSync(log, JSON.stringify({ args, cwd: process.cwd(), env: Object.keys(process.env).sort() }) + "\n");
@@ -44,6 +48,19 @@ if (args[0] === "vortex") {
   console.log(ready ? "Vortex is ready" : "Vortex is not set up");
   process.exit(ready ? 0 : 1);
 }
+const events = log ? log + ".events" : undefined;
+const marker = log ? log + ".running" : undefined;
+const event = (e) => {
+  if (events) appendFileSync(events, JSON.stringify({ ...e, pid: process.pid, t: Date.now() }) + "\n");
+};
+if (marker && existsSync(marker)) {
+  const other = Number(readFileSync(marker, "utf8"));
+  let alive = false;
+  try { process.kill(other, 0); alive = true; } catch (error) { alive = error.code === "EPERM"; }
+  if (alive && other !== process.pid) event({ event: "concurrent", other });
+}
+if (marker) writeFileSync(marker, String(process.pid));
+event({ event: "start" });
 const taskFile = args[args.indexOf("--prompt") + 1].slice(1);
 const task = readFileSync(taskFile, "utf8");
 const session = args[args.indexOf("--session-id") + 1];
@@ -53,17 +70,43 @@ if (mode === "bad-then-good") mode = retry ? "good" : "block-all";
 const result = (status, classification, code) => {
   console.log(JSON.stringify({ schema_version: 1, session_id: session, outcome: { status, reason: classification },
     exit_code: code, exit_classification: classification, cost: { total_usd: 0.25 } }));
+  event({ event: "end" });
+  if (marker) rmSync(marker, { force: true });
   process.exit(code);
+};
+const writeFix = () => {
+  mkdirSync("demo-shop/src", { recursive: true });
+  const shopMode = mode === "good" || mode === "slow" || mode === "tamper-config" ? "lockout" : mode;
+  writeFileSync("demo-shop/src/login-lockout.ts", "// MODE=" + shopMode + "\nexport const LOCKOUT = 5;\n");
 };
 if (mode === "ask") result("failed", "permission_fail", 1);
 if (mode === "fail") result("failed", "provider_error", 1);
 if (mode === "hang") setTimeout(() => result("completed", "success", 0), 600000);
+else if (mode === "slow")
+  setTimeout(() => { writeFix(); result("completed", "success", 0); }, Number(process.env.TIRION_FAKE_SLOW_MS ?? "4000"));
 else {
-  mkdirSync("demo-shop/src", { recursive: true });
-  writeFileSync("demo-shop/src/login-lockout.ts", "// MODE=" + (mode === "good" ? "lockout" : mode) + "\nexport const LOCKOUT = 5;\n");
+  writeFix();
+  if (mode === "tamper-config") execFileSync("git", ["config", "core.sshCommand", "echo tampered"]);
   result("completed", "success", 0);
 }
 `;
+
+/** One line of the fake Tirion's `.events` file. */
+export interface TirionEvent {
+  readonly event: "start" | "end" | "concurrent";
+  readonly pid: number;
+  readonly t: number;
+}
+
+export function tirionEvents(fixture: GitFixture): TirionEvent[] {
+  const path = `${fixture.tirionLog}.events`;
+  if (!existsSync(path)) return [];
+  return readFileSync(path, "utf8")
+    .trim()
+    .split("\n")
+    .filter((l) => l !== "")
+    .map((l) => JSON.parse(l) as TirionEvent);
+}
 
 export interface GitFixture {
   readonly repo: string;
@@ -117,40 +160,63 @@ export function commitsOn(fixture: GitFixture, branch: string): Promise<string> 
   return git(fixture.repo, "log", "--format=%s", `main..${branch}`);
 }
 
+export interface FakePr {
+  number: number;
+  url: string;
+  state: string;
+  head: string;
+  title: string;
+  body: string;
+  headRefOid: string;
+  isCrossRepository: boolean;
+}
+
 /** A fake `gh`: pull requests and checks kept in memory. `merge` is answered but recorded. */
 export class FakeGitHub {
-  readonly prs: {
-    number: number;
-    url: string;
-    state: string;
-    head: string;
-    title: string;
-    body: string;
-  }[] = [];
+  readonly prs: FakePr[] = [];
   checks: { name: string; state: string; bucket: string }[] = [
     { name: "SonarCloud Code Analysis", state: "SUCCESS", bucket: "pass" },
   ];
+  /** The commit a branch points at on the remote (what GitHub would show as the PR's head). */
+  shaOf: (branch: string) => string = () => "";
 
   handle(args: readonly string[]): { exitCode: number; stdout: string; stderr: string } {
     const flag = (name: string): string => args[args.indexOf(name) + 1] ?? "";
+    if (!args.includes("--repo"))
+      return { exitCode: 1, stdout: "", stderr: "fake gh: every call needs --repo" };
     if (args[0] === "pr" && args[1] === "list") {
-      const found = this.prs.filter((p) => p.head === flag("--head"));
+      const state = flag("--state").toUpperCase();
+      const found = this.prs.filter(
+        (p) => p.head === flag("--head") && (state === "ALL" || p.state === state),
+      );
       return {
         exitCode: 0,
-        stdout: JSON.stringify(found.map(({ number, url, state }) => ({ number, url, state }))),
+        stdout: JSON.stringify(
+          found.map(({ number, url, state: s, head, headRefOid, isCrossRepository }) => ({
+            number,
+            url,
+            state: s,
+            // "" in a seeded pull request: whatever the branch points at now.
+            headRefOid: headRefOid === "" ? this.shaOf(head) : headRefOid,
+            isCrossRepository,
+          })),
+        ),
         stderr: "",
       };
     }
     if (args[0] === "pr" && args[1] === "create") {
       const number = this.prs.length + 1;
       const url = `https://github.test/night-watch/pull/${String(number)}`;
+      const head = flag("--head");
       this.prs.push({
         number,
         url,
         state: "OPEN",
-        head: flag("--head"),
+        head,
         title: flag("--title"),
         body: readFileSync(flag("--body-file"), "utf8"),
+        headRefOid: this.shaOf(head),
+        isCrossRepository: false,
       });
       return { exitCode: 0, stdout: `${url}\n`, stderr: "" };
     }
@@ -235,6 +301,22 @@ export const fakeShopLauncher: ShopLauncher = async (worktree) => {
   };
 };
 
+/** The repository the fake `gh` pretends to be. */
+export const GITHUB_REPO = "night-watch-test/demo";
+
+/** The commit `branch` points at in the fixture's remote, or "" when it has none. */
+export function remoteSha(fixture: GitFixture, branch: string): string {
+  try {
+    return execFileSync("git", ["rev-parse", `refs/heads/${branch}`], {
+      cwd: fixture.remote,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "";
+  }
+}
+
 export function fixerConfig(
   fixture: GitFixture,
   overrides: Partial<FixerConfig> = {},
@@ -245,6 +327,8 @@ export function fixerConfig(
     timeoutSeconds: 60,
     maxRunsPerNight: 10,
     retries: 1,
+    requireVortex: true,
+    githubRepo: GITHUB_REPO,
     gitRemote: "origin",
     prBase: "main",
     repoDir: fixture.repo,
@@ -293,9 +377,13 @@ export function fixerHarness(
     graceSeconds?: number;
     journal?: OmegaDurableTaskJournalStore;
     lease?: LeaseOptions;
+    drain?: AbortSignal;
+    /** More variables for the fake Tirion (such as TIRION_FAKE_SLOW_MS). */
+    tirionEnv?: Record<string, string>;
   } = {},
 ): FixerHarness {
   const github = options.github ?? new FakeGitHub();
+  github.shaOf = (branch) => remoteSha(fixture, branch);
   const records = options.records ?? [];
   const exec = fakeExec(github, records);
   const logs: string[] = [];
@@ -306,13 +394,15 @@ export function fixerHarness(
     TIRION_FAKE_VORTEX: options.vortex ?? "ready",
     TIRION_FAKE_LOG: fixture.tirionLog,
     ANTHROPIC_API_KEY: "must-not-reach-tirion",
+    ...options.tirionEnv,
   };
   const deps: FixerDeps = {
     db,
     config: fixerConfig(fixture, options.config),
     exec,
     git: new Git(exec, process.env),
-    github: new GitHub(exec, process.env),
+    github: new GitHub(exec, GITHUB_REPO, process.env),
+    remoteUrl: fixture.remote,
     tirion: {
       command: process.execPath,
       commandArgs: [fixture.fakeTirion],
@@ -332,6 +422,7 @@ export function fixerHarness(
     log: (message) => logs.push(message),
     ...(options.journal === undefined ? {} : { journal: options.journal }),
     ...(options.lease === undefined ? {} : { lease: options.lease }),
+    ...(options.drain === undefined ? {} : { drain: options.drain }),
   };
   return { deps, github, records, logs };
 }

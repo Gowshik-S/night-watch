@@ -352,14 +352,18 @@ function summaryOf(detail: Detail): Detail {
   );
 }
 
-/** Tirion runs started since `sinceMs` (the per-night cap counts these). */
+/**
+ * Tirion processes started since `sinceMs` (the per-night cap counts these): every start of a
+ * `tirion-<n>` step, so a run resumed after a crash or a shutdown counts again.
+ */
 export function tirionRunsSince(db: Db, sinceMs: number): number {
-  const row = z
-    .object({ n: z.number() })
-    .parse(
-      db
-        .prepare("SELECT count(*) AS n FROM fix_steps WHERE kind = 'tirion' AND created_at_ms >= ?")
-        .get(sinceMs),
-    );
+  const row = z.object({ n: z.number() }).parse(
+    db
+      .prepare(
+        `SELECT count(*) AS n FROM events WHERE type = 'fix_step_starting' AND created_at_ms >= ?
+           AND json_extract(data, '$.step') LIKE 'tirion-%'`,
+      )
+      .get(sinceMs),
+  );
   return row.n;
 }

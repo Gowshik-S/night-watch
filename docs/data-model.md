@@ -56,6 +56,7 @@ Each piece of data has exactly **one** home. Omega knows where a workflow is; SQ
 | `decoy_keys` | Current and retired fake keys | Only one active at a time |
 | `trap_requests` | What trapped visitors sent the trap app, copied from `trap.jsonl`, with credentials redacted (by the trap and again on copy: credential headers, password-like query, form and JSON fields, decoy keys kept only as their key ID) | Never edited; its byte offset is saved in `log_cursor` in the same transaction; rows older than `NW_TRAP_RETENTION_HOURS` (24 by default) are deleted, with a `trap_requests_pruned` event (migration 9 dropped the no-delete trigger) |
 | `report_deliveries` | Each morning report delivery per night and channel (migration 8) | Recorded `starting`, then `sent` or `failed`; `(night_id, channel)` is `UNIQUE` |
+| `instance` | This database's random id, used in fix branch, worktree and Tirion session names (migration 11) | One row, created once, never changed |
 | `events` | Append-only history of everything above | Never updated or deleted |
 
 ## Running it in Docker

@@ -4,6 +4,7 @@ import { MIGRATION_007 } from "./migration-007-fix-workflows.js";
 import { MIGRATION_008_REPORT } from "./migration-008-report.js";
 import { MIGRATION_009_TRAP_RETENTION } from "./migration-009-trap-retention.js";
 import { MIGRATION_010_DECOY_KEY_PREFIX } from "./migration-010-decoy-key-prefix.js";
+import { MIGRATION_011_INSTANCE } from "./migration-011-instance.js";
 
 /**
  * Schema migrations, versioned in code and applied in order at start-up (see docs/data-model.md).
@@ -260,4 +261,6 @@ export const MIGRATIONS: readonly Migration[] = [
   MIGRATION_009_TRAP_RETENTION,
   // Review fix: a neutral decoy key prefix.
   MIGRATION_010_DECOY_KEY_PREFIX,
+  // Phase 6 review: the per-database id in fix branch, worktree and session names.
+  MIGRATION_011_INSTANCE,
 ];

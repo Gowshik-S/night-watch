@@ -5,10 +5,23 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [ -f .env ]; then
+# Settings come from NW_ENV_FILE (recommended: a file outside the repository) or ./.env. Tirion runs
+# with your user's file access, so a .env inside the repository is readable by the code it writes;
+# the Fixer passes git, gh, Tirion and the Judge's checks only the variables each needs.
+ENV_FILE="${NW_ENV_FILE:-.env}"
+case "$ENV_FILE" in
+  /*) ;;
+  *) ENV_FILE="./$ENV_FILE" ;;
+esac
+if [ -f "$ENV_FILE" ]; then
+  case "$(cd "$(dirname "$ENV_FILE")" && pwd)" in
+    "$PWD" | "$PWD"/*)
+      echo "night: $ENV_FILE is inside the repository Tirion works on; consider NW_ENV_FILE=<path outside it>" >&2
+      ;;
+  esac
   set -a
-  # shellcheck disable=SC1091
-  . ./.env
+  # shellcheck disable=SC1090
+  . "$ENV_FILE"
   set +a
 fi
 

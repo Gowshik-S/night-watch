@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readdirSync, symlinkSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { RequestLogLine } from "@night-watch/shared";
 import type { IncidentSignals } from "../sentinel/signals.js";
 import { tail, type Exec } from "./exec.js";
@@ -42,25 +43,40 @@ export interface JudgeDeps {
   readonly checks: readonly JudgeCheck[];
   readonly launchShop: ShopLauncher;
   readonly checkTimeoutMs: number;
-  /** The environment the checks run with: no secrets, offline-safe. */
+  /** The environment the checks run with; scrubbed again by `checkEnv`. */
   readonly env: NodeJS.ProcessEnv;
+  /** One deadline for the whole Judge (default: every check's timeout plus two). */
+  readonly deadlineMs?: number;
+  /** Each replay request's own limit (default 10 s). */
+  readonly requestTimeoutMs?: number;
 }
 
 export interface JudgeInput {
   readonly repoDir: string;
-  readonly worktree: string;
+  /** A clean detached checkout of the commit being judged (nothing ignored or uncommitted). */
+  readonly checkout: string;
   readonly spot: WeakSpot;
   readonly signals: IncidentSignals;
   readonly rush: readonly RequestLogLine[];
-  /** Files the branch changed since its base. */
+  /** Files the branch changed since its base, renames split into both paths. */
   readonly changedFiles: readonly string[];
+  /** Git-ignored files the fix left in the demo shop (never committed, so refused). */
+  readonly ignoredFiles?: readonly string[];
 }
 
-/** The checks' environment: PATH, HOME and temp folders only, so no secret reaches a test. */
-export function checkEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+/**
+ * The checks' environment: PATH, temp folders and the language only, HOME pointed at `home` (a
+ * throwaway folder, so no sign-in, npm token or git setting of this machine reaches a test). Pure.
+ */
+export function checkEnv(env: NodeJS.ProcessEnv, home?: string): NodeJS.ProcessEnv {
   const keep = ["PATH", "HOME", "TMPDIR", "TEMP", "TMP", "LANG"];
   const out: NodeJS.ProcessEnv = { CI: "1" };
   for (const key of keep) if (env[key] !== undefined) out[key] = env[key];
+  if (home !== undefined) {
+    out.HOME = home;
+    out.npm_config_cache = join(home, ".npm");
+    out.npm_config_update_notifier = "false";
+  }
   return out;
 }
 
@@ -70,51 +86,86 @@ export function outOfScope(files: readonly string[]): string[] {
 }
 
 /**
- * Gives the worktree a `node_modules` without installing anything: a real folder of links to the
- * main checkout's packages, except `@night-watch`, whose links point at the worktree's own
- * workspaces (so builds and tests use the fixed code). Returns how it was done.
+ * The scope check: the fix changed something, only inside the demo shop, and left no git-ignored
+ * file there (that file would be judged nowhere and never committed). Pure.
  */
-export function linkNodeModules(
+export function scopeCheck(
+  changed: readonly string[],
+  ignored: readonly string[] = [],
+): CheckResult {
+  const strays = outOfScope(changed);
+  if (changed.length === 0)
+    return { name: "scope", passed: false, summary: "the fix changed no files" };
+  if (strays.length > 0)
+    return {
+      name: "scope",
+      passed: false,
+      summary: `changed files outside ${FIX_SCOPE}: ${strays.join(", ")}`,
+    };
+  if (ignored.length > 0)
+    return {
+      name: "scope",
+      passed: false,
+      summary: `files in ${FIX_SCOPE} that git ignores, so they would not be committed: ${ignored.join(", ")}`,
+    };
+  return {
+    name: "scope",
+    passed: true,
+    summary: `${String(changed.length)} files in ${FIX_SCOPE}`,
+  };
+}
+
+/**
+ * Gives a checkout its own `node_modules`: a copy-on-write clone of the main checkout's (`cp -c` on
+ * APFS, `--reflink=auto` elsewhere), else a real copy, never links, so code in the checkout cannot
+ * change the real dependencies. The `@night-watch` links are relative, so in the clone they point
+ * at the checkout's own workspaces. Returns how it was done.
+ */
+export async function cloneNodeModules(
+  exec: Exec,
   repoDir: string,
-  worktree: string,
-): "present" | "linked" | "missing" {
-  const target = join(worktree, "node_modules");
+  checkout: string,
+  timeoutMs = 600_000,
+): Promise<"present" | "cloned" | "copied" | "missing"> {
+  const target = join(checkout, "node_modules");
   if (existsSync(target)) return "present";
   const source = join(repoDir, "node_modules");
   if (!existsSync(source)) return "missing";
-  mkdirSync(target);
-  for (const entry of readdirSync(source)) {
-    if (entry === "@night-watch" || entry === ".package-lock.json") continue;
-    symlinkSync(join(source, entry), join(target, entry));
-  }
-  const ours = join(source, "@night-watch");
-  if (existsSync(ours)) {
-    mkdirSync(join(target, "@night-watch"));
-    for (const name of readdirSync(ours)) {
-      const workspace = join(worktree, name);
-      if (existsSync(workspace))
-        symlinkSync(
-          relative(join(target, "@night-watch"), workspace),
-          join(target, "@night-watch", name),
-        );
-    }
-  }
-  return "linked";
+  const env = { PATH: process.env.PATH ?? "" };
+  const clone = process.platform === "darwin" ? ["-c", "-R"] : ["-R", "--reflink=auto"];
+  const cloned = await exec("cp", [...clone, source, target], { cwd: checkout, env, timeoutMs });
+  if (cloned.exitCode === 0) return "cloned";
+  rmSync(target, { recursive: true, force: true });
+  const copied = await exec("cp", ["-R", source, target], { cwd: checkout, env, timeoutMs });
+  if (copied.exitCode === 0) return "copied";
+  rmSync(target, { recursive: true, force: true });
+  throw new Error(`could not copy node_modules: ${tail(copied.stderr, 1000)}`);
 }
 
-/** Makes sure the worktree can build: links the main `node_modules`, or runs `npm ci` without one. */
-export async function prepareWorktree(
-  deps: Pick<JudgeDeps, "exec" | "env" | "checkTimeoutMs">,
+/** Makes sure the checkout can build: a clone of the main `node_modules`, or `npm ci` without one. */
+export async function prepareCheckout(
+  deps: Pick<JudgeDeps, "exec" | "checkTimeoutMs">,
+  env: NodeJS.ProcessEnv,
   repoDir: string,
-  worktree: string,
+  checkout: string,
+  signal?: AbortSignal,
 ): Promise<CheckResult> {
-  const how = linkNodeModules(repoDir, worktree);
-  if (how !== "missing")
-    return { name: "dependencies", passed: true, summary: `node_modules ${how}` };
+  try {
+    const how = await cloneNodeModules(deps.exec, repoDir, checkout, deps.checkTimeoutMs);
+    if (how !== "missing")
+      return { name: "dependencies", passed: true, summary: `node_modules ${how}` };
+  } catch (error) {
+    return {
+      name: "dependencies",
+      passed: false,
+      summary: error instanceof Error ? error.message : String(error),
+    };
+  }
   const result = await deps.exec("npm", ["ci"], {
-    cwd: worktree,
-    env: deps.env,
+    cwd: checkout,
+    env,
     timeoutMs: deps.checkTimeoutMs,
+    ...(signal === undefined ? {} : { signal }),
   });
   return {
     name: "dependencies",
@@ -123,7 +174,43 @@ export async function prepareWorktree(
   };
 }
 
-/** Runs the Judge's checks in order and stops at the first that fails. Plain code, no AI. */
+/** Replays the incident's attack against a running shop; passes when the shop now stops it. */
+export async function replayAttack(
+  replayer: Replayer,
+  spot: WeakSpot,
+  signals: IncidentSignals,
+): Promise<CheckResult> {
+  const plan = attackPlan(spot, signals);
+  await replayer.sequence(plan.setup);
+  const attack = attackStopped(await replayer.sequence(plan.attack));
+  return attack.stopped
+    ? { name: "attack replay", passed: true, summary: attack.summary }
+    : {
+        name: "attack replay",
+        passed: false,
+        summary: `the attack still gets through: ${attack.summary}`,
+      };
+}
+
+/** Replays the recorded student rush; passes when every student still gets through. */
+export async function replayRush(
+  replayer: Replayer,
+  rush: readonly RequestLogLine[],
+): Promise<CheckResult> {
+  const result = rushPassed(await replayer.byVisitor(rushPlan(rush)));
+  return result.passed
+    ? { name: "student rush replay", passed: true, summary: result.summary }
+    : {
+        name: "student rush replay",
+        passed: false,
+        summary: `the fix blocks real students: ${result.summary}`,
+      };
+}
+
+/**
+ * Runs the Judge's checks in order on a clean checkout and stops at the first that fails. Plain
+ * code, no AI. Everything shares one deadline; each check and each replay request has its own too.
+ */
 export async function judge(deps: JudgeDeps, input: JudgeInput): Promise<JudgeVerdict> {
   const results: CheckResult[] = [];
   const fail = (result: CheckResult, output: string): JudgeVerdict => {
@@ -135,81 +222,69 @@ export async function judge(deps: JudgeDeps, input: JudgeInput): Promise<JudgeVe
     };
   };
 
-  const strays = outOfScope(input.changedFiles);
-  if (input.changedFiles.length === 0)
-    return fail({ name: "scope", passed: false, summary: "the fix changed no files" }, "");
-  if (strays.length > 0)
-    return fail(
-      {
-        name: "scope",
-        passed: false,
-        summary: `changed files outside ${FIX_SCOPE}: ${strays.join(", ")}`,
-      },
-      "",
-    );
-  results.push({
-    name: "scope",
-    passed: true,
-    summary: `${String(input.changedFiles.length)} files in ${FIX_SCOPE}`,
-  });
+  const scope = scopeCheck(input.changedFiles, input.ignoredFiles);
+  if (!scope.passed) return fail(scope, "");
+  results.push(scope);
 
-  const prepared = await prepareWorktree(deps, input.repoDir, input.worktree);
-  if (!prepared.passed) return fail(prepared, "");
-  results.push(prepared);
-
-  for (const check of deps.checks) {
-    const run = await deps.exec(check.command, check.args, {
-      cwd: input.worktree,
-      env: deps.env,
-      timeoutMs: deps.checkTimeoutMs,
-    });
-    const passed = run.exitCode === 0 && !run.timedOut;
-    const summary = run.timedOut ? "timed out" : `exit ${String(run.exitCode)}`;
-    if (!passed)
-      return fail(
-        { name: check.name, passed, summary },
-        tail(`${run.stdout}\n${run.stderr}`, 6000),
-      );
-    results.push({ name: check.name, passed, summary });
-  }
-
-  let shop;
+  const deadline = AbortSignal.timeout(
+    deps.deadlineMs ?? deps.checkTimeoutMs * (deps.checks.length + 2),
+  );
+  const home = mkdtempSync(join(tmpdir(), "nw-judge-home-"));
+  const env = checkEnv(deps.env, home);
   try {
-    shop = await deps.launchShop(input.worktree);
-  } catch (error) {
-    return fail(
-      { name: "replay", passed: false, summary: "the fixed demo shop did not start" },
-      error instanceof Error ? error.message : String(error),
-    );
-  }
-  try {
-    const replayer = new Replayer(shop.url);
-    const plan = attackPlan(input.spot, input.signals);
-    await replayer.sequence(plan.setup);
-    const attack = attackStopped(await replayer.sequence(plan.attack));
-    if (!attack.stopped)
+    const prepared = await prepareCheckout(deps, env, input.repoDir, input.checkout, deadline);
+    if (!prepared.passed) return fail(prepared, "");
+    results.push(prepared);
+
+    for (const check of deps.checks) {
+      const run = await deps.exec(check.command, check.args, {
+        cwd: input.checkout,
+        env,
+        timeoutMs: deps.checkTimeoutMs,
+        signal: deadline,
+      });
+      const passed = run.exitCode === 0 && !run.timedOut && run.cancelled !== true;
+      let summary = `exit ${String(run.exitCode)}`;
+      if (run.timedOut) summary = "timed out";
+      else if (run.cancelled === true) summary = "the Judge ran out of time";
+      if (!passed)
+        return fail(
+          { name: check.name, passed, summary },
+          tail(`${run.stdout}\n${run.stderr}`, 6000),
+        );
+      results.push({ name: check.name, passed, summary });
+    }
+
+    let shop;
+    try {
+      shop = await deps.launchShop(input.checkout);
+    } catch (error) {
       return fail(
-        {
-          name: "attack replay",
-          passed: false,
-          summary: `the attack still gets through: ${attack.summary}`,
-        },
-        "",
+        { name: "replay", passed: false, summary: "the fixed demo shop did not start" },
+        error instanceof Error ? error.message : String(error),
       );
-    results.push({ name: "attack replay", passed: true, summary: attack.summary });
-    const rush = rushPassed(await replayer.byVisitor(rushPlan(input.rush)));
-    if (!rush.passed)
+    }
+    try {
+      const replayer = new Replayer(shop.url, {
+        signal: deadline,
+        requestTimeoutMs: deps.requestTimeoutMs ?? 10_000,
+      });
+      const attack = await replayAttack(replayer, input.spot, input.signals);
+      if (!attack.passed) return fail(attack, "");
+      results.push(attack);
+      const rush = await replayRush(replayer, input.rush);
+      if (!rush.passed) return fail(rush, "");
+      results.push(rush);
+    } catch (error) {
       return fail(
-        {
-          name: "student rush replay",
-          passed: false,
-          summary: `the fix blocks real students: ${rush.summary}`,
-        },
-        "",
+        { name: "replay", passed: false, summary: "a replay request failed or timed out" },
+        error instanceof Error ? error.message : String(error),
       );
-    results.push({ name: "student rush replay", passed: true, summary: rush.summary });
+    } finally {
+      await shop.close();
+    }
+    return { passed: true, results };
   } finally {
-    await shop.close();
+    rmSync(home, { recursive: true, force: true });
   }
-  return { passed: true, results };
 }

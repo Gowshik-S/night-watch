@@ -22,8 +22,9 @@ export const FIX_WORKFLOW_ID = "night-watch-fix";
  * The fix workflow's steps. Those with an external effect (the worktree, the Tirion run, commit,
  * push and pull request) are not marked idempotent: after a kill in the middle of one, Omega's
  * durable journal fails closed and the runner resumes it under a fresh journal run id, where the
- * step checks its `fix_steps` records and the real world before redoing anything. The Judge's
- * checks and the quality gate only read, so they simply run again.
+ * step checks its `fix_steps` records and the real world before redoing anything. The Judge is not
+ * idempotent either: it may start Tirion's retry, and it commits a snapshot and adds a worktree.
+ * The quality gate only reads, so it simply runs again.
  */
 const STEPS = [
   {
@@ -44,7 +45,7 @@ const STEPS = [
     id: "judge",
     tool: "nw_fix_judge",
     run: judgeStep,
-    idempotent: true,
+    idempotent: false,
     about: "plain-code checks and replays, one retry",
   },
   {

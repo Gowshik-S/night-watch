@@ -1,9 +1,17 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { inTransaction } from "../db/database.js";
 import { appendEvent, type NewEvent } from "../db/events.js";
-import { endFix, passingVerdict, type FixerDeps } from "./fixer.js";
+import {
+  assertGitConfigUnchanged,
+  endFix,
+  judgeStep,
+  passingVerdict,
+  stopLeftoverTirion,
+  type FixerDeps,
+} from "./fixer.js";
 import { gateFromChecks, type GateResult } from "./github.js";
+import { FIX_SCOPE, scopeCheck } from "./judge.js";
 import {
   finishStep,
   getStep,
@@ -68,38 +76,48 @@ Night Watch never merges. A person reviews and merges this pull request, or clos
 `;
 }
 
-/** Commit: reuses a commit already on the branch (Tirion's own, or one made before a crash). */
+/**
+ * Commit: exactly the tree the Judge checked. The scope is checked again right before committing,
+ * and the staged tree must equal the judged one; a commit already on the branch (Tirion's own, or
+ * one made before a crash) is reused only when its tree is the judged one too.
+ */
 async function commitStep(deps: FixerDeps, fix: Fix): Promise<Fix> {
   const step = startStep(deps.db, fix, "commit", "commit", {}, deps.now());
   if (step.status === "done") return fix;
   const { git, config } = deps;
+  const judged = passingVerdict(deps, fix)?.tree;
+  if (typeof judged !== "string") throw new Error("the passing Judge verdict names no tree");
+  await assertGitConfigUnchanged(deps, fix);
+  const scope = scopeCheck(
+    await git.filesSince(fix.worktree, config.prBase),
+    await git.ignoredFiles(fix.worktree, FIX_SCOPE),
+  );
+  if (!scope.passed) throw new Error(`scope check before committing: ${scope.summary}`);
   let sha: string;
   let reused = false;
-  if ((await git.changedFiles(fix.worktree)).length > 0)
+  if ((await git.changedFiles(fix.worktree)).length > 0) {
+    if ((await git.stagedTree(fix.worktree)) !== judged)
+      throw new Error("the worktree changed after the Judge checked it");
     sha = await git.commitAll(fix.worktree, commitMessage(fix));
-  else if ((await git.commitsAhead(fix.worktree, config.prBase)) > 0) {
+  } else if ((await git.commitsAhead(fix.worktree, config.prBase)) > 0) {
     sha = await git.head(fix.worktree);
     reused = true;
   } else throw new Error("nothing to commit on the fix branch");
-  finishStep(deps.db, fix, "commit", "done", { sha, reused }, deps.now());
+  if ((await git.treeOf(fix.worktree, sha)) !== judged)
+    throw new Error("the commit on the fix branch is not what the Judge checked");
+  finishStep(deps.db, fix, "commit", "done", { sha, reused, tree: judged }, deps.now());
   return updateFix(deps.db, fix.id, { commitSha: sha }, deps.now());
 }
 
-/** Push: skipped when the remote branch already has this commit. Never forced. */
-async function pushStep(deps: FixerDeps, fix: Fix): Promise<void> {
-  const step = startStep(
-    deps.db,
-    fix,
-    "push",
-    "push",
-    { remote: deps.config.gitRemote },
-    deps.now(),
-  );
-  if (step.status === "done") return;
-  const { git, config } = deps;
+/** Push to the remote URL recorded at start-up: skipped when it already has this commit. Never forced. */
+async function pushStep(deps: FixerDeps, fix: Fix): Promise<string> {
+  const url = deps.remoteUrl;
+  const step = startStep(deps.db, fix, "push", "push", { remote_url: url }, deps.now());
+  const { git } = deps;
   const head = await git.head(fix.worktree);
-  const remote = await git.remoteHead(fix.worktree, config.gitRemote, fix.branch);
-  if (remote !== head) await git.push(fix.worktree, config.gitRemote, fix.branch);
+  if (step.status === "done") return head;
+  const remote = await git.remoteHead(fix.worktree, url, fix.branch);
+  if (remote !== head) await git.push(fix.worktree, url, fix.branch);
   finishStep(
     deps.db,
     fix,
@@ -108,23 +126,28 @@ async function pushStep(deps: FixerDeps, fix: Fix): Promise<void> {
     { sha: head, already_there: remote === head },
     deps.now(),
   );
+  return head;
 }
 
-/** Pull request: an existing one for the branch is reused, so it is never opened twice. */
-async function prStep(deps: FixerDeps, fix: Fix): Promise<Fix> {
-  const step = startStep(deps.db, fix, "pr", "pr", { branch: fix.branch }, deps.now());
+/**
+ * Pull request: reused only when it is Night Watch's own (open, not from a fork, at the pushed
+ * commit), so it is never opened twice and never confused with someone else's.
+ */
+async function prStep(deps: FixerDeps, fix: Fix, sha: string): Promise<Fix> {
+  const step = startStep(deps.db, fix, "pr", "pr", { branch: fix.branch, sha }, deps.now());
   if (step.status === "done") return fix;
   const { github, config } = deps;
-  let pr = await github.findPr(fix.worktree, fix.branch);
+  let pr = await github.findPr(fix.worktree, fix.branch, sha);
   const reused = pr !== undefined;
   if (pr === undefined) {
     const dir = join(config.fixesDir, ".tasks");
     mkdirSync(dir, { recursive: true });
-    const bodyFile = join(dir, `incident-${String(fix.incidentId)}-pr.md`);
+    const bodyFile = join(dir, `${basename(fix.worktree)}-pr.md`);
     writeFileSync(bodyFile, prBody(deps, fix));
     pr = await github.createPr(fix.worktree, {
       base: config.prBase,
       branch: fix.branch,
+      sha,
       title: commitMessage(fix),
       bodyFile,
     });
@@ -147,17 +170,27 @@ async function prStep(deps: FixerDeps, fix: Fix): Promise<Fix> {
   return opened;
 }
 
-/** Step 4: commit, push and open the pull request, each checked against the real world first. */
+/**
+ * Step 4: commit, push and open the pull request, each checked against the real world first. A
+ * Judge (or Tirion run) a shutdown cut off is finished first.
+ */
 export async function publishStep(deps: FixerDeps, fixId: number): Promise<Fix> {
   let fix = requireFix(deps.db, fixId);
   if (fix.status !== "running" && fix.status !== "pr_open") return fix;
   if (getStep(deps.db, fix.id, "pr")?.status === "done") return fix;
-  if (passingVerdict(deps, fix) === undefined)
-    return endFix(deps, fix, "rejected", "no passing Judge verdict", "judge");
+  if (passingVerdict(deps, fix) === undefined) {
+    fix = await judgeStep(deps, fixId);
+    if (fix.status !== "running") return fix;
+    if (passingVerdict(deps, fix) === undefined) {
+      if (deps.drain?.aborted === true) return fix;
+      return endFix(deps, fix, "rejected", "no passing Judge verdict", "judge");
+    }
+  }
   try {
+    await stopLeftoverTirion(deps, fix);
     fix = await commitStep(deps, fix);
-    await pushStep(deps, fix);
-    return await prStep(deps, fix);
+    const sha = await pushStep(deps, fix);
+    return await prStep(deps, fix, sha);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     for (const key of ["commit", "push", "pr"]) {
@@ -174,21 +207,43 @@ export async function publishStep(deps: FixerDeps, fixId: number): Promise<Fix> 
   }
 }
 
+/** Waits `ms`, or less when the drain signal fires first. */
+function pauseUnlessDrained(deps: FixerDeps, ms: number): Promise<unknown> {
+  const { drain } = deps;
+  if (drain === undefined) return deps.sleep(ms);
+  if (drain.aborted) return Promise.resolve();
+  return Promise.race([
+    deps.sleep(ms),
+    new Promise((resolve) => {
+      drain.addEventListener("abort", resolve, { once: true });
+    }),
+  ]);
+}
+
 /**
  * Step 5: waits (bounded, polling) for the SonarQube check on the pull request and records the
- * quality gate. Never merges, whatever the result.
+ * quality gate. A failed gate ends the fix (`fix_failed`, stage `sonar`). A shutdown ends the wait
+ * without recording anything, so the wait resumes after restart. Never merges, whatever the result.
  */
 export async function gateStep(deps: FixerDeps, fixId: number): Promise<Fix> {
   const fix = requireFix(deps.db, fixId);
   if (fix.status !== "pr_open" || fix.qualityGate !== null) return fix;
   const { config } = deps;
+  const prNumber = getStep(deps.db, fix.id, "pr")?.detail.number;
   startStep(deps.db, fix, "quality_gate", "quality_gate", { check: config.sonarCheck }, deps.now());
   let gate: GateResult = { state: "pending", detail: "not checked (NW_JUDGE_GATE_WAIT_SECONDS=0)" };
   const deadline = deps.now() + config.gateWaitSeconds * 1000;
   while (config.gateWaitSeconds > 0) {
+    if (deps.drain?.aborted === true) {
+      deps.log("quality gate wait stopped at shutdown; it resumes after restart", {
+        incident: fix.incidentId,
+      });
+      return fix;
+    }
     try {
+      if (typeof prNumber !== "number") throw new Error("the pull request's number is unknown");
       const found = gateFromChecks(
-        await deps.github.checks(fix.worktree, fix.branch),
+        await deps.github.checks(config.repoDir, prNumber),
         config.sonarCheck,
       );
       if (found !== undefined) {
@@ -200,7 +255,7 @@ export async function gateStep(deps: FixerDeps, fixId: number): Promise<Fix> {
       gate = { state: "pending", detail: error instanceof Error ? error.message : String(error) };
     }
     if (deps.now() + config.gatePollSeconds * 1000 > deadline) break;
-    await deps.sleep(config.gatePollSeconds * 1000);
+    await pauseUnlessDrained(deps, config.gatePollSeconds * 1000);
   }
   const label = `${gate.state}: ${gate.detail}`;
   const nowMs = deps.now();
@@ -217,6 +272,14 @@ export async function gateStep(deps: FixerDeps, fixId: number): Promise<Fix> {
     return updateFix(deps.db, fix.id, { qualityGate: label }, nowMs);
   });
   deps.log("quality gate", { incident: fix.incidentId, state: gate.state });
+  if (gate.state === "failed")
+    return endFix(
+      deps,
+      gated,
+      "failed",
+      `the SonarQube quality gate failed: ${gate.detail}`.slice(0, 1500),
+      "sonar",
+    );
   return gated;
 }
 
