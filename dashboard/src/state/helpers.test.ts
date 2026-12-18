@@ -140,6 +140,19 @@ describe("nights", () => {
     expect(nightIdFor(Date.UTC(2026, 11, 18, 13))).toBe("2026-12-18");
   });
 
+  it("uses the same rules as the agents, time zone included", () => {
+    const kolkata = { timeZone: "Asia/Kolkata", cutoff: "12:00" };
+    expect(nightWindow("2026-12-17", kolkata)).toEqual({
+      nightId: "2026-12-17",
+      fromMs: Date.UTC(2026, 11, 17, 6, 30),
+      toMs: Date.UTC(2026, 11, 18, 6, 30),
+    });
+    expect(nightIdFor(Date.UTC(2026, 11, 17, 11, 30), kolkata)).toBe("2026-12-17");
+    expect(nightIdFor(Date.UTC(2026, 11, 17, 13), kolkata)).toBe("2026-12-17");
+    const newYork = { timeZone: "America/New_York", cutoff: "12:00" };
+    expect(nightWindow("2026-03-07", newYork)?.toMs).toBe(Date.UTC(2026, 2, 8, 16));
+  });
+
   it("rejects dates that do not exist", () => {
     expect(nightWindow("2026-02-30")).toBeNull();
     expect(nightWindow("yesterday")).toBeNull();

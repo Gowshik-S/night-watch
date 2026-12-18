@@ -88,6 +88,23 @@ export {
   secretValue,
 } from "./redact.js";
 export {
+  DAY_MS,
+  DEFAULT_NIGHT_RULES,
+  NIGHT_ID_PATTERN,
+  clockMinutes,
+  isNightId,
+  isTimeZone,
+  localClock,
+  localDateTime,
+  nightEndMs,
+  nightIdFor,
+  nightWindow,
+  readNightRules,
+  shiftNight,
+  type NightRules,
+  type NightWindow,
+} from "./night.js";
+export {
   DEFAULT_LOG_SEGMENTS_KEPT,
   DEFAULT_LOG_SEGMENT_BYTES,
   LOG_LINE_BUDGET_BYTES,

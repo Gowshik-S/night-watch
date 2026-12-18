@@ -4,6 +4,7 @@ import { silentLogger } from "../log.js";
 import {
   buildFixtureNight,
   FIXTURE_NIGHT,
+  FIXTURE_RULES,
   fixtureTruth,
   MIN,
   owner,
@@ -26,7 +27,7 @@ const NOW = T0 + 6 * 60 * MIN;
 function fixture() {
   const { db } = testDb();
   buildFixtureNight(db);
-  return { db, records: readNightRecords(db, nightWindow(FIXTURE_NIGHT)) };
+  return { db, records: readNightRecords(db, nightWindow(FIXTURE_NIGHT, FIXTURE_RULES)) };
 }
 
 describe("buildNightSummary from a fixture database", () => {
@@ -85,7 +86,7 @@ describe("buildNightSummary from a fixture database", () => {
     const s = buildNightSummary(fixture().records, undefined, NOW);
     expect(s.needs_you.map((n) => [n.kind, n.incident_id])).toEqual([["unclear", 5]]);
     expect(s.crash_resume.map((c) => c.text)).toEqual([
-      "Night Watch stopped without a clean shutdown around 02:21; started again at 02:30.",
+      "Night Watch stopped without a clean shutdown around 02:21 UTC; started again at 02:30 UTC.",
       "Incident #2 was at step 3 of 4 (respond).",
       "Picked up incident #2 again from step 3 of 4 (respond).",
       "The demo shop restarted; I put 0 limit(s) back.",
@@ -102,7 +103,11 @@ describe("buildNightSummary from a fixture database", () => {
     const { db } = testDb();
     seedIncident(db, { seenMs: T0 - 2 * 24 * 60 * MIN });
     buildFixtureNight(db);
-    const s = buildNightSummary(readNightRecords(db, nightWindow(FIXTURE_NIGHT)), undefined, NOW);
+    const s = buildNightSummary(
+      readNightRecords(db, nightWindow(FIXTURE_NIGHT, FIXTURE_RULES)),
+      undefined,
+      NOW,
+    );
     expect(s.totals.incidents).toBe(6);
   });
 
@@ -117,7 +122,11 @@ describe("buildNightSummary from a fixture database", () => {
       trapLine(T0 + 43 * MIN, "/etc/passwd 192.0.2.1"),
       trapLine(T0 - 2 * 24 * 60 * MIN, "/from-another-night"),
     ]);
-    const s = buildNightSummary(readNightRecords(db, nightWindow(FIXTURE_NIGHT)), undefined, NOW);
+    const s = buildNightSummary(
+      readNightRecords(db, nightWindow(FIXTURE_NIGHT, FIXTURE_RULES)),
+      undefined,
+      NOW,
+    );
     expect(s.needs_you.map((n) => n.kind)).toEqual([
       "pull_request",
       "fix_failed",
@@ -154,10 +163,14 @@ describe("buildNightSummary from a fixture database", () => {
     recordStop(db, owner(102), silentLogger, T0 + 100 * MIN);
     recordStartup(db, owner(103), silentLogger, T0 + 101 * MIN);
     recordStartup(db, owner(104), silentLogger, T0 + 110 * MIN);
-    const s = buildNightSummary(readNightRecords(db, nightWindow(FIXTURE_NIGHT)), undefined, NOW);
+    const s = buildNightSummary(
+      readNightRecords(db, nightWindow(FIXTURE_NIGHT, FIXTURE_RULES)),
+      undefined,
+      NOW,
+    );
     expect(s.crash_resume.map((c) => c.text).slice(4)).toEqual([
-      "Night Watch stopped cleanly around 03:40; started again at 03:41.",
-      "Night Watch stopped without a clean shutdown around 03:41; started again at 03:50.",
+      "Night Watch stopped cleanly around 03:40 UTC; started again at 03:41 UTC.",
+      "Night Watch stopped without a clean shutdown around 03:41 UTC; started again at 03:50 UTC.",
     ]);
   });
 });
@@ -200,7 +213,11 @@ describe("mistakes against the traffic truth file", () => {
         )
         .join("\n"),
     );
-    const s = buildNightSummary(readNightRecords(db, nightWindow(FIXTURE_NIGHT)), relabelled, NOW);
+    const s = buildNightSummary(
+      readNightRecords(db, nightWindow(FIXTURE_NIGHT, FIXTURE_RULES)),
+      relabelled,
+      NOW,
+    );
     expect(
       s.mistakes.items.find((m) => m.incident_id === 6 && m.kind === "wrong_verdict")?.text,
     ).toContain("nobody was slowed down");

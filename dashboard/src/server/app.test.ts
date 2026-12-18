@@ -204,6 +204,23 @@ describe("read-only API", () => {
     expect(one).toMatchObject({ morning: null });
   });
 
+  it("works nights out with the agents' time zone and cutoff", async () => {
+    // 17:00 and 18:30 IST on the same evening: one night in Asia/Kolkata, two with a UTC cutoff.
+    temp.insertEvent("incident_opened", { triggers: [] }, Date.UTC(2026, 11, 17, 11, 30), null);
+    temp.insertEvent("incident_opened", { triggers: [] }, Date.UTC(2026, 11, 17, 13), null);
+    const { app } = build({ night: { timeZone: "Asia/Kolkata", cutoff: "12:00" } });
+    const night = (await app.inject("/api/summary/2026-12-17")).json<{
+      window: { fromMs: number; toMs: number };
+      summary: { counters: { events: number } };
+    }>();
+    expect(night.summary.counters.events).toBe(2);
+    expect(night.window.fromMs).toBe(Date.UTC(2026, 11, 17, 6, 30));
+    const latest = (await app.inject("/api/summary/latest")).json<{
+      window: { nightId: string };
+    }>();
+    expect(latest.window.nightId).toBe("2026-12-17");
+  });
+
   it("adds the Reporter's summary.json for the night, masked, once it is written", async () => {
     const runsDir = mkdtempSync(join(tmpdir(), "nw-runs-"));
     try {

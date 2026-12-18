@@ -2,6 +2,7 @@
  * The read-only events API. Only GET routes exist (Fastify adds HEAD): there is no route that
  * writes anything, and the database is opened read-only (see reader.ts).
  */
+import type { NightRules } from "@night-watch/shared";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import { nightIdFor, nightWindow } from "../state/night.js";
 import { replay } from "../state/reducer.js";
@@ -41,6 +42,8 @@ export type AppConfig = Pick<
 > & {
   /** Where the Reporter's `<night-id>/summary.json` files are; null: never read one. */
   readonly runsDir: string | null;
+  /** Night time zone and cutoff, the agents' own (default 12:00 UTC). */
+  readonly night?: NightRules;
 };
 
 /** Headers every response carries (the SSE stream sets them itself). */
@@ -145,9 +148,9 @@ export function buildDashboardApp(
       if (nightId === "latest") {
         const latest = reader.latestEventId();
         const last = latest === null ? undefined : reader.events(latest - 1, 1)[0];
-        nightId = last === undefined ? "all" : nightIdFor(last.createdAtMs);
+        nightId = last === undefined ? "all" : nightIdFor(last.createdAtMs, config.night);
       }
-      const window = nightWindow(nightId);
+      const window = nightWindow(nightId, config.night);
       if (window === null) {
         reply.code(400);
         return { error: "invalid_night_id" };

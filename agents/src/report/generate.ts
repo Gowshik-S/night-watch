@@ -1,11 +1,16 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ModelProvider } from "@future-agi/omega-core";
 import type { Db } from "../db/database.js";
 import { appendEvent } from "../db/events.js";
-import { deliverOnce, type DeliveryChannel, type DeliveryOutcome } from "./delivery.js";
-import { nightWindow } from "./night.js";
+import {
+  deliverOnce,
+  type DeliveryChannel,
+  type DeliveryOutcome,
+  type RenderedReport,
+} from "./delivery.js";
+import { nightWindow, type NightRules } from "./night.js";
 import { readNightRecords } from "./records.js";
 import { writeReportText } from "./reporter-agent.js";
 import { buildNightSummary, type NightSummary } from "./summary.js";
@@ -18,6 +23,8 @@ export const SUMMARY_FILE = "summary.json";
 export interface GenerateOptions {
   readonly db: Db;
   readonly nightId: string;
+  /** Time zone and cutoff of a night (`NW_TIMEZONE`, `NW_NIGHT_CUTOFF`). */
+  readonly rules: NightRules;
   readonly runsDir: string;
   readonly truthDir?: string | undefined;
   readonly provider?: ModelProvider | undefined;
@@ -26,6 +33,8 @@ export interface GenerateOptions {
   /** Channels beyond the file, each sent at most once per night. */
   readonly channels?: readonly DeliveryChannel[];
   readonly now?: () => number;
+  /** Shutdown: the model call and any send stop cleanly. */
+  readonly signal?: AbortSignal | undefined;
 }
 
 export interface GeneratedReport {
@@ -44,14 +53,35 @@ export function writeAtomic(path: string, text: string): void {
   renameSync(temp, path);
 }
 
+export function reportPaths(runsDir: string, nightId: string) {
+  const dir = join(runsDir, nightId);
+  return { dir, reportPath: join(dir, REPORT_FILE), summaryPath: join(dir, SUMMARY_FILE) };
+}
+
+const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
+
+async function deliverAll(
+  db: Db,
+  channels: readonly DeliveryChannel[],
+  report: RenderedReport,
+  now: () => number,
+  signal: AbortSignal | undefined,
+): Promise<DeliveryOutcome[]> {
+  const deliveries: DeliveryOutcome[] = [];
+  for (const channel of channels)
+    deliveries.push(await deliverOnce(db, channel, report, now, { signal }));
+  return deliveries;
+}
+
 /**
  * Builds the night's summary, has the Reporter (or the template) write it up, writes
- * `runs/<night>/morning-report.md` and `summary.json` (overwritten each time) and delivers it
- * through the other channels at most once each. Safe to run twice.
+ * `runs/<night>/morning-report.md` and `summary.json` (overwritten each time), records
+ * `report_written` only once both files are in place, and delivers it through the other channels
+ * at most once each. Safe to run twice.
  */
 export async function generateMorningReport(options: GenerateOptions): Promise<GeneratedReport> {
   const now = options.now ?? Date.now;
-  const window = nightWindow(options.nightId);
+  const window = nightWindow(options.nightId, options.rules);
   const records = readNightRecords(options.db, window);
   const summary = buildNightSummary(records, readTruth(options.truthDir), now());
   const { text, writer } = await writeReportText(summary, {
@@ -60,15 +90,14 @@ export async function generateMorningReport(options: GenerateOptions): Promise<G
     disabledReason: options.disabledReason,
     maxCalls: options.maxModelCalls,
     now,
+    signal: options.signal,
   });
   const markdown = renderMarkdown(summary, text, writer);
-  const dir = join(options.runsDir, options.nightId);
+  const { dir, reportPath, summaryPath } = reportPaths(options.runsDir, options.nightId);
   mkdirSync(dir, { recursive: true });
-  const reportPath = join(dir, REPORT_FILE);
-  const summaryPath = join(dir, SUMMARY_FILE);
   writeAtomic(summaryPath, `${JSON.stringify(summary, null, 2)}\n`);
   writeAtomic(reportPath, markdown);
-  const sha256 = createHash("sha256").update(markdown).digest("hex");
+  const hash = sha256(markdown);
   appendEvent(
     options.db,
     {
@@ -77,7 +106,7 @@ export async function generateMorningReport(options: GenerateOptions): Promise<G
         night_id: options.nightId,
         path: reportPath,
         writer: writer.kind,
-        report_sha256: sha256,
+        report_sha256: hash,
         blocked_requests: summary.cost_saved.blocked_requests,
         trapped_requests: summary.cost_saved.trapped_requests,
         compute_seconds_saved: summary.cost_saved.compute_seconds,
@@ -86,16 +115,63 @@ export async function generateMorningReport(options: GenerateOptions): Promise<G
     },
     now(),
   );
-  const rendered = {
+  const rendered: RenderedReport = {
     nightId: options.nightId,
-    headline: text.headline,
+    headline: headlineOf(markdown),
     markdown,
     summary,
     reportPath,
-    sha256,
+    sha256: hash,
   };
-  const deliveries: DeliveryOutcome[] = [];
-  for (const channel of options.channels ?? [])
-    deliveries.push(await deliverOnce(options.db, channel, rendered, now));
+  const deliveries = await deliverAll(
+    options.db,
+    options.channels ?? [],
+    rendered,
+    now,
+    options.signal,
+  );
   return { reportPath, summaryPath, summary, markdown, writer, deliveries };
+}
+
+/** The headline line of a written report (`**...**`). */
+export function headlineOf(markdown: string): string {
+  return /^\*\*(.+)\*\*$/m.exec(markdown)?.[1] ?? "";
+}
+
+export interface RedeliverOptions {
+  readonly db: Db;
+  readonly nightId: string;
+  readonly runsDir: string;
+  readonly channels: readonly DeliveryChannel[];
+  readonly now?: () => number;
+  readonly signal?: AbortSignal | undefined;
+}
+
+/**
+ * Delivers an already written report again from its files (no new summary, no model call), for
+ * deliveries that failed, never happened (a crash after the file was written) or were left
+ * uncertain. Undefined when the files are missing.
+ */
+export async function redeliverReport(
+  options: RedeliverOptions,
+): Promise<DeliveryOutcome[] | undefined> {
+  const { reportPath, summaryPath } = reportPaths(options.runsDir, options.nightId);
+  if (!existsSync(reportPath) || !existsSync(summaryPath)) return undefined;
+  const markdown = readFileSync(reportPath, "utf8");
+  const summary = JSON.parse(readFileSync(summaryPath, "utf8")) as NightSummary;
+  const rendered: RenderedReport = {
+    nightId: options.nightId,
+    headline: headlineOf(markdown),
+    markdown,
+    summary,
+    reportPath,
+    sha256: sha256(markdown),
+  };
+  return deliverAll(
+    options.db,
+    options.channels,
+    rendered,
+    options.now ?? Date.now,
+    options.signal,
+  );
 }

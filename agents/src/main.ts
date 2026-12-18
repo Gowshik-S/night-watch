@@ -7,7 +7,8 @@ import { startFixer } from "./fixer/start.js";
 import { nightId, nightLogger, nightLogPath, recordStartup, recordStop } from "./lifecycle.js";
 import { jsonLogger, type Logger } from "./loop.js";
 import { readReportConfig } from "./report/config.js";
-import { NightEndWatcher } from "./report/trigger.js";
+import { isNightId, reportNightId } from "./report/night.js";
+import { NightEndWatcher, triggerWarning } from "./report/trigger.js";
 
 export interface RunningAgents {
   readonly server: Server;
@@ -44,10 +45,8 @@ export async function start(
 ): Promise<RunningAgents> {
   const config = readAgentsConfig(env);
   const reportConfig = readReportConfig(env);
-  const logger = nightLogger(
-    baseLogger,
-    nightLogPath(config.runsDir, config.nightId ?? nightId(Date.now())),
-  );
+  const logNight = config.nightId ?? nightId(Date.now(), reportConfig.night);
+  const logger = nightLogger(baseLogger, nightLogPath(config.runsDir, logNight));
   const controller = new AbortController();
   const app = (hooks.createApp ?? createNightWatchApp)({
     config,
@@ -87,7 +86,10 @@ export async function start(
     );
 
   // Phase 7: write the morning report once the night ends (restarts are in process_started).
-  const reportNight = nightId(Date.now());
+  // NW_NIGHT_ID set to a date fixes the report's night too; any other value only names the log.
+  const fixedNight =
+    config.nightId !== undefined && isNightId(config.nightId) ? config.nightId : undefined;
+  const reportNight = reportNightId(config.nightId, Date.now(), reportConfig.night);
   const reportModel = modelFromConfig(config);
   const watcher = new NightEndWatcher({
     db: app.db,
@@ -95,9 +97,18 @@ export async function start(
     provider: reportModel.provider,
     disabledReason: reportModel.reason,
     logger,
+    fixedNight,
   });
   watcher.start();
-  logger.info("night", { night: reportNight, night_end: reportConfig.nightEnd ?? null });
+  logger.info("night", {
+    night: reportNight,
+    log_folder: logNight,
+    time_zone: reportConfig.night.timeZone,
+    cutoff: reportConfig.night.cutoff,
+    night_end: reportConfig.nightEnd ?? null,
+  });
+  const warning = triggerWarning(reportConfig);
+  if (warning !== undefined) logger.error(`warning: ${warning}`);
 
   const exit = hooks.exit ?? ((code: number) => process.exit(code));
   const done = app.nightWatch.run(config.pollMs, controller.signal).then(
@@ -125,9 +136,11 @@ export async function start(
       for (const signal of SIGNALS) process.off(signal, onSignal);
       logger.info("stopping: running workflows finish their current step, then pause");
       controller.abort();
+      // Stopped first, in parallel: a report send in progress aborts cleanly at once.
+      const watcherStopped = watcher.stop();
       await done;
       await fixer.done;
-      await watcher.stop();
+      await watcherStopped;
       recordStop(app.db, app.lease.owner, logger, Date.now());
       app.close();
       await new Promise<void>((resolve) =>

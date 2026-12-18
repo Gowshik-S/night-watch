@@ -1,4 +1,4 @@
-import { readPort } from "@night-watch/shared";
+import { readNightRules, readPort, type NightRules } from "@night-watch/shared";
 
 export const DEFAULT_PORT = 3003;
 export const DEFAULT_DB_PATH = "data/night-watch.db";
@@ -20,6 +20,8 @@ export interface DashboardConfig {
   readonly dbPath: string;
   /** The agents' run folder, read for the Reporter's summary.json. */
   readonly runsDir: string;
+  /** Night time zone and cutoff (`NW_TIMEZONE`, `NW_NIGHT_CUTOFF`), the same as the agents'. */
+  readonly night: NightRules;
   /** Folder with the built screen; null serves the API only. */
   readonly webDir: string | null;
   readonly devOrigin: string | null;
@@ -60,6 +62,7 @@ export function readDashboardConfig(
     port: readPort(env, DEFAULT_PORT),
     dbPath: optional(env, "NW_DB_PATH") ?? DEFAULT_DB_PATH,
     runsDir: optional(env, "NW_RUNS_DIR") ?? DEFAULT_RUNS_DIR,
+    night: readNightRules(env),
     webDir: optional(env, "NW_DASHBOARD_WEB_DIR") ?? defaultWebDir,
     devOrigin,
     pollMs: positiveInt(env, "NW_DASHBOARD_POLL_MS", 500, 50),

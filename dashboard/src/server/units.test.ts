@@ -20,12 +20,20 @@ describe("config", () => {
       port: 3003,
       dbPath: "data/night-watch.db",
       runsDir: "runs",
+      night: { timeZone: "UTC", cutoff: "12:00" },
       webDir: "/web",
       devOrigin: null,
       pollMs: 500,
       heartbeatMs: 15_000,
       maxClients: 20,
     });
+  });
+
+  it("reads the agents' night time zone and cutoff", () => {
+    expect(
+      readDashboardConfig({ NW_TIMEZONE: "Asia/Kolkata", NW_NIGHT_CUTOFF: "18:00" }).night,
+    ).toEqual({ timeZone: "Asia/Kolkata", cutoff: "18:00" });
+    expect(() => readDashboardConfig({ NW_TIMEZONE: "Atlantis/Capital" })).toThrow(/NW_TIMEZONE/);
   });
 
   it("reads overrides", () => {

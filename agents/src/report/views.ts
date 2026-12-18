@@ -68,14 +68,15 @@ export function longestLimitSeconds(
 export interface FixView {
   readonly incidentId: number;
   readonly status: FixStatus;
-  /** Only a well-formed https link; anything else is left out of the report. */
+  /** Only a GitHub pull request link; anything else is left out of the report. */
   readonly prUrl: string | undefined;
   readonly costUsd: number | undefined;
   readonly tirionRuns: number;
   readonly problem: string | undefined;
 }
 
-const PR_URL = /^https:\/\/[A-Za-z0-9.-]+\/[A-Za-z0-9._~/-]+$/;
+/** A pull request on github.com, nothing else: the link is sent to Discord and the report. */
+export const PR_URL = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/\d+$/;
 
 /** Fix statuses that leave the weak spot open: the Judge said no, it failed, or never ran. */
 export const FIX_NOT_DONE: readonly FixStatus[] = ["rejected", "failed", "skipped"];

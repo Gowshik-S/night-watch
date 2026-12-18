@@ -4,7 +4,7 @@ import { readAgentsConfig } from "../config/env.js";
 import { openDatabase } from "../db/database.js";
 import { readReportConfig } from "./config.js";
 import { generateMorningReport } from "./generate.js";
-import { isNightId, nightIdFor } from "./night.js";
+import { isNightId, reportNightId } from "./night.js";
 import { reportChannels } from "./trigger.js";
 
 export interface CliIo {
@@ -24,7 +24,10 @@ export async function reportCli(
   io: CliIo,
   now: () => number = Date.now,
 ): Promise<number> {
-  let nightId = nightIdFor(now());
+  const agents = readAgentsConfig(env);
+  const config = readReportConfig(env);
+  // NW_NIGHT_ID names the night when it is a date, the same night the run log folder uses.
+  let nightId = reportNightId(agents.nightId, now(), config.night);
   let useModel = true;
   let deliver = true;
   for (let i = 0; i < args.length; i += 1) {
@@ -44,8 +47,6 @@ export async function reportCli(
     io.err(`not a night id: ${nightId}\n${USAGE}`);
     return 2;
   }
-  const agents = readAgentsConfig(env);
-  const config = readReportConfig(env);
   const model = useModel
     ? modelFromConfig(agents)
     : { provider: undefined, reason: "--no-model was given" };
@@ -54,6 +55,7 @@ export async function reportCli(
     const report = await generateMorningReport({
       db,
       nightId,
+      rules: config.night,
       runsDir: config.runsDir,
       truthDir: config.truthDir,
       provider: model.provider,

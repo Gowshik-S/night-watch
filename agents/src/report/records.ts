@@ -48,7 +48,7 @@ export interface NightRecords {
   readonly traffic: readonly VisitorTraffic[];
   /** The fixes (phase 6) of the night's incidents. */
   readonly fixes: readonly Fix[];
-  /** The decoy keys (phase 5); the database holds one night, so these are the night's keys. */
+  /** The decoy keys (phase 5) issued or rotated during the night (`decoy_key_rotated` events). */
   readonly decoyKeys: readonly DecoyKeyRecord[];
   /** What trapped visitors sent the trap app during the night (phase 5, `trap_requests`). */
   readonly trapRequests: readonly TrapRequest[];
@@ -173,7 +173,15 @@ export function readNightRecords(db: Db, window: NightWindow): NightRecords {
     .map((id) => getIncident(db, id))
     .filter((incident): incident is Incident => incident !== undefined);
   const decisions = incidents.flatMap((incident) => listDecisions(db, incident.id));
-  const actions = incidents.flatMap((incident) => listActions(db, { incidentId: incident.id }));
+  // Only actions the night's events touched: an incident carried over from an earlier night keeps
+  // that night's limits there.
+  const touched = new Set(events.flatMap((e) => (e.actionId === null ? [] : [e.actionId])));
+  const actions = incidents
+    .flatMap((incident) => listActions(db, { incidentId: incident.id }))
+    .filter((action) => touched.has(action.actionId));
+  const rotated = new Set(
+    events.filter((e) => e.type === "decoy_key_rotated").map((e) => e.actionId),
+  );
   return {
     window,
     incidents,
@@ -182,7 +190,7 @@ export function readNightRecords(db: Db, window: NightWindow): NightRecords {
     events,
     traffic: readTraffic(db, window),
     fixes: listFixes(db).filter((fix) => ids.has(fix.incidentId)),
-    decoyKeys: listDecoyKeys(db),
+    decoyKeys: listDecoyKeys(db).filter((key) => rotated.has(key.actionId)),
     trapRequests: nightTrapRequests(db, window),
   };
 }

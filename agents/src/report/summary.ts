@@ -1,7 +1,7 @@
 import { COMMANDER_ACTIONS, VERDICTS, isBlocking } from "@night-watch/shared";
 import { estimateCostSaved, type CostSaved } from "./cost.js";
 import { findMistakes, type MistakeReport } from "./mistakes.js";
-import { clock } from "./night.js";
+import { clock, zonedDateTime } from "./night.js";
 import { maskAddresses, preview, safeText } from "./privacy.js";
 import type { NightRecords } from "./records.js";
 import {
@@ -12,7 +12,7 @@ import {
   type NeedsYou,
   type NightCosts,
 } from "./sections.js";
-import type { TruthData } from "./truth.js";
+import { truthForWindow, type TruthData } from "./truth.js";
 import {
   appliedLimits,
   fixViews,
@@ -23,7 +23,7 @@ import {
 
 export interface TimelineEntry {
   readonly incident_id: number;
-  /** `HH:MM` UTC, from the log time the incident was first seen. */
+  /** `HH:MM` in the summary's `time_zone`, from the log time the incident was first seen. */
   readonly time: string;
   /** Masked address or a short visitor id preview. */
   readonly subject: string;
@@ -38,7 +38,15 @@ export interface TimelineEntry {
 
 export interface NightSummary {
   readonly night_id: string;
-  readonly window: { readonly start: string; readonly end: string };
+  readonly window: {
+    readonly start: string;
+    readonly end: string;
+    /** `YYYY-MM-DD HH:MM` in `time_zone`. */
+    readonly local_start: string;
+    readonly local_end: string;
+  };
+  /** IANA zone every `HH:MM` in the summary is written in (`NW_TIMEZONE`). */
+  readonly time_zone: string;
   readonly generated_at: string;
   readonly headline_facts: {
     readonly attacks_stopped: number;
@@ -95,7 +103,8 @@ function result(view: IncidentView, records: NightRecords, nowMs: number): strin
   if (limits.length > 0) {
     const seconds = longestLimitSeconds(view, limits, records.events, nowMs);
     const what = latest.finalAction === "trap" ? "trapped" : "slowed down";
-    return `${String(limits.length)} visitor(s) ${what} for up to ${String(seconds)} s${failed.length > 0 ? `, ${String(failed.length)} failed` : ""}`;
+    const visitors = new Set(limits.map((a) => a.target)).size;
+    return `${String(visitors)} visitor(s) ${what} for up to ${String(seconds)} s${failed.length > 0 ? `, ${String(failed.length)} failed` : ""}`;
   }
   if (failed.length > 0) return `limit failed: ${safeText(failed[0]?.error ?? "no reason", 80)}`;
   const byAction: Record<string, string> = {
@@ -117,7 +126,7 @@ function timeline(
 ): TimelineEntry[] {
   return views.slice(0, MAX_TIMELINE).map((view) => ({
     incident_id: view.incident.id,
-    time: clock(view.incident.firstSeenMs),
+    time: clock(view.incident.firstSeenMs, records.window.rules.timeZone),
     subject: subjectLabel(view),
     subject_kind: view.incident.subjectKind,
     verdict: view.latest?.analysis.verdict ?? "undecided",
@@ -172,11 +181,14 @@ function trap(records: NightRecords, views: readonly IncidentView[]): NightSumma
  */
 export function buildNightSummary(
   records: NightRecords,
-  truth: TruthData | undefined,
+  fullTruth: TruthData | undefined,
   nowMs: number,
 ): NightSummary {
+  // Only the night's own waves: another night's traffic must not score this one.
+  const truth = fullTruth === undefined ? undefined : truthForWindow(fullTruth, records.window);
   const views = incidentViews(records);
   const endMs = Math.min(nowMs, records.window.endMs);
+  const zone = records.window.rules.timeZone;
   const mistakes = findMistakes(records, truth, endMs);
   const needs = needsYou(records, views);
   const verdicts = views.map((v) => v.latest?.analysis.verdict ?? "undecided");
@@ -193,7 +205,10 @@ export function buildNightSummary(
     window: {
       start: new Date(records.window.startMs).toISOString(),
       end: new Date(records.window.endMs).toISOString(),
+      local_start: zonedDateTime(records.window.startMs, zone),
+      local_end: zonedDateTime(records.window.endMs, zone),
     },
+    time_zone: zone,
     generated_at: new Date(nowMs).toISOString(),
     headline_facts: {
       attacks_stopped: attacksStopped,

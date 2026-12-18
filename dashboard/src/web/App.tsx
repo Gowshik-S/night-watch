@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { summarize } from "../state/summary.js";
-import { nightIdFor } from "../state/night.js";
 import { LiveView } from "./components/LiveView.js";
 import { SummaryView } from "./components/SummaryView.js";
 import { useDashboard, useNow, useSummary, type Connection } from "./use-dashboard.js";
@@ -34,10 +33,9 @@ export function App() {
   const route = useRoute();
   const { state, connection } = useDashboard();
   const nowMs = useNow();
-  const remote = useSummary(state.lastEventMs);
-  const summary =
-    remote?.summary ??
-    summarize(state, state.lastEventMs === null ? "all" : nightIdFor(state.lastEventMs));
+  const remote = useSummary();
+  // Until the server answers, the summary covers every event the screen has (`all`).
+  const summary = remote?.summary ?? summarize(state, "all");
   const morning = remote?.morning ?? null;
   return (
     <div className="app">
