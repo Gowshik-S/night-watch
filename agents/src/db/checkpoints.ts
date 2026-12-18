@@ -1,6 +1,7 @@
 import type { AgentWorkflowCheckpoint } from "@future-agi/omega-core";
 import { z } from "zod";
 import { inTransaction, type Db } from "./database.js";
+import { INCIDENT_WORKFLOW, type WorkflowKind } from "./workflow-kinds.js";
 
 /**
  * The latest checkpoint of each incident's workflow (Omega's "save checkpoints to your own store").
@@ -72,33 +73,50 @@ function toRow(raw: unknown): WorkflowRow {
   };
 }
 
-const SELECT = `SELECT incident_id, run_no, journal_run_id, workflow_run_id, status, phase, superstep,
-  next_step, checkpoint, saved_count FROM workflow_checkpoints`;
+const select = (kind: WorkflowKind): string =>
+  `SELECT incident_id, run_no, journal_run_id, workflow_run_id, status, phase, superstep,
+  next_step, checkpoint, saved_count FROM ${kind.checkpointTable}`;
 
-/** The journal run id of an incident's nth workflow run. */
-export function journalRunIdFor(incidentId: number, runNo: number): string {
-  return `nw-incident-${String(incidentId)}-run-${String(runNo)}`;
+/** The journal run id of an incident's nth workflow run (of that kind). */
+export function journalRunIdFor(
+  incidentId: number,
+  runNo: number,
+  kind: WorkflowKind = INCIDENT_WORKFLOW,
+): string {
+  return `${kind.journalPrefix}-${String(incidentId)}-run-${String(runNo)}`;
 }
 
-export function getWorkflow(db: Db, incidentId: number): WorkflowRow | undefined {
-  const raw = db.prepare(`${SELECT} WHERE incident_id = ?`).get(incidentId);
+export function getWorkflow(
+  db: Db,
+  incidentId: number,
+  kind: WorkflowKind = INCIDENT_WORKFLOW,
+): WorkflowRow | undefined {
+  const raw = db.prepare(`${select(kind)} WHERE incident_id = ?`).get(incidentId);
   return raw === undefined ? undefined : toRow(raw);
 }
 
 /** Workflows a restart must resume, oldest incident first. */
-export function unfinishedWorkflows(db: Db): WorkflowRow[] {
-  return db.prepare(`${SELECT} WHERE status = 'running' ORDER BY incident_id`).all().map(toRow);
+export function unfinishedWorkflows(db: Db, kind: WorkflowKind = INCIDENT_WORKFLOW): WorkflowRow[] {
+  return db
+    .prepare(`${select(kind)} WHERE status = 'running' ORDER BY incident_id`)
+    .all()
+    .map(toRow);
 }
 
 /**
  * Starts a fresh workflow run for an incident: a new run number and journal run id, no checkpoint
  * yet. Written before the run starts, so a crash before its first checkpoint is still noticed.
  */
-export function beginWorkflowRun(db: Db, incidentId: number, nowMs: number): WorkflowRow {
+export function beginWorkflowRun(
+  db: Db,
+  incidentId: number,
+  nowMs: number,
+  kind: WorkflowKind = INCIDENT_WORKFLOW,
+): WorkflowRow {
   return inTransaction(db, () => {
-    const runNo = (getWorkflow(db, incidentId)?.runNo ?? 0) + 1;
+    const runNo = (getWorkflow(db, incidentId, kind)?.runNo ?? 0) + 1;
     db.prepare(
-      `INSERT INTO workflow_checkpoints (incident_id, run_no, journal_run_id, status, updated_at)
+      `INSERT INTO ${kind.checkpointTable} (incident_id, run_no, journal_run_id, status, updated_at)
        VALUES (:id, :run, :journal, 'running', :at)
        ON CONFLICT (incident_id) DO UPDATE SET run_no = :run, journal_run_id = :journal,
          workflow_run_id = NULL, status = 'running', phase = NULL, superstep = NULL,
@@ -106,10 +124,10 @@ export function beginWorkflowRun(db: Db, incidentId: number, nowMs: number): Wor
     ).run({
       id: incidentId,
       run: runNo,
-      journal: journalRunIdFor(incidentId, runNo),
+      journal: journalRunIdFor(incidentId, runNo, kind),
       at: new Date(nowMs).toISOString(),
     });
-    const saved = getWorkflow(db, incidentId);
+    const saved = getWorkflow(db, incidentId, kind);
     if (saved === undefined) throw new Error(`workflow row ${String(incidentId)} vanished`);
     return saved;
   });
@@ -127,17 +145,18 @@ export function saveCheckpoint(
   workflowRunId: string,
   checkpoint: AgentWorkflowCheckpoint,
   nowMs: number,
+  kind: WorkflowKind = INCIDENT_WORKFLOW,
 ): void {
   const at = new Date(nowMs).toISOString();
   if (checkpoint.phase === "finished" || checkpoint.phase === "failed") {
     db.prepare(
-      `UPDATE workflow_checkpoints SET status = CASE WHEN ? = 'finished' THEN 'finished' ELSE status END,
+      `UPDATE ${kind.checkpointTable} SET status = CASE WHEN ? = 'finished' THEN 'finished' ELSE status END,
          phase = ?, workflow_run_id = ?, updated_at = ? WHERE incident_id = ?`,
     ).run(checkpoint.phase, checkpoint.phase, workflowRunId, at, incidentId);
     return;
   }
   db.prepare(
-    `UPDATE workflow_checkpoints SET workflow_run_id = ?, phase = ?, superstep = ?, next_step = ?,
+    `UPDATE ${kind.checkpointTable} SET workflow_run_id = ?, phase = ?, superstep = ?, next_step = ?,
        checkpoint = ?, saved_count = saved_count + 1, updated_at = ?
      WHERE incident_id = ?`,
   ).run(
@@ -158,9 +177,10 @@ export function setWorkflowStatus(
   status: WorkflowStatus,
   nowMs: number,
   journalRunId?: string,
+  kind: WorkflowKind = INCIDENT_WORKFLOW,
 ): void {
   db.prepare(
-    `UPDATE workflow_checkpoints SET status = ?, journal_run_id = coalesce(?, journal_run_id),
+    `UPDATE ${kind.checkpointTable} SET status = ?, journal_run_id = coalesce(?, journal_run_id),
        updated_at = ? WHERE incident_id = ?`,
   ).run(status, journalRunId ?? null, new Date(nowMs).toISOString(), incidentId);
 }

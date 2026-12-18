@@ -99,6 +99,24 @@ scanners send browser user agents, so no single trivial rule tells attacks from 
 | `npm test`             | Vitest with V8 coverage; the lcov report is `coverage/lcov.info` |
 | `npm run format:check` | Prettier check                                                   |
 | `docker compose up`    | Builds and runs the demo shop, trap, agents and dashboard        |
+| `npm run night`        | Shop and trap in Docker, agents on the host with the Fixer on    |
+
+## Night runs with the Fixer
+
+`docker compose up` runs the agents in Docker for detection and response only: the Fixer is off
+there (`NW_FIXER_ENABLED=false`, logged at start-up as `fixer disabled`), because it starts the
+`tirion` CLI, which is signed in on the host. `npm run night` starts the demo shop and the trap in
+Docker (with `docker-compose.night.yml`: request logs in `runs/night/logs`, and the token-protected
+limits API on 127.0.0.1 only) and runs the agents on the host with the Fixer on. When an attack hits
+a weak spot, the Fixer runs Tirion headless in a git worktree `../night-watch-fixes/<incident>` on
+branch `fix/incident-<incident>`; the Judge (plain code) runs lint, typecheck, tests and build,
+replays the attack (must be refused) and a recorded student rush (must still succeed), then pushes
+the branch and opens a pull request. Nothing is ever merged automatically.
+
+The demo shop's weak spots (no failed-login lockout, no per-visitor limit on sign-ups, no
+per-visitor upload quota) are real gaps in how the shop was first written, left in on purpose for
+the Fixer; none was planted as a fake bug. See
+[docs/06-phase-fixer-judge.md](docs/06-phase-fixer-judge.md).
 
 ## Layout
 

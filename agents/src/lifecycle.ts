@@ -4,7 +4,9 @@ import { unfinishedWorkflows } from "./db/checkpoints.js";
 import type { Db } from "./db/database.js";
 import { appendEvent, listEvents } from "./db/events.js";
 import type { LeaseOwner } from "./db/leases.js";
+import { FIX_WORKFLOW } from "./db/workflow-kinds.js";
 import type { Logger } from "./log.js";
+import { positionIn } from "./workflow/durable.js";
 import { stepPosition, type StepPosition } from "./workflow/runner.js";
 
 /**
@@ -60,6 +62,11 @@ export interface StartupReport {
   readonly previousStartMs: number | undefined;
   /** Incidents whose workflow is unfinished, and where each one stands. */
   readonly unfinished: readonly { readonly incidentId: number; readonly position: StepPosition }[];
+  /** Incidents whose fix workflow (phase 6) is unfinished, and where each one stands. */
+  readonly unfinishedFixes: readonly {
+    readonly incidentId: number;
+    readonly position: StepPosition;
+  }[];
 }
 
 /** What the events say about the previous process, and which workflows are unfinished. */
@@ -78,6 +85,10 @@ export function inspectStartup(db: Db): StartupReport {
     unfinished: unfinishedWorkflows(db).map((row) => ({
       incidentId: row.incidentId,
       position: stepPosition(row.checkpoint),
+    })),
+    unfinishedFixes: unfinishedWorkflows(db, FIX_WORKFLOW).map((row) => ({
+      incidentId: row.incidentId,
+      position: positionIn(FIX_WORKFLOW.steps, row.checkpoint),
     })),
   };
 }
@@ -103,6 +114,7 @@ export function recordStartup(
         host: owner.host,
         owner: owner.id,
         unfinished: report.unfinished.length,
+        unfinished_fixes: report.unfinishedFixes.length,
       },
     },
     nowMs,
@@ -118,7 +130,11 @@ export function recordStartup(
       `detected that night watch was stopped without a clean shutdown (pid ${String(report.previousPid ?? "?")}${since}); ` +
         `${count} were in the middle of their workflow`,
     );
-    for (const { incidentId, position } of report.unfinished) {
+    const stopped = [
+      ...report.unfinished.map((u) => ({ ...u, workflow: "incident", label: "incident" })),
+      ...report.unfinishedFixes.map((u) => ({ ...u, workflow: "fix", label: "fix for incident" })),
+    ];
+    for (const { incidentId, position, workflow, label } of stopped) {
       appendEvent(
         db,
         {
@@ -126,6 +142,7 @@ export function recordStartup(
           incidentId,
           data: {
             incident_id: incidentId,
+            workflow,
             step: position.step,
             step_index: position.index,
             total_steps: position.total,
@@ -135,10 +152,10 @@ export function recordStartup(
         nowMs,
       );
       logger.info(
-        `incident ${String(incidentId)} was stopped at step ${String(position.index)} of ${String(position.total)} (${position.step})`,
+        `${label} ${String(incidentId)} was stopped at step ${String(position.index)} of ${String(position.total)} (${position.step})`,
       );
     }
-    if (report.unfinished.length === 0)
+    if (stopped.length === 0)
       appendEvent(
         db,
         {

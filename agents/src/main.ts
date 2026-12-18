@@ -3,6 +3,7 @@ import { readPort, runIfMain, startHealthServer } from "@night-watch/shared";
 import { createNightWatchApp, type NightWatchApp } from "./app.js";
 import { readAgentsConfig } from "./config/env.js";
 import { DEFAULT_PORT, SERVICE_NAME } from "./index.js";
+import { startFixer } from "./fixer/start.js";
 import { nightId, nightLogger, nightLogPath, recordStartup, recordStop } from "./lifecycle.js";
 import { jsonLogger, type Logger } from "./loop.js";
 
@@ -85,6 +86,16 @@ export async function start(
       loopProblem = `the main loop stopped: ${error instanceof Error ? error.message : String(error)}`;
     },
   );
+  // Phase 6: the Fixer and Judge (off unless NW_FIXER_ENABLED=true; `npm run night` turns it on).
+  const fixer = startFixer({
+    env,
+    db: app.db,
+    logger,
+    pollMs: config.pollMs,
+    signal: controller.signal,
+    lease: app.lease,
+    journal: app.journal,
+  });
   let stopping: Promise<void> | undefined;
   const onSignal = (): void => void stop();
   const stop = (): Promise<void> => {
@@ -93,6 +104,7 @@ export async function start(
       logger.info("stopping: running workflows finish their current step, then pause");
       controller.abort();
       await done;
+      await fixer.done;
       recordStop(app.db, app.lease.owner, logger, Date.now());
       app.close();
       await new Promise<void>((resolve) =>

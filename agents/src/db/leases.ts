@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { z } from "zod";
 import { inTransaction, type Db } from "./database.js";
+import { INCIDENT_WORKFLOW, type WorkflowKind } from "./workflow-kinds.js";
 
 /**
  * One process's claim on an incident's workflow. A lease expires unless renewed, and a lease whose
@@ -56,10 +57,14 @@ export interface LeaseHolder {
   readonly expiresAtMs: number;
 }
 
-export function leaseHolder(db: Db, incidentId: number): LeaseHolder | undefined {
+export function leaseHolder(
+  db: Db,
+  incidentId: number,
+  kind: WorkflowKind = INCIDENT_WORKFLOW,
+): LeaseHolder | undefined {
   const raw = db
     .prepare(
-      "SELECT owner, owner_host, owner_pid, expires_at_ms FROM workflow_leases WHERE incident_id = ?",
+      `SELECT owner, owner_host, owner_pid, expires_at_ms FROM ${kind.leaseTable} WHERE incident_id = ?`,
     )
     .get(incidentId);
   if (raw === undefined) return undefined;
@@ -87,11 +92,12 @@ export function acquireLease(
   incidentId: number,
   options: LeaseOptions,
   nowMs: number,
+  kind: WorkflowKind = INCIDENT_WORKFLOW,
 ): boolean {
   return inTransaction(db, () => {
-    if (!mayTake(leaseHolder(db, incidentId), options, nowMs)) return false;
+    if (!mayTake(leaseHolder(db, incidentId, kind), options, nowMs)) return false;
     db.prepare(
-      `INSERT INTO workflow_leases (incident_id, owner, owner_host, owner_pid, expires_at_ms, updated_at)
+      `INSERT INTO ${kind.leaseTable} (incident_id, owner, owner_host, owner_pid, expires_at_ms, updated_at)
        VALUES (:id, :owner, :host, :pid, :expires, :at)
        ON CONFLICT (incident_id) DO UPDATE SET owner = :owner, owner_host = :host, owner_pid = :pid,
          expires_at_ms = :expires, updated_at = :at`,
@@ -113,18 +119,24 @@ export function renewLease(
   incidentId: number,
   options: LeaseOptions,
   nowMs: number,
+  kind: WorkflowKind = INCIDENT_WORKFLOW,
 ): boolean {
   const result = db
     .prepare(
-      "UPDATE workflow_leases SET expires_at_ms = ?, updated_at = ? WHERE incident_id = ? AND owner = ?",
+      `UPDATE ${kind.leaseTable} SET expires_at_ms = ?, updated_at = ? WHERE incident_id = ? AND owner = ?`,
     )
     .run(nowMs + options.ttlMs, new Date(nowMs).toISOString(), incidentId, options.owner.id);
   return Number(result.changes) === 1;
 }
 
 /** Gives our lease back (only ours). */
-export function releaseLease(db: Db, incidentId: number, owner: LeaseOwner): void {
-  db.prepare("DELETE FROM workflow_leases WHERE incident_id = ? AND owner = ?").run(
+export function releaseLease(
+  db: Db,
+  incidentId: number,
+  owner: LeaseOwner,
+  kind: WorkflowKind = INCIDENT_WORKFLOW,
+): void {
+  db.prepare(`DELETE FROM ${kind.leaseTable} WHERE incident_id = ? AND owner = ?`).run(
     incidentId,
     owner.id,
   );

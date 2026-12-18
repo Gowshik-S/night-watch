@@ -49,7 +49,10 @@ Each piece of data has exactly **one** home. Omega knows where a workflow is; SQ
 | `incidents` | One row per incident: signals, status | `id` gives the order |
 | `decisions` | Analyst verdict and Commander action, with evidence | Points to its incident (foreign key) |
 | `actions` | Every action Responder takes, with expiry | `action_id` is `UNIQUE` |
-| `fixes` | Branch, Tirion result, Judge checks, pull request link | One branch per incident (`UNIQUE`) |
+| `fixes` | Branch, Tirion result, Judge checks, pull request link (migration 6) | One fix and one branch per incident (`UNIQUE`) |
+| `fix_steps` | Every Fixer and Judge external effect: worktree, Tirion run, Judge, commit, push, pull request, quality gate (migration 6) | Recorded `starting`, then `done` or `failed`; `(fix_id, step_key)` is `UNIQUE` |
+| `workflow_checkpoints`, `workflow_leases` | Latest checkpoint and owner of each incident's workflow (migration 4) | One row per incident |
+| `fix_workflow_checkpoints`, `fix_workflow_leases` | The same for each incident's fix workflow (migration 7) | One row per incident |
 | `decoy_keys` | Current and retired fake keys | Only one active at a time |
 | `trap_requests` | What trapped visitors sent the trap app, copied from `trap.jsonl` | Append-only; its byte offset is saved in `log_cursor` in the same transaction |
 | `events` | Append-only history of everything above | Never updated or deleted |

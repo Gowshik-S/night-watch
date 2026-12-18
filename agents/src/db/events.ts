@@ -39,6 +39,19 @@ export const EVENT_TYPES = [
   "decoy_key_push_failed",
   "visitor_trapped",
   "trap_expired",
+  // Phase 6: Fixer and Judge (fix_requested is above). The dashboard shows fix_started,
+  // tirion_run_finished, judge_check, pr_opened, sonar_gate and fix_failed (also for rejected
+  // and skipped fixes); fix_queued and the fix_step_* records are the Fixer's audit trail.
+  "fix_queued",
+  "fix_started",
+  "fix_step_starting",
+  "fix_step_done",
+  "fix_step_failed",
+  "tirion_run_finished",
+  "judge_check",
+  "pr_opened",
+  "sonar_gate",
+  "fix_failed",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

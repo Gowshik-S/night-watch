@@ -1,0 +1,18 @@
+# Used by `npm run night` together with docker-compose.yml: the demo shop and the trap run in
+# Docker, and the agents run on the host (the Fixer starts the `tirion` CLI signed in there).
+# The host agents need the request logs and the limits API, so this file:
+# - writes the request logs to ./runs/night/logs and the trap log to ./runs/night/trap-logs
+#   (both git-ignored) instead of the named volumes;
+# - publishes the token-protected limits API on 127.0.0.1 only (never on other interfaces).
+# The trap stays on its own internal network, off the control network.
+services:
+  demo-shop:
+    environment:
+      NW_INTERNAL_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:${NW_INTERNAL_HOST_PORT:-3100}:3100"
+    volumes:
+      - ./runs/night/logs:/var/log/night-watch
+  trap:
+    volumes:
+      - ./runs/night/trap-logs:/var/log/night-watch-trap

@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { beginWorkflowRun, saveCheckpoint } from "./db/checkpoints.js";
 import { listEvents } from "./db/events.js";
+import { FIX_WORKFLOW } from "./db/workflow-kinds.js";
 import {
   formatLogLine,
   nightId,
@@ -95,6 +96,49 @@ describe("start-up record", () => {
     recordStop(db, owner(4), silentLogger, 7_000);
     recordStartup(db, owner(5), logger, 8_000);
     expect(lines.at(-1)).toBe("1 incident paused at the last shutdown will be picked up again");
+    db.close();
+  });
+
+  it("names the step of an unfinished fix workflow after a kill", () => {
+    const { db } = testDb();
+    const lines: string[] = [];
+    const logger = { info: (m: string) => lines.push(m), error: (m: string) => lines.push(m) };
+    const incidentId = seedIncident(db);
+    recordStartup(db, owner(1), silentLogger, 1_000);
+    beginWorkflowRun(db, incidentId, 2_000, FIX_WORKFLOW);
+    saveCheckpoint(
+      db,
+      incidentId,
+      "fix-run-1",
+      {
+        id: "cp",
+        phase: "after_superstep",
+        superstep: 2,
+        createdAt: "",
+        completedNodeIds: ["input", "prepare", "fix"],
+        scheduledNodeIds: [],
+        matchedEdgeIds: [],
+        nextNodeIds: ["judge"],
+        state: { input: { fix_id: 1 } },
+      },
+      2_000,
+      FIX_WORKFLOW,
+    );
+    const report = recordStartup(db, owner(2), logger, 3_000);
+    expect(report.unfinished).toEqual([]);
+    expect(report.unfinishedFixes).toEqual([
+      { incidentId, position: { step: "judge", index: 3, total: 6 } },
+    ]);
+    expect(listEvents(db, { type: "process_stopped_detected" })[0]?.data).toMatchObject({
+      incident_id: incidentId,
+      workflow: "fix",
+      step: "judge",
+      step_index: 3,
+      total_steps: 6,
+    });
+    expect(lines).toContain(
+      `fix for incident ${String(incidentId)} was stopped at step 3 of 6 (judge)`,
+    );
     db.close();
   });
 });

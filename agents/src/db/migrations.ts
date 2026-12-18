@@ -1,4 +1,6 @@
 import { MIGRATION_005_TRAP } from "./migration-005-trap.js";
+import { MIGRATION_006 } from "./migration-006-fixes.js";
+import { MIGRATION_007 } from "./migration-007-fix-workflows.js";
 
 /**
  * Schema migrations, versioned in code and applied in order at start-up (see docs/data-model.md).
@@ -247,4 +249,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 3, name: "decision targets, skipped actions, window retention", sql: V3 },
   { version: 4, name: "workflow checkpoints and leases", sql: V4 },
   MIGRATION_005_TRAP,
+  // Phase 6 (Fixer and Judge), each in its own file.
+  MIGRATION_006,
+  MIGRATION_007,
 ];

@@ -51,6 +51,8 @@ export interface NightWatchApp {
   readonly incidents: IncidentRunner;
   readonly nightWatch: NightWatch;
   readonly lease: LeaseOptions;
+  /** The durable tool journal (shared with the fix workflows), or `false` when off. */
+  readonly journal: ClosableJournalStore | false;
   close(): void;
 }
 
@@ -159,6 +161,7 @@ export function createNightWatchApp(options: NightWatchAppOptions): NightWatchAp
     incidents,
     nightWatch,
     lease,
+    journal,
     close: () => {
       if (journal !== false) void journal.close();
       db.close();
