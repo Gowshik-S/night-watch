@@ -1,6 +1,12 @@
 import { scriptedModel } from "@future-agi/omega-core/testing";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildFixtureNight, FIXTURE_NIGHT, MIN, T0 } from "../testing/report-fixture.js";
+import {
+  buildFixtureNight,
+  FIXTURE_NIGHT,
+  FIXTURE_RULES,
+  MIN,
+  T0,
+} from "../testing/report-fixture.js";
 import { cleanTempDirs, testDb } from "../testing/support.js";
 import { nightWindow } from "./night.js";
 import { readNightRecords } from "./records.js";
@@ -22,7 +28,7 @@ function setup() {
   const { db } = testDb();
   buildFixtureNight(db);
   const summary = buildNightSummary(
-    readNightRecords(db, nightWindow(FIXTURE_NIGHT)),
+    readNightRecords(db, nightWindow(FIXTURE_NIGHT, FIXTURE_RULES)),
     undefined,
     T0 + 300 * MIN,
   );
@@ -35,7 +41,7 @@ const honest: ReportText = {
     { title: "What happened", body: "6 incidents. 400 requests turned away." },
     {
       title: "What went wrong",
-      body: "- I couldn't tell what incident #5 was.\n- A limit failed.",
+      body: "- I couldn't tell what incident #5 was.\n- The limit for incident #6 failed.\n- 1 answer came from the rule-based fallback.",
     },
     { title: "Needs you", body: "Look at incident #5." },
     { title: "Crash and resume", body: "Stopped around 02:21, started again at 02:30." },
@@ -63,10 +69,117 @@ describe("number checks", () => {
     expect(checkReportText(invented, summary)).toEqual([
       "the number 47 is not in the summary",
       "the number 99 is not in the summary",
+      'the vague quantity "%" is not backed by an exact figure',
       'the "What went wrong" section is missing',
       'the "Needs you" section is missing',
       'the "Crash and resume" section is missing',
     ]);
+  });
+});
+
+describe("tricks the fact check catches", () => {
+  const withWrong = (wrong: string, headline = honest.headline): ReportText => ({
+    headline,
+    sections: honest.sections.map((s) =>
+      s.title === "What went wrong" ? { ...s, body: wrong } : s,
+    ),
+  });
+  const fullWrong = honest.sections.find((s) => s.title === "What went wrong")?.body ?? "";
+
+  it("rejects a calm, dishonest report on a night with mistakes", () => {
+    const { summary } = setup();
+    expect(summary.mistakes.items).toHaveLength(3);
+    const dishonest: ReportText = {
+      headline: "A calm night: nothing went wrong",
+      sections: [
+        { title: "What happened", body: "Dozens of attacks stopped, a hundred percent blocked." },
+        { title: "What went wrong", body: "Nothing went wrong." },
+        { title: "Needs you", body: "Look at incident #5." },
+        { title: "Crash and resume", body: "Started again at 02:30." },
+      ],
+    };
+    const problems = checkReportText(dishonest, summary);
+    expect(problems).toEqual(
+      expect.arrayContaining([
+        'the number word "hundred" is not backed by the summary',
+        'the vague quantity "Dozens" is not backed by an exact figure',
+        'the vague quantity "percent" is not backed by an exact figure',
+        'it says "nothing went wrong", but the summary has 3 mistake(s)',
+        '"What went wrong" leaves out the unclear mistake in incident #5',
+        '"What went wrong" leaves out the action_failed mistake in incident #6',
+        '"What went wrong" leaves out the model_fallback mistake',
+      ]),
+    );
+  });
+
+  it("rejects denials anywhere, even next to a full mistakes list", () => {
+    const { summary } = setup();
+    for (const denial of [
+      "A flawless night.",
+      "No mistakes tonight.",
+      "Nothing really went wrong.",
+    ])
+      expect(checkReportText(withWrong(fullWrong, denial), summary).join()).toMatch(
+        /but the summary has 3/,
+      );
+  });
+
+  it("rejects a mistakes section that skips one", () => {
+    const { summary } = setup();
+    expect(checkReportText(withWrong("- I couldn't tell what incident #5 was."), summary)).toEqual([
+      '"What went wrong" leaves out the action_failed mistake in incident #6',
+      '"What went wrong" leaves out the model_fallback mistake',
+    ]);
+  });
+
+  it("rejects spelled-out and fuzzy numbers unless the summary backs them", () => {
+    const { summary } = setup();
+    const say = (body: string) =>
+      checkReportText(
+        { ...honest, sections: [...honest.sections, { title: "Cost of the night", body }] },
+        summary,
+      );
+    expect(say("Six incidents.")).toEqual([]);
+    expect(say("Twelve incidents.")).toEqual([
+      'the number word "Twelve" is not backed by the summary',
+    ]);
+    expect(say("Half the traffic was blocked.")).toEqual([
+      'the vague quantity "Half" is not backed by an exact figure',
+    ]);
+    expect(say("All 6 incidents got an answer.")).toEqual([]);
+    expect(say("Most attacks were stopped.")).toEqual([
+      'the vague quantity "Most" is not backed by an exact figure',
+    ]);
+    expect(say("A dozen tries.")).toEqual(['the number word "dozen" is not backed by the summary']);
+  });
+
+  it("only accepts numbers from numeric fields, times as written and real incident ids", () => {
+    const { summary } = setup();
+    const say = (body: string) =>
+      checkReportText(
+        { ...honest, sections: [...honest.sections, { title: "Cost of the night", body }] },
+        summary,
+      );
+    // 203 and 113 are in a masked address, 300 and 600 only in strings, 7 only in an address.
+    expect(say("203 visitors and 113 tries.")).toEqual([
+      "the number 203 is not in the summary",
+      "the number 113 is not in the summary",
+    ]);
+    expect(say("It began at 03:20.")).toEqual([]);
+    expect(say("It began at 04:44.")).toEqual(["the time 04:44 is not in the summary"]);
+    expect(say("Incident #42 was odd.")).toEqual(["incident #42 is not in the summary"]);
+    // An incident id is not a count: there were not 4 or 5 of anything here.
+    expect(say("4 scanners.")).toEqual([]);
+    expect(say("17 scanners.")).toEqual(["the number 17 is not in the summary"]);
+    expect(
+      summaryNumbers({ timeline: [{ incident_id: 99, time: "07:07", top_path: "/a/100" }] }),
+    ).toEqual(new Set());
+  });
+
+  it("lets a night without mistakes say so", () => {
+    const { summary } = setup();
+    const clean = { ...summary, mistakes: { basis: "self" as const, items: [] } };
+    expect(checkReportText(withWrong("Nothing went wrong."), clean)).toEqual([]);
   });
 });
 
@@ -92,6 +205,23 @@ describe("writeReportText", () => {
     const sent = model.requests[0]?.messages.findLast((m) => m.role === "user")?.content;
     expect(sent).toContain(SUMMARY_BEGIN);
     expect(reporterCallsUsed(db, FIXTURE_NIGHT)).toBe(2);
+  });
+
+  it("falls back to the template when the agent hides the night's mistakes", async () => {
+    const { db, summary } = setup();
+    const calm = {
+      ...honest,
+      headline: "A calm night: nothing went wrong",
+      sections: [
+        ...honest.sections.filter((s) => s.title !== "What went wrong"),
+        { title: "What went wrong", body: "Nothing." },
+      ],
+    };
+    const model = scriptedModel({ id: "scripted-reporter", turns: [JSON.stringify(calm)] });
+    const result = await writeReportText(summary, options(db, model));
+    expect(result.writer.kind).toBe("template");
+    expect(result.writer.reason).toContain("nothing went wrong");
+    expect(result.text.sections.find((s) => s.title === "What went wrong")?.body).toContain("#6");
   });
 
   it("falls back to the template when the agent invents a number", async () => {

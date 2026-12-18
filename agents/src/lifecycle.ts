@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { DEFAULT_NIGHT_RULES, nightIdFor, type NightRules } from "@night-watch/shared";
 import { unfinishedWorkflows } from "./db/checkpoints.js";
 import type { Db } from "./db/database.js";
 import { appendEvent, listEvents } from "./db/events.js";
@@ -10,11 +11,12 @@ import { positionIn } from "./workflow/durable.js";
 import { stepPosition, type StepPosition } from "./workflow/runner.js";
 
 /**
- * The night a moment belongs to: the date of the evening it started (noon to noon, UTC), so one
- * night's run log is one folder even across midnight. Pure.
+ * The night a moment belongs to: the local date of the evening it started (from `NW_NIGHT_CUTOFF`
+ * to the next cutoff in `NW_TIMEZONE`, the same rules as the morning report and the dashboard), so
+ * one night's run log is one folder even across midnight. Pure.
  */
-export function nightId(nowMs: number): string {
-  return new Date(nowMs - 12 * 60 * 60 * 1000).toISOString().slice(0, 10);
+export function nightId(nowMs: number, rules: NightRules = DEFAULT_NIGHT_RULES): string {
+  return nightIdFor(nowMs, rules);
 }
 
 /** `runs/<night-id>/night-watch.log`. */

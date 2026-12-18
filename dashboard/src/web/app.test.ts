@@ -108,7 +108,8 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByText("Night of 2026-12-17")).toBeTruthy();
     });
-    expect(fetchMock).toHaveBeenCalledWith("/api/summary/2026-12-17");
+    // The server works out which night is the latest, with the agents' time zone and cutoff.
+    expect(fetchMock).toHaveBeenCalledWith("/api/summary/latest");
     await waitFor(() => {
       expect(screen.getByLabelText("Morning report")).toBeTruthy();
     });

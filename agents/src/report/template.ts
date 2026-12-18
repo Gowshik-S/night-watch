@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { maskAddresses, safeText } from "./privacy.js";
+import { maskAddresses, safeHeadline, safeText, stripLinks } from "./privacy.js";
 import type { NightSummary } from "./summary.js";
 
 export const SECTION_TITLES = [
@@ -97,7 +97,7 @@ function needs(s: NightSummary): string {
 
 function crash(s: NightSummary): string {
   if (s.crash_resume.length === 0) return "No crashes or restarts.";
-  return bullets(s.crash_resume.map((c) => `${c.time}: ${c.text}`));
+  return bullets(s.crash_resume.map((c) => `${c.time} ${s.time_zone}: ${c.text}`));
 }
 
 function costs(s: NightSummary): string {
@@ -106,7 +106,7 @@ function costs(s: NightSummary): string {
     c.tirion_cost_usd === null
       ? `${plural(c.tirion_runs, "Tirion run", "Tirion runs")}, no cost recorded`
       : `${plural(c.tirion_runs, "Tirion run", "Tirion runs")} costing $${String(c.tirion_cost_usd)}`;
-  return `${plural(c.model_calls, "model call", "model calls")}, ${plural(c.rule_based_answers, "rule-based answer", "rule-based answers")}, ${tirion}.`;
+  return `${plural(c.model_calls, "model call", "model calls")}, ${plural(c.rule_based_answers, "rule-based answer", "rule-based answers")}, ${tirion}. The Reporter's own model calls for this report are not counted.`;
 }
 
 /** The report's words written from the summary alone, with no model. */
@@ -143,7 +143,7 @@ export function timelineTable(s: NightSummary): string {
     s.totals.incidents > MAX_TIMELINE_ROWS
       ? `\n\n…and ${String(s.totals.incidents - MAX_TIMELINE_ROWS)} more in summary.json.`
       : "";
-  return `| Time (UTC) | Incident | Who | Verdict | Action | Result |\n|---|---|---|---|---|---|\n${rows.join("\n")}${more}`;
+  return `| Time (${s.time_zone}) | Incident | Who | Verdict | Action | Result |\n|---|---|---|---|---|---|\n${rows.join("\n")}${more}`;
 }
 
 export interface Writer {
@@ -152,12 +152,21 @@ export interface Writer {
   readonly reason?: string;
 }
 
-/** The whole morning report as markdown. Addresses are masked once more on the way out. */
+/** The summary's own links (GitHub pull requests): the only links a report may contain. */
+export function allowedLinks(s: NightSummary): Set<string> {
+  return new Set(s.needs_you.flatMap((n) => (n.link === null ? [] : [n.link])));
+}
+
+/**
+ * The whole morning report as markdown. Addresses are masked once more on the way out, the
+ * headline is one plain line, and the agent's words keep no links but the summary's own.
+ */
 export function renderMarkdown(s: NightSummary, text: ReportText, writer: Writer): string {
+  const links = allowedLinks(s);
   const sections = SECTION_TITLES.flatMap((title) =>
     text.sections
       .filter((section) => section.title === title)
-      .map((section) => `## ${title}\n\n${section.body.trim()}`),
+      .map((section) => `## ${title}\n\n${stripLinks(section.body.trim(), links)}`),
   );
   const by =
     writer.kind === "agent"
@@ -165,8 +174,8 @@ export function renderMarkdown(s: NightSummary, text: ReportText, writer: Writer
       : `Written from the fixed template${writer.reason === undefined ? "" : ` (${safeText(writer.reason, 200)})`}.`;
   const body = [
     "# Good morning. Here's last night.",
-    `_Night ${s.night_id} (${s.window.start} to ${s.window.end})._`,
-    `**${text.headline.trim()}**`,
+    `_Night ${s.night_id} (${s.window.local_start} to ${s.window.local_end} ${s.time_zone})._`,
+    `**${safeHeadline(text.headline)}**`,
     ...sections,
     `## Timeline\n\n${timelineTable(s)}`,
     `---\n${by} Server cost saved is an estimate. Addresses are masked.`,

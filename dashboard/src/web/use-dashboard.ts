@@ -4,7 +4,6 @@
  * browser resends the last event ID on reconnect, and the reducer ignores repeats.
  */
 import { useEffect, useState } from "react";
-import { nightIdFor } from "../state/night.js";
 import { initialState } from "../state/ops.js";
 import { reduce } from "../state/reducer.js";
 import { applyTraffic } from "../state/traffic.js";
@@ -95,14 +94,14 @@ export function useNow(stepMs = 1000): number {
  * The night summary from the API (and the Reporter's summary once it is written), refreshed every
  * 10 seconds. A response that does not parse is ignored.
  */
-export function useSummary(lastEventMs: number | null): SummaryResponse | null {
+export function useSummary(): SummaryResponse | null {
   const [summary, setSummary] = useState<SummaryResponse | null>(null);
-  const nightId = lastEventMs === null ? "latest" : nightIdFor(lastEventMs);
   useEffect(() => {
     let stopped = false;
     const load = async (): Promise<void> => {
       try {
-        const response = await fetch(`/api/summary/${nightId}`);
+        // `latest`: the server works out the night with the agents' time zone and cutoff.
+        const response = await fetch("/api/summary/latest");
         if (!response.ok || stopped) return;
         const body = parseSummaryResponse(await response.json());
         if (body !== null) setSummary(body);
@@ -116,6 +115,6 @@ export function useSummary(lastEventMs: number | null): SummaryResponse | null {
       stopped = true;
       clearInterval(timer);
     };
-  }, [nightId]);
+  }, []);
   return summary;
 }

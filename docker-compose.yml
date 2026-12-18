@@ -101,10 +101,14 @@ services:
       # The Fixer starts the `tirion` CLI, which is signed in on the host, so it is always off in
       # Docker (logged as "fixer disabled"). `npm run night` runs the agents on the host with it on.
       NW_FIXER_ENABLED: "false"
-      # Run log and morning report: written to the data volume; end time and Discord webhook come
-      # from .env.
+      # Run log and morning report: written to the data volume; time zone, cutoff, end time and
+      # Discord webhook come from .env. The traffic truth file (written by the traffic generator on
+      # the host) is mounted read-only, so the report can score the night and see when it went quiet.
       NW_RUNS_DIR: /var/lib/night-watch/runs
+      NW_TIMEZONE: ${NW_TIMEZONE:-UTC}
+      NW_NIGHT_CUTOFF: ${NW_NIGHT_CUTOFF:-12:00}
       NW_NIGHT_END: ${NW_NIGHT_END:-}
+      NW_TRUTH_DIR: /var/lib/night-watch-truth
       NW_REPORT_WEBHOOK_URL: ${NW_REPORT_WEBHOOK_URL:-}
     # main.js runs Sentinel, the incident workflows and the Responder. SQLite lives on the local
     # data volume (written only by this service); the request logs are read-only here.
@@ -112,6 +116,7 @@ services:
       - data:/var/lib/night-watch
       - logs:/var/log/night-watch:ro
       - trap-logs:/var/log/night-watch-trap:ro
+      - ${NW_TRUTH_HOST_DIR:-./runs/truth}:/var/lib/night-watch-truth:ro
     # Time to finish running workflows after SIGTERM before Docker kills the process.
     stop_grace_period: 30s
     networks:
@@ -134,6 +139,9 @@ services:
       NW_DASHBOARD_HOST: 0.0.0.0
       # Where the agents write each night's summary.json (same data volume, read-only here).
       NW_RUNS_DIR: /var/lib/night-watch/runs
+      # The same nights as the agents.
+      NW_TIMEZONE: ${NW_TIMEZONE:-UTC}
+      NW_NIGHT_CUTOFF: ${NW_NIGHT_CUTOFF:-12:00}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     # Serves the built screen and the read-only events API. It opens SQLite read-only, on a
     # read-only mount of the data volume, and talks to no other service (default network only).

@@ -1,4 +1,4 @@
-import { clock } from "./night.js";
+import { clock, zonedClock } from "./night.js";
 import { safeText } from "./privacy.js";
 import type { NightRecords, RawEvent } from "./records.js";
 import { FIX_NOT_DONE, fixViews, type IncidentView } from "./views.js";
@@ -89,6 +89,7 @@ function restartText(
   events: readonly RawEvent[],
   index: number,
   firstStart: number,
+  timeZone: string,
 ): string | undefined {
   const start = events[index];
   if (start === undefined) return undefined;
@@ -97,8 +98,8 @@ function restartText(
   const crashed = after.some((e) => e.type === "process_stopped_detected");
   if (index === firstStart && !crashed) return undefined;
   const before = events[index - 1];
-  const at = clock(start.createdAtMs);
-  const around = before === undefined ? "" : ` around ${clock(before.createdAtMs)}`;
+  const at = zonedClock(start.createdAtMs, timeZone);
+  const around = before === undefined ? "" : ` around ${zonedClock(before.createdAtMs, timeZone)}`;
   return crashed
     ? `Night Watch stopped without a clean shutdown${around}; started again at ${at}.`
     : `Night Watch stopped cleanly${around}; started again at ${at}.`;
@@ -112,11 +113,12 @@ function restartText(
 export function crashAndResume(records: NightRecords): CrashResume[] {
   const items: CrashResume[] = [];
   const { events } = records;
+  const zone = records.window.rules.timeZone;
   const firstStart = events.findIndex((e) => e.type === "process_started");
   events.forEach((event, index) => {
-    const time = clock(event.createdAtMs);
+    const time = clock(event.createdAtMs, zone);
     if (event.type === "process_started") {
-      const text = restartText(events, index, firstStart);
+      const text = restartText(events, index, firstStart, zone);
       if (text !== undefined) items.push({ time, text });
     } else if (event.type === "process_stopped_detected") {
       const step = stepText(event.data);
@@ -136,7 +138,7 @@ export function crashAndResume(records: NightRecords): CrashResume[] {
           e.createdAtMs - event.createdAtMs < 60_000,
       ).length;
       items.push({
-        time: clock(event.createdAtMs),
+        time,
         text: `The demo shop restarted; I put ${String(reapplied)} limit(s) back.`,
       });
     }
@@ -144,14 +146,18 @@ export function crashAndResume(records: NightRecords): CrashResume[] {
   const reconciled = events.filter((e) => e.type === "action_reconciled");
   if (reconciled.length > 0)
     items.push({
-      time: clock(reconciled[0]?.createdAtMs ?? 0),
+      time: clock(reconciled[0]?.createdAtMs ?? 0, zone),
       text: `Checked ${String(reconciled.length)} half-finished limit(s) against the shop after a restart.`,
     });
   return items;
 }
 
 export interface NightCosts {
-  /** Model call units reserved (each unit is one request the model may answer). */
+  /**
+   * Model call units the deciding agents reserved (each unit is one request the model may answer).
+   * The Reporter's own calls are left out: they are made after this summary is built, so they are
+   * never part of it (the report says so).
+   */
   readonly model_calls: number;
   readonly model_calls_by_agent: Record<string, number>;
   readonly rule_based_answers: number;
@@ -160,10 +166,16 @@ export interface NightCosts {
   readonly tirion_cost_usd: number | null;
 }
 
+/** The Reporter's agent id in `model_call` events (kept here so the summary needs no model code). */
+export const REPORTER_AGENT_ID = "reporter";
+
 export function nightCosts(records: NightRecords): NightCosts {
   const byAgent: Record<string, number> = {};
   let total = 0;
-  for (const event of records.events.filter((e) => e.type === "model_call")) {
+  const calls = records.events.filter(
+    (e) => e.type === "model_call" && e.data.agent !== REPORTER_AGENT_ID,
+  );
+  for (const event of calls) {
     const units = typeof event.data.units === "number" ? event.data.units : 1;
     const agent = typeof event.data.agent === "string" ? safeText(event.data.agent, 20) : "unknown";
     byAgent[agent] = (byAgent[agent] ?? 0) + units;

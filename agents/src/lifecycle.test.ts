@@ -26,6 +26,14 @@ describe("run log", () => {
     expect(nightLogPath("runs", "n1")).toBe(join("runs", "n1", "night-watch.log"));
   });
 
+  it("uses the same local nights as the morning report", () => {
+    const kolkata = { timeZone: "Asia/Kolkata", cutoff: "12:00" };
+    // 17:00 and 18:30 IST: one evening, one log folder.
+    expect(nightId(Date.parse("2026-12-17T11:30:00Z"), kolkata)).toBe("2026-12-17");
+    expect(nightId(Date.parse("2026-12-17T13:00:00Z"), kolkata)).toBe("2026-12-17");
+    expect(nightId(Date.parse("2026-12-17T11:30:00Z"))).toBe("2026-12-16");
+  });
+
   it("writes timestamped lines to the file and the base logger", () => {
     const path = join(tempDir(), "runs", "n1", "night-watch.log");
     const seen: string[] = [];

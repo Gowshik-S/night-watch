@@ -5,6 +5,7 @@ import { listEvents } from "../db/events.js";
 import {
   buildFixtureNight,
   FIXTURE_NIGHT,
+  FIXTURE_RULES,
   fixtureTruth,
   MIN,
   T0,
@@ -44,6 +45,7 @@ describe("generateMorningReport", () => {
     const options = {
       db,
       nightId: FIXTURE_NIGHT,
+      rules: FIXTURE_RULES,
       runsDir,
       truthDir,
       maxModelCalls: 2,
@@ -79,7 +81,10 @@ describe("generateMorningReport", () => {
       "I slowed down 3 real visitor(s) (student-rush) for up to 40 s in incident #2.",
     );
     expect(markdown).toContain("Estimate: 400 requests turned away");
+    expect(markdown).toContain("| Time (UTC) | Incident |");
     expect(markdown).toContain("| 02:20 | #2 | 203.0.113.x |");
+    expect(markdown).toContain("_Night 2026-12-17 (2026-12-17 12:00 to 2026-12-18 12:00 UTC)._");
+    expect(markdown).toContain("- 02:30 UTC: Night Watch stopped");
     expect(markdown).not.toMatch(/\b(?:\d{1,3}\.){3}\d{1,3}\b/);
     expect(markdown).not.toContain("<script>");
   });
@@ -89,6 +94,7 @@ describe("generateMorningReport", () => {
     const result = await generateMorningReport({
       db,
       nightId: "2026-01-01",
+      rules: FIXTURE_RULES,
       runsDir: tempDir(),
       maxModelCalls: 0,
     });
@@ -104,24 +110,65 @@ const config = (overrides: Partial<ReportConfig> = {}): ReportConfig => ({
 });
 
 describe("the night-end trigger", () => {
+  const trig = (overrides: Partial<Parameters<typeof nightOverReason>[2]> = {}) => ({
+    nightEnd: undefined,
+    quietMs: 0,
+    night: FIXTURE_RULES,
+    maxWaveMs: 60 * MIN,
+    ...overrides,
+  });
+
   it("fires at the configured end time", () => {
     const at = (iso: string) =>
-      nightOverReason(Date.parse(iso), { nightEnd: "06:00", quietMs: 0 }, undefined);
+      nightOverReason(Date.parse(iso), FIXTURE_NIGHT, trig({ nightEnd: "06:00" }), undefined);
     expect(at("2026-12-18T05:59:00Z")).toBeUndefined();
     expect(at("2026-12-18T06:00:00Z")).toBe("the night ended at 06:00 UTC");
-    expect(nightOverReason(T0, { nightEnd: undefined, quietMs: 0 }, undefined)).toBeUndefined();
+    expect(nightOverReason(T0, FIXTURE_NIGHT, trig(), undefined)).toBeUndefined();
+    expect(
+      nightOverReason(Date.parse("2026-12-18T12:00:00Z"), FIXTURE_NIGHT, trig(), undefined),
+    ).toMatch(/cutoff/);
+  });
+
+  it("reads the end time on the local clock", () => {
+    const kolkata = { timeZone: "Asia/Kolkata", cutoff: "12:00" };
+    const cfg = trig({ nightEnd: "06:00", night: kolkata });
+    // 06:00 IST is 00:30 UTC.
+    expect(
+      nightOverReason(Date.parse("2026-12-18T00:29:00Z"), FIXTURE_NIGHT, cfg, undefined),
+    ).toBeUndefined();
+    expect(nightOverReason(Date.parse("2026-12-18T00:30:00Z"), FIXTURE_NIGHT, cfg, undefined)).toBe(
+      "the night ended at 06:00 Asia/Kolkata",
+    );
   });
 
   it("fires after the last wave in the truth file plus a quiet period", () => {
     const truth = parseTruth(fixtureTruth());
     const lastEnd = T0 + 110 * MIN;
-    const cfg = { nightEnd: undefined, quietMs: 10 * MIN };
-    expect(nightOverReason(lastEnd + 5 * MIN, cfg, truth)).toBeUndefined();
-    expect(nightOverReason(lastEnd + 10 * MIN, cfg, truth)).toMatch(/quiet/);
+    const cfg = trig({ quietMs: 10 * MIN });
+    expect(nightOverReason(lastEnd + 5 * MIN, FIXTURE_NIGHT, cfg, truth)).toBeUndefined();
+    expect(nightOverReason(lastEnd + 10 * MIN, FIXTURE_NIGHT, cfg, truth)).toMatch(/quiet/);
     const running = parseTruth(
-      `${fixtureTruth()}\n${JSON.stringify({ event: "started", run_id: "run-1", wave_id: "w-late", pattern: "quiet", started_at: new Date(T0).toISOString(), address: "net-z", expected_verdict: "normal" })}`,
+      `${fixtureTruth()}\n${JSON.stringify({ event: "started", run_id: "run-1", wave_id: "w-late", pattern: "quiet", started_at: new Date(lastEnd).toISOString(), address: "net-z", expected_verdict: "normal" })}`,
     );
-    expect(nightOverReason(lastEnd + 60 * MIN, cfg, running)).toBeUndefined();
+    // An unfinished wave holds the trigger back, but only up to the longest wave length.
+    expect(nightOverReason(lastEnd + 30 * MIN, FIXTURE_NIGHT, cfg, running)).toBeUndefined();
+    expect(nightOverReason(lastEnd + 70 * MIN, FIXTURE_NIGHT, cfg, running)).toMatch(/quiet/);
+  });
+
+  it("ignores waves from other nights, even unfinished ones", () => {
+    const stale = JSON.stringify({
+      event: "started",
+      run_id: "run-0",
+      wave_id: "w-old",
+      pattern: "quiet",
+      started_at: new Date(T0 - 2 * 24 * 60 * MIN).toISOString(),
+      address: "net-z",
+      expected_verdict: "normal",
+    });
+    const truth = parseTruth(`${stale}\n${fixtureTruth()}`);
+    const cfg = trig({ quietMs: 10 * MIN, maxWaveMs: 24 * 60 * MIN * 10 });
+    expect(nightOverReason(T0 + 120 * MIN, FIXTURE_NIGHT, cfg, truth)).toMatch(/quiet/);
+    expect(nightOverReason(T0 + 120 * MIN, FIXTURE_NIGHT, cfg, parseTruth(stale))).toBeUndefined();
   });
 
   it("writes the report once per night, even across restarts", async () => {
@@ -142,18 +189,18 @@ describe("the night-end trigger", () => {
       ...options,
       now: () => Date.parse("2026-12-18T05:00:00Z"),
     });
-    expect(await early.check()).toBeUndefined();
+    expect(await early.check()).toEqual([]);
     const watcher = new NightEndWatcher({
       ...options,
       now: () => Date.parse("2026-12-18T06:01:00Z"),
     });
-    expect(await watcher.check()).toBe(FIXTURE_NIGHT);
+    expect(await watcher.check()).toEqual([FIXTURE_NIGHT]);
     expect(reportWritten(db, FIXTURE_NIGHT)).toBe(true);
     const restarted = new NightEndWatcher({
       ...options,
       now: () => Date.parse("2026-12-18T06:02:00Z"),
     });
-    expect(await restarted.check()).toBeUndefined();
+    expect(await restarted.check()).toEqual([]);
     expect(channel.sends).toBe(1);
     expect(logs).toContain("morning report written");
     restarted.start();
@@ -165,7 +212,7 @@ describe("the night-end trigger", () => {
     expect(
       reportChannels(
         config({
-          webhookUrl: "https://discord.example/api/webhooks/1/t",
+          webhookUrl: "https://discord.com/api/webhooks/1/t",
           emailTo: "owner@example.com",
         }),
       ).map((c) => c.name),
@@ -185,6 +232,26 @@ describe("the night-end trigger", () => {
       readReportConfig({ NW_REPORT_WEBHOOK_URL: "http://insecure.example/hook" }),
     ).toThrow();
     expect(() => readReportConfig({ NW_NIGHT_END: "6am" })).toThrow();
+    expect(
+      readReportConfig({ NW_TIMEZONE: "Asia/Kolkata", NW_NIGHT_CUTOFF: "18:00" }).night,
+    ).toEqual({ timeZone: "Asia/Kolkata", cutoff: "18:00" });
+    expect(() => readReportConfig({ NW_NIGHT_END: "12:00" })).toThrow(/must differ/);
+    expect(() => readReportConfig({ NW_NIGHT_END: "18:00", NW_NIGHT_CUTOFF: "18:00" })).toThrow(
+      /must differ/,
+    );
+    expect(() => readReportConfig({ NW_TIMEZONE: "Nowhere/City" })).toThrow(/NW_TIMEZONE/);
+  });
+
+  it("only accepts a Discord webhook", () => {
+    const hook = (url: string) => () => readReportConfig({ NW_REPORT_WEBHOOK_URL: url });
+    expect(hook("https://discord.com/api/webhooks/123/abc-DEF_1")).not.toThrow();
+    expect(hook("https://discordapp.com/api/webhooks/123/abc")).not.toThrow();
+    expect(hook("https://evil.example/api/webhooks/123/abc")).toThrow();
+    expect(hook("https://discord.com.evil.example/api/webhooks/123/abc")).toThrow();
+    expect(hook("https://discord.com/api/other/123/abc")).toThrow();
+    expect(hook("https://discord.com:8443/api/webhooks/123/abc")).toThrow();
+    expect(hook("https://u:p@discord.com/api/webhooks/123/abc")).toThrow();
+    expect(hook("not a url")).toThrow();
   });
 });
 
@@ -207,14 +274,29 @@ describe("npm run report", () => {
     expect(await reportCli(["--bogus"], env, io)).toBe(2);
   });
 
-  it("exits 1 when a delivery fails", async () => {
+  it("treats the email stub as skipped, not as a failed run", async () => {
     const dir = tempDir("nw-cli-");
-    const io = { out: () => undefined, err: () => undefined };
+    const out: string[] = [];
+    const io = { out: (l: string) => out.push(l), err: (l: string) => out.push(l) };
     const env = {
       NW_DB_PATH: join(dir, "db.sqlite"),
       NW_RUNS_DIR: join(dir, "runs"),
       NW_REPORT_EMAIL_TO: "owner@example.com",
     };
-    expect(await reportCli(["--night", FIXTURE_NIGHT, "--no-model"], env, io, () => NOW)).toBe(1);
+    expect(await reportCli(["--night", FIXTURE_NIGHT, "--no-model"], env, io, () => NOW)).toBe(0);
+    expect(out.join("\n")).toContain("email: skipped");
+  });
+
+  it("defaults to NW_NIGHT_ID when it is a date", async () => {
+    const dir = tempDir("nw-cli-");
+    const out: string[] = [];
+    const io = { out: (l: string) => out.push(l), err: (l: string) => out.push(l) };
+    const env = {
+      NW_DB_PATH: join(dir, "db.sqlite"),
+      NW_RUNS_DIR: join(dir, "runs"),
+      NW_NIGHT_ID: "2026-12-01",
+    };
+    expect(await reportCli(["--no-model"], env, io, () => NOW)).toBe(0);
+    expect(existsSync(join(dir, "runs", "2026-12-01", "morning-report.md"))).toBe(true);
   });
 });

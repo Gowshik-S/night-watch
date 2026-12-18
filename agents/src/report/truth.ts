@@ -79,13 +79,39 @@ export function wavesInRange(
   return truth.waves.filter((w) => w.startMs < endMs && (w.endMs ?? nowMs) > startMs);
 }
 
-/** When the last wave ended, if every wave has ended; undefined while one is still running. */
-export function lastWaveEndedMs(truth: TruthData): number | undefined {
-  if (truth.waves.length === 0) return undefined;
+/** Waves that started inside `[startMs, endMs)`, so another night's waves never leak in. */
+export function truthForWindow(
+  truth: TruthData,
+  window: { readonly startMs: number; readonly endMs: number },
+): TruthData {
+  return {
+    badLines: truth.badLines,
+    waves: truth.waves.filter((w) => w.startMs >= window.startMs && w.startMs < window.endMs),
+  };
+}
+
+/** A wave the traffic script never closed counts as ended this long after it started. */
+export const DEFAULT_MAX_WAVE_MS = 60 * 60_000;
+
+/**
+ * When the last of the night's waves ended, or undefined while one is still running (or the night
+ * had none). Only waves that started inside `window` count, and an unfinished wave (the script was
+ * killed mid-wave) counts as ended `maxWaveMs` after it started, so one lost `ended` line can't
+ * hold the report back forever.
+ */
+export function lastWaveEndedMs(
+  truth: TruthData,
+  window: { readonly startMs: number; readonly endMs: number },
+  nowMs: number,
+  maxWaveMs: number = DEFAULT_MAX_WAVE_MS,
+): number | undefined {
+  const waves = truthForWindow(truth, window).waves;
+  if (waves.length === 0) return undefined;
   let last = 0;
-  for (const wave of truth.waves) {
-    if (wave.endMs === undefined) return undefined;
-    last = Math.max(last, wave.endMs);
+  for (const wave of waves) {
+    const end = wave.endMs ?? wave.startMs + maxWaveMs;
+    if (end > nowMs) return undefined;
+    last = Math.max(last, end);
   }
   return last;
 }

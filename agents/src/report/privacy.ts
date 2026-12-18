@@ -29,9 +29,29 @@ export function preview(text: string, max = MAX_PREVIEW_CHARS): string {
   return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
 }
 
-/** Free text from an agent (evidence, notes): addresses masked, markup characters removed, cut short. */
+/** URLs, with or without a scheme (`https://x`, `www.x`), up to the next space. */
+const URL_PATTERN = /\b(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+/gi;
+/** A markdown link or image: `[text](target)` or `![alt](target)`. */
+const MD_LINK = /!?\[([^\]\n]*)\]\([^)\n]*\)/g;
+
+/**
+ * Removes links from free text: markdown links keep only their words, and bare URLs become
+ * "(link removed)", except the exact links in `allowed` (the summary's pull request links).
+ */
+export function stripLinks(text: string, allowed: ReadonlySet<string> = new Set()): string {
+  return text
+    .replace(MD_LINK, "$1")
+    .replace(URL_PATTERN, (url) => (allowed.has(url) ? url : "(link removed)"));
+}
+
+/** A headline that is safe anywhere: one line, no links or markup, at most `max` characters. */
+export function safeHeadline(text: string, max = 240): string {
+  return safeText(text, max);
+}
+
+/** Free text from an agent (evidence, notes): addresses masked, links and markup characters removed, cut short. */
 export function safeText(text: string, max = 200): string {
-  const plain = maskAddresses(text)
+  const plain = maskAddresses(stripLinks(text))
     .replace(/[`<>|*_[\]#\\]/g, "")
     .replace(/\s+/g, " ")
     .trim();

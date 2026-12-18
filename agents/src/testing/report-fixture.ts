@@ -2,6 +2,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  DEFAULT_NIGHT_RULES,
   TRAP_LOG_FILE,
   type Analysis,
   type CommanderAction,
@@ -22,6 +23,8 @@ import { emptyCounts, type WindowRow } from "../sentinel/aggregate.js";
 import { TrapReader } from "../sentinel/trap-reader.js";
 import { seedIncident, signals, tempDir } from "./support.js";
 
+/** The fixture's night rules: the default, 12:00 to 12:00 UTC. */
+export const FIXTURE_RULES = DEFAULT_NIGHT_RULES;
 export const FIXTURE_NIGHT = "2026-12-17";
 /** 02:00 UTC on the morning after the fixture night started. */
 export const T0 = Date.parse("2026-12-18T02:00:00.000Z");
@@ -61,7 +64,7 @@ interface Spec {
   readonly topPath?: string;
 }
 
-function incident(db: Db, spec: Spec): number {
+export function incident(db: Db, spec: Spec): number {
   return upsertIncident(
     db,
     {
@@ -79,7 +82,7 @@ function incident(db: Db, spec: Spec): number {
   ).id;
 }
 
-function decide(
+export function decide(
   db: Db,
   incidentId: number,
   revision: number,
@@ -111,7 +114,7 @@ function decide(
   ).decision.id;
 }
 
-function limit(
+export function limit(
   db: Db,
   ids: { incidentId: number; decisionId: number },
   kind: CommanderAction,
@@ -153,7 +156,7 @@ function visitorWindow(
   };
 }
 
-const attack = (type: Analysis["attack_type"]): Analysis => ({
+export const attack = (type: Analysis["attack_type"]): Analysis => ({
   verdict: "attack",
   confidence: 0.9,
   attack_type: type,

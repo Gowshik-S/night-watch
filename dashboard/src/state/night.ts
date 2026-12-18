@@ -1,10 +1,16 @@
 /**
- * Nights. A night ID is a date, `YYYY-MM-DD`: the night that starts that evening, counted from
- * 12:00 UTC that day to 12:00 UTC the next day. `all` covers every event.
+ * Nights, with the same rules as the agents' run logs and morning report (`@night-watch/shared`):
+ * a night ID is the local date a night started on, and a night runs from `NW_NIGHT_CUTOFF` to the
+ * next cutoff in `NW_TIMEZONE` (default 12:00 UTC). `all` covers every event. Server side only: the
+ * screen asks the server for `latest` instead of working nights out itself.
  */
-const DAY_MS = 24 * 60 * 60 * 1000;
-const NOON_MS = 12 * 60 * 60 * 1000;
-const NIGHT_ID = /^(\d{4})-(\d{2})-(\d{2})$/;
+import {
+  DEFAULT_NIGHT_RULES,
+  isNightId,
+  nightIdFor as sharedNightIdFor,
+  nightWindow as sharedNightWindow,
+  type NightRules,
+} from "@night-watch/shared";
 
 export interface NightWindow {
   readonly nightId: string;
@@ -14,23 +20,17 @@ export interface NightWindow {
 }
 
 /** The window of a night ID, or null for an ID that is not a real date (or `all`). */
-export function nightWindow(nightId: string): NightWindow | null {
+export function nightWindow(
+  nightId: string,
+  rules: NightRules = DEFAULT_NIGHT_RULES,
+): NightWindow | null {
   if (nightId === "all") return { nightId, fromMs: 0, toMs: Number.MAX_SAFE_INTEGER };
-  const match = NIGHT_ID.exec(nightId);
-  if (match === null) return null;
-  const [, year, month, day] = match.map(Number) as [number, number, number, number];
-  const start = Date.UTC(year, month - 1, day);
-  const date = new Date(start);
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  )
-    return null;
-  return { nightId, fromMs: start + NOON_MS, toMs: start + NOON_MS + DAY_MS };
+  if (!isNightId(nightId)) return null;
+  const window = sharedNightWindow(nightId, rules);
+  return { nightId, fromMs: window.startMs, toMs: window.endMs };
 }
 
 /** The night an instant belongs to. */
-export function nightIdFor(ms: number): string {
-  return new Date(ms - NOON_MS).toISOString().slice(0, 10);
+export function nightIdFor(ms: number, rules: NightRules = DEFAULT_NIGHT_RULES): string {
+  return sharedNightIdFor(ms, rules);
 }
