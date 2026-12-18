@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // The test reaches into the demo shop's and traffic generator's sources so everything runs in one
 // process; the agents package itself never depends on them.
 import { readConfig, startShop, type RunningShop } from "../../demo-shop/src/index.js";
-import { runTraffic } from "../../traffic/src/index.js";
+import { createPinnedFetch, runTraffic } from "../../traffic/src/index.js";
 import { createNightWatchApp, type NightWatchApp } from "./app.js";
 import { readAgentsConfig } from "./config/env.js";
 import { listActions } from "./db/actions.js";
@@ -24,6 +24,8 @@ let logDir: string;
 let truthDir: string;
 let shop: RunningShop;
 let app: NightWatchApp;
+/** The traffic's HTTP client; its kept-alive connections are closed before the shop. */
+let client: ReturnType<typeof createPinnedFetch>;
 /** One clock for the agents and the shop's limits, so expiry needs no waiting. */
 let clock = Date.now();
 const now = (): number => clock;
@@ -85,10 +87,12 @@ beforeAll(async () => {
     NW_INTERNAL_TOKEN: TOKEN,
   });
   app = createNightWatchApp({ config, thresholds: testThresholds(), provider: model, now });
+  client = createPinnedFetch({ address: "127.0.0.1", family: 4 }, 20);
 });
 
 afterAll(async () => {
   app.close();
+  client.close();
   await shop.close();
   cleanTempDirs();
 });
@@ -99,20 +103,23 @@ function traffic(
   durationMs: number,
   seed: number,
 ) {
-  return runTraffic({
-    target: new URL(shop.publicUrl),
-    pattern,
-    schedule: false,
-    intensity,
-    durationMs,
-    seed,
-    maxRps: 100,
-    maxRequests: 1_000,
-    strict: false,
-    concurrency: 20,
-    truthDir,
-    allowRemote: false,
-  });
+  return runTraffic(
+    {
+      target: new URL(shop.publicUrl),
+      pattern,
+      schedule: false,
+      intensity,
+      durationMs,
+      seed,
+      maxRps: 100,
+      maxRequests: 1_000,
+      strict: false,
+      concurrency: 20,
+      truthDir,
+      allowRemote: false,
+    },
+    { fetch: client.fetch },
+  );
 }
 
 describe("Night Watch end to end", () => {

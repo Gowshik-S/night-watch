@@ -54,7 +54,7 @@ Each piece of data has exactly **one** home. Omega knows where a workflow is; SQ
 | `workflow_checkpoints`, `workflow_leases` | Latest checkpoint and owner of each incident's workflow (migration 4) | One row per incident |
 | `fix_workflow_checkpoints`, `fix_workflow_leases` | The same for each incident's fix workflow (migration 7) | One row per incident |
 | `decoy_keys` | Current and retired fake keys | Only one active at a time |
-| `trap_requests` | What trapped visitors sent the trap app, copied from `trap.jsonl` | Append-only; its byte offset is saved in `log_cursor` in the same transaction |
+| `trap_requests` | What trapped visitors sent the trap app, copied from `trap.jsonl`, with credentials redacted (by the trap and again on copy: credential headers, password-like query, form and JSON fields, decoy keys kept only as their key ID) | Never edited; its byte offset is saved in `log_cursor` in the same transaction; rows older than `NW_TRAP_RETENTION_HOURS` (24 by default) are deleted, with a `trap_requests_pruned` event (migration 9 dropped the no-delete trigger) |
 | `report_deliveries` | Each morning report delivery per night and channel (migration 8) | Recorded `starting`, then `sent` or `failed`; `(night_id, channel)` is `UNIQUE` |
 | `events` | Append-only history of everything above | Never updated or deleted |
 

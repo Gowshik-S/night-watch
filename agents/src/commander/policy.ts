@@ -13,7 +13,7 @@ import { chooseTargets, type TargetIncident } from "./targets.js";
 export const POLICY_RULES = {
   decoy_allows_trap: "decoy pages were hit or the fake decoy key was used, so a trap is allowed",
   decoy_needs_more_evidence:
-    "one decoy hit without a confident attack verdict is not enough for a trap on its own",
+    "no visitor has enough decoy touches of their own (one touch needs a confident attack verdict), so no one is trapped",
   decoy_key_rotates: "the fake decoy key was used, so it is replaced with a new one",
   unclear_never_blocks: "an unclear verdict never blocks anyone",
   real_rush_never_blocks: "a real rush is never blocked",
@@ -21,8 +21,9 @@ export const POLICY_RULES = {
   shared_browsing_never_trapped: "a shared address with normal browsing is never trapped",
   no_real_weakness:
     "a fix needs a real weak spot (password guessing, or a flood on an endpoint without its own limit)",
-  decoy_visitors_only: "only the visitors that hit decoy pages are trapped",
-  no_decoy_visitors: "no visitor behind the address hit a decoy page, so they are slowed instead",
+  decoy_visitors_only: "only the visitors with enough decoy touches of their own are trapped",
+  no_decoy_visitors:
+    "no visitor touched a decoy page or the decoy key, so a trap becomes a slow_down",
   journey_visitors_spared: "visitors on a normal shop journey are never limited",
   no_suspect_visitors:
     "every visitor behind the address is on a normal shop journey, so only watch",
@@ -87,28 +88,40 @@ export function weaknessFor(
   return undefined;
 }
 
+/** Decoy touches: decoy page hits plus uses of the fake decoy key. */
+function touches(counts: { readonly decoy_hits: number; readonly decoy_key_uses: number }): number {
+  return counts.decoy_hits + counts.decoy_key_uses;
+}
+
+/** Each visitor the incident covers, with that visitor's own decoy touches. */
+function visitorTouches(incident: PolicyIncident): { id: string; touches: number }[] {
+  if (incident.subjectKind === "visitor")
+    return [{ id: incident.subject, touches: touches(incident.signals) }];
+  return incident.visitorProfiles.map((p) => ({ id: p.id, touches: touches(p) }));
+}
+
 /**
- * Whether decoy evidence allows a trap the other checks might refuse. Never for a real rush or a
- * shared, browsing address; and only with enough evidence: at least `decoyTrapMinHits` decoy
- * touches (decoy page hits plus uses of the fake decoy key), or a confident attack verdict.
+ * The visitors whose own decoy evidence allows a trap, busiest first. Pure. Never for a real rush
+ * or a shared, browsing address; otherwise each visitor needs decoy touches of their own: at least
+ * `decoyTrapMinHits`, or one with a confident attack verdict. Touches are never pooled across the
+ * visitors behind one address, and a visitor with none is never trapped, however sure the verdict.
  */
-function decoyAllowsTrap(
-  incident: SignalsOf,
+export function trapEligibleVisitors(
+  incident: PolicyIncident,
   analysis: Analysis,
   policy: PolicyThresholds,
-  rules: PolicyRule[],
-): boolean {
-  const hits = incident.signals.decoy_hits + incident.signals.decoy_key_uses;
-  if (hits === 0 || analysis.verdict === "real_rush" || isSharedBrowsing(incident, policy))
-    return false;
+): string[] {
+  if (analysis.verdict === "real_rush" || isSharedBrowsing(incident, policy)) return [];
   const confident =
     analysis.verdict === "attack" && analysis.confidence >= policy.decoyTrapMinConfidence;
-  if (hits >= policy.decoyTrapMinHits || confident) {
-    rules.push("decoy_allows_trap");
-    return true;
-  }
-  rules.push("decoy_needs_more_evidence");
-  return false;
+  return visitorTouches(incident)
+    .filter((v) => v.touches >= policy.decoyTrapMinHits || (v.touches > 0 && confident))
+    .map((v) => v.id);
+}
+
+/** Whether any visitor of the incident touched a decoy at all (pooled numbers do not count). */
+function anyTouched(incident: PolicyIncident): boolean {
+  return visitorTouches(incident).some((v) => v.touches > 0);
 }
 
 /** Applies the safety rules that keep people from being blocked. */
@@ -171,9 +184,11 @@ function limitWanted(action: CommanderAction): LimitKind | undefined {
 /**
  * Decides the final action and its targets from the Commander's proposal. Pure plain code that
  * overrides the AI:
- * - decoy hits and decoy key uses allow `trap` (with at least `decoyTrapMinHits` of them or a
- *   confident attack verdict), but never for a real rush or a shared, browsing address, and only on
- *   the visitors that touched a decoy; an address is never trapped as a whole;
+ * - `trap` only ever lands on visitors with decoy touches of their own (decoy page hits plus decoy
+ *   key uses, counted per visitor, never pooled per address): at least `decoyTrapMinHits` of them,
+ *   or one with a confident attack verdict (`trapEligibleVisitors`); such evidence allows a trap
+ *   even on an unclear verdict, never for a real rush or a shared, browsing address; a trap with no
+ *   such visitor becomes a slow_down (or less); an address is never trapped as a whole;
  * - a visitor's decoy key use also replaces the key (`decoy_key_rotates`);
  * - `unclear` never blocks (becomes `watch`, or `escalate` instead of a fix);
  * - a real rush is never blocked, and nothing is blocked below the confidence threshold;
@@ -191,8 +206,22 @@ export function applyPolicy(
 ): FinalDecision {
   const rules: PolicyRule[] = [];
   let action: CommanderAction = proposal.action;
-  const decoyTrap = action === "trap" && decoyAllowsTrap(incident, analysis, policy, rules);
-  if (!decoyTrap) action = downgrade(action, incident, analysis, policy, rules);
+  const trapVisitors = action === "trap" ? trapEligibleVisitors(incident, analysis, policy) : [];
+  if (trapVisitors.length > 0) rules.push("decoy_allows_trap");
+  else {
+    const evidenceShort =
+      action === "trap" &&
+      analysis.verdict !== "real_rush" &&
+      !isSharedBrowsing(incident, policy) &&
+      anyTouched(incident);
+    if (evidenceShort) rules.push("decoy_needs_more_evidence");
+    action = downgrade(action, incident, analysis, policy, rules);
+    // A trap needs a visitor with decoy evidence of their own; a confident verdict alone is not one.
+    if (action === "trap") {
+      if (!evidenceShort) rules.push("no_decoy_visitors");
+      action = "slow_down";
+    }
+  }
   // Replacing the key limits no one, so it does not depend on the verdict.
   if (incident.subjectKind === "visitor" && incident.signals.decoy_key_uses > 0)
     rules.push("decoy_key_rotates");
@@ -205,7 +234,7 @@ export function applyPolicy(
       action = "escalate";
     }
   }
-  const choice = chooseTargets(incident, limitWanted(action), policy.maxTargets);
+  const choice = chooseTargets(incident, limitWanted(action), policy.maxTargets, trapVisitors);
   rules.push(...choice.rules);
   if (isBlocking(action)) action = choice.limit ?? "watch";
   else if (action === "request_fix" && choice.limit !== undefined) rules.push("fix_with_slow_down");

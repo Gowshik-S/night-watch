@@ -314,6 +314,7 @@ export const EVENT_MAP: Readonly<Record<string, EventSpec>> = {
 export const AUDIT_KINDS: readonly string[] = [
   "shop_boot_seen",
   "windows_pruned",
+  "trap_requests_pruned",
   "fix_queued",
   "fix_step_starting",
   "fix_step_done",

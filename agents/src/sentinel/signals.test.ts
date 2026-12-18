@@ -17,6 +17,10 @@ describe("aggregate", () => {
     expect(pathKind({ method: "POST", path: "/orders" }, decoys)).toBe("order");
     expect(pathKind({ method: "GET", path: "/.env" }, decoys)).toBe("decoy");
     expect(pathKind({ method: "GET", path: "/orders" }, decoys)).toBe("other");
+    // Scanners vary the spelling and ask for files inside decoy folders: still decoys.
+    for (const path of ["/wp-admin/", "/.git/HEAD", "/phpMyAdmin/", "/.ENV", "//backup.sql"])
+      expect(pathKind({ method: "GET", path }, decoys), path).toBe("decoy");
+    expect(pathKind({ method: "GET", path: "/.github" }, decoys)).toBe("other");
   });
 
   it("makes one row per visitor and per address per bucket", () => {

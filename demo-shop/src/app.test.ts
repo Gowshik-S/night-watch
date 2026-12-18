@@ -275,6 +275,10 @@ describe("request log lines", () => {
     expect(isLocalHealthCheck("GET", "/health", REMOTE)).toBe(false);
     expect(isLocalHealthCheck("POST", "/health", "127.0.0.1")).toBe(false);
     expect(isLocalHealthCheck("GET", "/shops", "127.0.0.1")).toBe(false);
+    // In Docker the healthcheck connects to the shop's own network address.
+    expect(isLocalHealthCheck("GET", "/health", "10.0.0.5", "10.0.0.5")).toBe(true);
+    expect(isLocalHealthCheck("GET", "/health", REMOTE, "10.0.0.5")).toBe(false);
+    expect(isLocalHealthCheck("GET", "/health", undefined, undefined)).toBe(false);
   });
 
   it("records the request size of a POST", async () => {

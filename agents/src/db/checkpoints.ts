@@ -134,10 +134,23 @@ export function beginWorkflowRun(
 }
 
 /**
+ * The fence: with an owner id, a write only lands while that owner holds the incident's lease (in
+ * the same statement, so a process whose lease was taken over can't overwrite the new owner's work).
+ */
+function fenceClause(kind: WorkflowKind, owner: string | undefined): string {
+  return owner === undefined
+    ? ""
+    : ` AND EXISTS (SELECT 1 FROM ${kind.leaseTable} l
+         WHERE l.incident_id = ${kind.checkpointTable}.incident_id AND l.owner = :fence)`;
+}
+
+/**
  * Saves one checkpoint in a single statement (atomic: a kill leaves the previous one whole).
  * Resumable checkpoints replace the stored one. `finished` marks the workflow finished; `failed`
  * only notes the phase: the runner decides what a failure means (an indeterminate step is settled
- * and resumed), so a kill while it decides still leaves the workflow to resume.
+ * and resumed), so a kill while it decides still leaves the workflow to resume. With `fence` (a
+ * lease owner id) nothing is written unless that owner still holds the lease; returns whether the
+ * checkpoint was saved.
  */
 export function saveCheckpoint(
   db: Db,
@@ -146,31 +159,44 @@ export function saveCheckpoint(
   checkpoint: AgentWorkflowCheckpoint,
   nowMs: number,
   kind: WorkflowKind = INCIDENT_WORKFLOW,
-): void {
+  fence?: string,
+): boolean {
   const at = new Date(nowMs).toISOString();
+  const fenced = fence === undefined ? {} : { fence };
   if (checkpoint.phase === "finished" || checkpoint.phase === "failed") {
-    db.prepare(
-      `UPDATE ${kind.checkpointTable} SET status = CASE WHEN ? = 'finished' THEN 'finished' ELSE status END,
-         phase = ?, workflow_run_id = ?, updated_at = ? WHERE incident_id = ?`,
-    ).run(checkpoint.phase, checkpoint.phase, workflowRunId, at, incidentId);
-    return;
+    const result = db
+      .prepare(
+        `UPDATE ${kind.checkpointTable} SET status = CASE WHEN :phase = 'finished' THEN 'finished' ELSE status END,
+           phase = :phase, workflow_run_id = :run, updated_at = :at
+         WHERE incident_id = :id${fenceClause(kind, fence)}`,
+      )
+      .run({ phase: checkpoint.phase, run: workflowRunId, at, id: incidentId, ...fenced });
+    return Number(result.changes) === 1;
   }
-  db.prepare(
-    `UPDATE ${kind.checkpointTable} SET workflow_run_id = ?, phase = ?, superstep = ?, next_step = ?,
-       checkpoint = ?, saved_count = saved_count + 1, updated_at = ?
-     WHERE incident_id = ?`,
-  ).run(
-    workflowRunId,
-    checkpoint.phase,
-    checkpoint.superstep,
-    checkpoint.nextNodeIds[0] ?? null,
-    JSON.stringify(checkpoint),
-    at,
-    incidentId,
-  );
+  const result = db
+    .prepare(
+      `UPDATE ${kind.checkpointTable} SET workflow_run_id = :run, phase = :phase,
+         superstep = :superstep, next_step = :next, checkpoint = :checkpoint,
+         saved_count = saved_count + 1, updated_at = :at
+       WHERE incident_id = :id${fenceClause(kind, fence)}`,
+    )
+    .run({
+      run: workflowRunId,
+      phase: checkpoint.phase,
+      superstep: checkpoint.superstep,
+      next: checkpoint.nextNodeIds[0] ?? null,
+      checkpoint: JSON.stringify(checkpoint),
+      at,
+      id: incidentId,
+      ...fenced,
+    });
+  return Number(result.changes) === 1;
 }
 
-/** Sets the status (and, when given, a new journal run id) of an incident's workflow. */
+/**
+ * Sets the status (and, when given, a new journal run id) of an incident's workflow. With `fence`
+ * (a lease owner id) only while that owner holds the lease; returns whether it was written.
+ */
 export function setWorkflowStatus(
   db: Db,
   incidentId: number,
@@ -178,9 +204,20 @@ export function setWorkflowStatus(
   nowMs: number,
   journalRunId?: string,
   kind: WorkflowKind = INCIDENT_WORKFLOW,
-): void {
-  db.prepare(
-    `UPDATE ${kind.checkpointTable} SET status = ?, journal_run_id = coalesce(?, journal_run_id),
-       updated_at = ? WHERE incident_id = ?`,
-  ).run(status, journalRunId ?? null, new Date(nowMs).toISOString(), incidentId);
+  fence?: string,
+): boolean {
+  const result = db
+    .prepare(
+      `UPDATE ${kind.checkpointTable} SET status = :status,
+         journal_run_id = coalesce(:journal, journal_run_id), updated_at = :at
+       WHERE incident_id = :id${fenceClause(kind, fence)}`,
+    )
+    .run({
+      status,
+      journal: journalRunId ?? null,
+      at: new Date(nowMs).toISOString(),
+      id: incidentId,
+      ...(fence === undefined ? {} : { fence }),
+    });
+  return Number(result.changes) === 1;
 }

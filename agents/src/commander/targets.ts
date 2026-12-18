@@ -38,9 +38,10 @@ export interface TargetChoice {
 
 /**
  * Whom a limit applies to. Pure.
- * - A visitor incident: that visitor.
- * - A trap on an address: only the visitors that hit decoy pages or used the decoy key, never the
- *   address's busiest visitors; when none did, a slow_down instead.
+ * - A trap: only the visitors in `trapEligible` (those with enough decoy touches of their own, see
+ *   `trapEligibleVisitors` in policy.ts), never an address's busiest visitors; when there are none,
+ *   a slow_down instead (of the visitor, or of the address's suspects as below).
+ * - Any other limit on a visitor incident: that visitor.
  * - A slow_down on an address: its busiest visitors that are not on a normal shop journey (all its
  *   busiest visitors when the incident has no per-visitor numbers).
  * - Nobody left to limit: no limit, and the subject as the only target.
@@ -49,21 +50,27 @@ export function chooseTargets(
   incident: TargetIncident,
   wanted: LimitKind | undefined,
   maxTargets: number,
+  trapEligible: readonly string[] = [],
 ): TargetChoice {
   const nobody = { limit: undefined, targets: [incident.subject] };
   if (wanted === undefined) return { ...nobody, rules: [] };
-  if (incident.subjectKind === "visitor")
-    return { limit: wanted, targets: [incident.subject], rules: [] };
   const rules: TargetRule[] = [];
-  const profiles = incident.visitorProfiles;
   if (wanted === "trap") {
-    const decoy = profiles
-      .filter((p) => p.decoy_hits > 0 || p.decoy_key_uses > 0)
-      .map((p) => p.id)
-      .slice(0, maxTargets);
-    if (decoy.length > 0) return { limit: "trap", targets: decoy, rules: ["decoy_visitors_only"] };
+    const known = new Set(
+      incident.subjectKind === "visitor"
+        ? [incident.subject]
+        : [...incident.visitorIds, ...incident.visitorProfiles.map((p) => p.id)],
+    );
+    const decoy = trapEligible.filter((id) => known.has(id)).slice(0, maxTargets);
+    if (decoy.length > 0)
+      return incident.subjectKind === "visitor"
+        ? { limit: "trap", targets: decoy, rules: [] }
+        : { limit: "trap", targets: decoy, rules: ["decoy_visitors_only"] };
     rules.push("no_decoy_visitors");
   }
+  if (incident.subjectKind === "visitor")
+    return { limit: "slow_down", targets: [incident.subject], rules };
+  const profiles = incident.visitorProfiles;
   const suspects =
     profiles.length === 0
       ? [...incident.visitorIds]

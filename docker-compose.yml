@@ -19,9 +19,12 @@ services:
       target: demo-shop
     environment:
       PORT: "3000"
-      # Outside Docker the shop listens on 127.0.0.1 only; inside the container it must accept
-      # connections from the other services.
-      HOST: 0.0.0.0
+      # Outside Docker the shop listens on 127.0.0.1 only. Here the public shop listens only on its
+      # address on the `shop` network (the alias below resolves to it), never on 0.0.0.0, so it has
+      # no listener on the `trap` network: the trap can't connect to it. The trap network is
+      # internal, so the trap has no route to the shop network's addresses either. The published
+      # port goes to this address too (`shop` is the only non-internal network).
+      HOST: demo-shop-public
       NW_LOG_DIR: /var/log/night-watch
       # Internal limits API: listens only on the demo shop's address on the `control` network
       # (the alias below resolves to it), so neither the trap nor the dashboard can reach it, and it
@@ -43,15 +46,17 @@ services:
         - CMD
         - node
         - -e
-        - "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+        - "fetch('http://demo-shop-public:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
       interval: 10s
       timeout: 3s
       start_period: 5s
       retries: 3
-    # Joins the trap network only to forward trapped visitors to the trap app, and the control
-    # network only for the internal limits API.
+    # Joins the trap network only to forward trapped visitors to the trap app (it listens on no
+    # address there), and the control network only for the internal limits API.
     networks:
-      shop: {}
+      shop:
+        aliases:
+          - demo-shop-public
       trap: {}
       control:
         aliases:
@@ -92,7 +97,9 @@ services:
       NW_DB_PATH: /var/lib/night-watch/night-watch.db
       NW_LOG_DIR: /var/log/night-watch
       NW_TRAP_LOG_DIR: /var/log/night-watch-trap
-      DEMO_SHOP_URL: http://demo-shop:3000
+      # The alias, not the service name: `demo-shop` could resolve to its control-network address,
+      # where only the internal API listens.
+      DEMO_SHOP_URL: http://demo-shop-public:3000
       DEMO_SHOP_INTERNAL_URL: http://demo-shop-internal:3100
       # Same token the demo shop checks; ANTHROPIC_API_KEY and NW_MODEL come from .env. Without a
       # key the agents still run, on rule-based decisions.
@@ -144,7 +151,8 @@ services:
 
 networks:
   shop: {}
-  # The trap's own network. Internal: no outside access, and only the demo shop can reach it.
+  # The trap's own network. Internal: no outside access, and only the demo shop can reach it. The
+  # shop listens on no address here, so the trap can't reach the shop back.
   trap:
     internal: true
   # The internal limits API's network: only the demo shop and the agents join it (never the trap

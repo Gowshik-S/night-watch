@@ -1,7 +1,7 @@
 import type { Server } from "node:http";
 import { readPort, runIfMain, startHealthServer } from "@night-watch/shared";
 import { createNightWatchApp, modelFromConfig, type NightWatchApp } from "./app.js";
-import { readAgentsConfig } from "./config/env.js";
+import { demoSettingsOn, readAgentsConfig } from "./config/env.js";
 import { DEFAULT_PORT, SERVICE_NAME } from "./index.js";
 import { startFixer } from "./fixer/start.js";
 import { nightId, nightLogger, nightLogPath, recordStartup, recordStop } from "./lifecycle.js";
@@ -78,7 +78,13 @@ export async function start(
     model: config.model,
     poll_ms: config.pollMs,
     concurrency: config.concurrency,
+    drain_grace_ms: config.drainGraceMs,
   });
+  const demo = demoSettingsOn(config);
+  if (demo.length > 0)
+    logger.error(
+      `warning: demo/test settings are on (${demo.join(", ")}); never use them for a real night`,
+    );
 
   // Phase 7: write the morning report once the night ends (restarts are in process_started).
   const reportNight = nightId(Date.now());

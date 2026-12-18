@@ -1,8 +1,9 @@
 import { createProviderFromModel, type ModelProvider } from "@future-agi/omega-core";
-import type { AgentsConfig } from "./config/env.js";
+import type { AgentsConfig, CrashPoint } from "./config/env.js";
 import { loadThresholds, type Thresholds } from "./config/thresholds.js";
 import { openDatabase, type Db } from "./db/database.js";
 import { DEFAULT_LEASE_TTL_MS, processOwner, type LeaseOptions } from "./db/leases.js";
+import { crashPointHook } from "./lifecycle.js";
 import { NightWatch, silentLogger, type Logger } from "./loop.js";
 import { Advisors } from "./models/advisors.js";
 import { ModelBudget } from "./models/budget.js";
@@ -32,7 +33,10 @@ export interface NightWatchAppOptions {
   readonly now?: () => number;
   readonly logger?: Logger;
   readonly onEvent?: IncidentRunnerOptions["onEvent"];
-  /** Aborted at shutdown: model calls in flight stop, and workflows drain at the next step. */
+  /**
+   * Aborted at shutdown: workflows drain at the next step, and model calls in flight stop once
+   * `config.drainGraceMs` has passed.
+   */
   readonly shutdownSignal?: AbortSignal;
   /** The durable tool journal; `false` turns it off. Defaults to SQLite beside the database. */
   readonly journal?: ClosableJournalStore | false;
@@ -93,10 +97,14 @@ export function createNightWatchApp(options: NightWatchAppOptions): NightWatchAp
   const client =
     options.client === undefined ? clientFromConfig(config) : (options.client ?? undefined);
   const db = openDatabase(config.dbPath);
+  const logger = options.logger ?? silentLogger;
+  const crashAt = (point: CrashPoint) => crashPointHook(config.testCrashPoint, point, logger);
+  const beforeCursorSave = crashAt("sentinel_before_cursor_save");
   const sentinel = new Sentinel(db, {
     logDir: config.logDir,
     thresholds: thresholds.sentinel,
     now,
+    ...(beforeCursorSave === undefined ? {} : { beforeCursorSave }),
   });
   const decoyKeys = new DecoyKeyRotator(db, {
     client:
@@ -108,13 +116,23 @@ export function createNightWatchApp(options: NightWatchAppOptions): NightWatchAp
   const trapReader =
     config.trapLogDir === undefined
       ? undefined
-      : new TrapReader(db, { logDir: config.trapLogDir, now });
-  const responder = new Responder(db, { client, now, decoyKeys });
+      : new TrapReader(db, {
+          logDir: config.trapLogDir,
+          now,
+          retentionMs: config.trapRetentionHours * 60 * 60 * 1000,
+        });
+  const responder = new Responder(db, {
+    client,
+    now,
+    decoyKeys,
+    afterShopPut: crashAt("responder_after_shop_put"),
+  });
   const advisors = new Advisors({
     provider: model.provider,
     disabledReason: model.reason,
     timeoutMs: config.modelTimeoutMs,
     ...(options.shutdownSignal === undefined ? {} : { signal: options.shutdownSignal }),
+    shutdownGraceMs: config.drainGraceMs,
     budget: new ModelBudget(
       db,
       { perIncident: config.callsPerIncident, perHour: config.callsPerHour },
@@ -122,7 +140,6 @@ export function createNightWatchApp(options: NightWatchAppOptions): NightWatchAp
     ),
     policy: thresholds.policy,
   });
-  const logger = options.logger ?? silentLogger;
   const lease = options.lease ?? { owner: processOwner(), ttlMs: DEFAULT_LEASE_TTL_MS };
   const journal =
     options.journal ?? lazyJournalStore(journalPathFor(config.dbPath, config.toolJournalPath));

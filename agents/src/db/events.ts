@@ -39,6 +39,8 @@ export const EVENT_TYPES = [
   "decoy_key_push_failed",
   "visitor_trapped",
   "trap_expired",
+  // trap_requests rows deleted after NW_TRAP_RETENTION_HOURS (audit trail, like windows_pruned).
+  "trap_requests_pruned",
   // Phase 6: Fixer and Judge (fix_requested is above). The dashboard shows fix_started,
   // tirion_run_finished, judge_check, pr_opened, sonar_gate and fix_failed (also for rejected
   // and skipped fixes); fix_queued and the fix_step_* records are the Fixer's audit trail.

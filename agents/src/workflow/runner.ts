@@ -84,7 +84,9 @@ export function createIncidentRunner(options: IncidentRunnerOptions): IncidentRu
     now: deps.now,
     kind: INCIDENT_WORKFLOW,
     workflow: incidentWorkflow(),
-    tools: incidentTools(deps, stepDelayMs),
+    tools: incidentTools(deps, stepDelayMs, durable.drain),
+    // Only respond changes something outside; its fail-closed refusal is settled and resumed.
+    externalSteps: ["respond"],
     label: (incidentId) => `incident ${String(incidentId)}`,
     input: (incidentId) => ({ incident_id: incidentId }),
     exists: (incidentId) => getIncident(deps.db, incidentId) !== undefined,

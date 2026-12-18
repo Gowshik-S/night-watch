@@ -1,4 +1,4 @@
-import type { RequestLogLine, UserAgentClass } from "@night-watch/shared";
+import { isDecoyPath, type RequestLogLine, type UserAgentClass } from "@night-watch/shared";
 
 /** Which part of a shop visit a request belongs to. */
 export type PathKind = "browse" | "account" | "upload" | "order" | "decoy" | "other";
@@ -51,11 +51,15 @@ export function safePath(path: string): string {
   return path.slice(0, MAX_PATH_CHARS).replace(/[^\x20-\x7e]/g, "?");
 }
 
+/**
+ * What a request was for. A decoy is matched leniently (case, repeated or trailing slashes, and any
+ * path inside a decoy: `/wp-admin/`, `/.git/HEAD`), see `isDecoyPath`.
+ */
 export function pathKind(
   line: Pick<RequestLogLine, "method" | "path"> & Partial<Pick<RequestLogLine, "decoy">>,
   decoys: ReadonlySet<string>,
 ): PathKind {
-  if (line.decoy === true || decoys.has(line.path)) return "decoy";
+  if (line.decoy === true || isDecoyPath(line.path, decoys)) return "decoy";
   if (line.method === "GET" && line.path === "/shops") return "browse";
   if (line.method === "POST" && (line.path === "/auth/login" || line.path === "/auth/register"))
     return "account";

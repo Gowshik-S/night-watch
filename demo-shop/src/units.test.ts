@@ -37,7 +37,19 @@ describe("config", () => {
       maxConcurrentHashes: 4,
       requestTimeoutMs: 15_000,
       connectionTimeoutMs: 30_000,
+      trapUrl: undefined,
+      trapMaxInFlight: 16,
+      trapMaxInFlightPerVisitor: 2,
+      closeGraceMs: 3000,
     });
+    expect(
+      readConfig({
+        NW_TRAP_PROXY_MAX_IN_FLIGHT: "4",
+        NW_TRAP_PROXY_MAX_IN_FLIGHT_PER_VISITOR: "1",
+        NW_SHUTDOWN_GRACE_MS: "0",
+      }),
+    ).toMatchObject({ trapMaxInFlight: 4, trapMaxInFlightPerVisitor: 1, closeGraceMs: 0 });
+    expect(() => readConfig({ NW_TRAP_PROXY_MAX_IN_FLIGHT: "0" })).toThrow();
   });
 
   it("reads overrides and treats blank values as unset", () => {

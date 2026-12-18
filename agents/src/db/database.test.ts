@@ -146,6 +146,27 @@ describe("database", () => {
     db.close();
   });
 
+  it("lets only old trap requests be deleted from version 9 on, never edited", () => {
+    const db = openDatabase(join(tempDir(), "v8.db"), MIGRATIONS.slice(0, 8));
+    const insert = (createdAt: string): void => {
+      db.prepare(
+        `INSERT INTO trap_requests (ts, visitor_id, method, path, status, user_agent, body_bytes,
+           body_preview, delay_ms, created_at) VALUES ('t', NULL, 'GET', '/', 200, NULL, 0, '', 0, ?)`,
+      ).run(createdAt);
+    };
+    insert("2026-12-18T00:00:00.000Z");
+    expect(() => db.prepare("DELETE FROM trap_requests").run()).toThrow(/append-only/);
+    expect(migrate(db, MIGRATIONS.slice(0, 9))).toEqual([9]);
+    insert("2026-12-18T05:00:00.000Z");
+    expect(() => db.prepare("UPDATE trap_requests SET path = '/x'").run()).toThrow(/append-only/);
+    expect(
+      db.prepare("DELETE FROM trap_requests WHERE created_at < ?").run("2026-12-18T01:00:00.000Z")
+        .changes,
+    ).toBe(1);
+    expect(db.prepare("SELECT count(*) AS n FROM trap_requests").get()).toEqual({ n: 1 });
+    db.close();
+  });
+
   it("stores an action_id only once", () => {
     const { db } = testDb();
     const { incidentId, decisionId } = seedDecision(db);

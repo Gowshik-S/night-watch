@@ -38,7 +38,22 @@ const envSchema = z.object({
   NW_DEMO_STEP_PAUSE_MS: intFrom(0, 0, 60_000),
   NW_DEMO_STEP_DELAY_MS: intFrom(0, 0, 60_000),
   NW_TRAP_LOG_DIR: z.string().optional(),
+  NW_TRAP_RETENTION_HOURS: intFrom(24, 1, 24 * 30),
+  NW_DRAIN_GRACE_MS: intFrom(20_000, 0, 600_000),
+  NW_TEST_CRASH_POINT: z
+    .enum(["sentinel_before_cursor_save", "responder_after_shop_put"])
+    .optional(),
+  NODE_ENV: z.string().optional(),
 });
+
+/** Test only: where the process kills itself with SIGKILL (the crash test's precise windows). */
+export type CrashPoint = NonNullable<z.infer<typeof envSchema>["NW_TEST_CRASH_POINT"]>;
+
+const DEMO_SETTINGS = [
+  "NW_DEMO_STEP_PAUSE_MS",
+  "NW_DEMO_STEP_DELAY_MS",
+  "NW_TEST_CRASH_POINT",
+] as const;
 
 export interface AgentsConfig {
   readonly dbPath: string;
@@ -70,6 +85,26 @@ export interface AgentsConfig {
   readonly demoStepDelayMs: number;
   /** Phase 5: folder holding the trap app's trap.jsonl (read-only); undefined skips it. */
   readonly trapLogDir: string | undefined;
+  /** How long copied trap requests are kept before they are deleted (1 hour to 30 days). */
+  readonly trapRetentionHours: number;
+  /**
+   * After SIGTERM, how long a model call in flight may still take: the drain lets running steps
+   * finish and pause at their checkpoint; only after this grace is the call itself aborted.
+   */
+  readonly drainGraceMs: number;
+  /** Test only: where the process kills itself (refused in production). */
+  readonly testCrashPoint: CrashPoint | undefined;
+}
+
+/** Demo and test settings that are on, as `NAME=value` (they slow or kill the process). Pure. */
+export function demoSettingsOn(config: AgentsConfig): string[] {
+  const on: string[] = [];
+  if (config.demoStepPauseMs > 0)
+    on.push(`NW_DEMO_STEP_PAUSE_MS=${String(config.demoStepPauseMs)}`);
+  if (config.demoStepDelayMs > 0)
+    on.push(`NW_DEMO_STEP_DELAY_MS=${String(config.demoStepDelayMs)}`);
+  if (config.testCrashPoint !== undefined) on.push(`NW_TEST_CRASH_POINT=${config.testCrashPoint}`);
+  return on;
 }
 
 /** Reads the agents' settings from environment variables. Empty values count as unset. */
@@ -78,6 +113,11 @@ export function readAgentsConfig(env: NodeJS.ProcessEnv): AgentsConfig {
     Object.entries(env).filter(([, value]) => value !== undefined && value.trim() !== ""),
   );
   const parsed = envSchema.parse(present);
+  const refused = DEMO_SETTINGS.filter((name) => parsed[name] !== undefined && parsed[name] !== 0);
+  if (parsed.NODE_ENV === "production" && refused.length > 0)
+    throw new Error(
+      `${refused.join(", ")}: demo/test settings must not be set when NODE_ENV=production`,
+    );
   // Same rule as the demo shop: a short or placeholder token is treated as missing.
   const tokenProblem = internalTokenProblem(parsed.NW_INTERNAL_TOKEN);
   const vendor = parsed.NW_MODEL.split(":", 1)[0] ?? "";
@@ -106,5 +146,8 @@ export function readAgentsConfig(env: NodeJS.ProcessEnv): AgentsConfig {
     demoStepPauseMs: parsed.NW_DEMO_STEP_PAUSE_MS,
     demoStepDelayMs: parsed.NW_DEMO_STEP_DELAY_MS,
     trapLogDir: parsed.NW_TRAP_LOG_DIR,
+    trapRetentionHours: parsed.NW_TRAP_RETENTION_HOURS,
+    drainGraceMs: parsed.NW_DRAIN_GRACE_MS,
+    testCrashPoint: parsed.NW_TEST_CRASH_POINT,
   };
 }

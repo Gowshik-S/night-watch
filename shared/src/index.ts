@@ -51,6 +51,7 @@ export {
   DECOY_KEY_PATTERN,
   DECOY_KEY_PREFIX,
   DECOY_PATHS,
+  LEGACY_DECOY_KEY_PREFIX,
   MAX_RETIRED_DECOY_KEYS,
   TRAP_BODY_PREVIEW_BYTES,
   TRAP_LOG_FILE,
@@ -61,7 +62,10 @@ export {
   decoyKeySchema,
   decoyKeyStateSchema,
   findDecoyKeys,
+  isDecoyPath,
+  matchesDecoyPrefix,
   newDecoyKey,
+  normaliseDecoyPath,
   trapLogLineSchema,
   type Decoy,
   type DecoyKeyRequest,
@@ -71,6 +75,18 @@ export {
   type TrapLogLine,
 } from "./decoys.js";
 export { MIN_TOKEN_LENGTH, internalTokenProblem, usableInternalToken } from "./token.js";
+export {
+  REDACTED,
+  decoyKeyMarker,
+  isSecretField,
+  isSecretHeader,
+  maskDecoyKeys,
+  redactHeaderValue,
+  redactPath,
+  redactText,
+  redactTrapLogLine,
+  secretValue,
+} from "./redact.js";
 export {
   DEFAULT_LOG_SEGMENTS_KEPT,
   DEFAULT_LOG_SEGMENT_BYTES,

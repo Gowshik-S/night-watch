@@ -7,7 +7,9 @@ import { INCIDENT_WORKFLOW, type WorkflowKind } from "./workflow-kinds.js";
 /**
  * One process's claim on an incident's workflow. A lease expires unless renewed, and a lease whose
  * owner process is gone (same host, pid no longer alive) can be taken over at once, so a restart
- * after `kill -9` does not have to wait for the expiry.
+ * after `kill -9` does not have to wait for the expiry. A lease on this host held under this very
+ * pid by another owner id belongs to an earlier, dead process (one process uses one owner id; in
+ * Docker the restarted process is often pid 1 again), so it is taken at once too.
  */
 export interface LeaseOwner {
   readonly id: string;
@@ -80,10 +82,21 @@ export function mayTake(
 ): boolean {
   if (holder === undefined || holder.owner === options.owner.id) return true;
   if (holder.expiresAtMs <= nowMs) return true;
+  if (holder.host !== options.owner.host) return false;
+  // Same host and pid, other owner id: an earlier process that had our pid, so it is gone.
+  if (holder.pid === options.owner.pid) return true;
   const isAlive = options.isAlive ?? pidAlive;
-  return holder.host === options.owner.host && holder.pid !== options.owner.pid
-    ? !isAlive(holder.pid)
-    : false;
+  return !isAlive(holder.pid);
+}
+
+/** Whether `owner` holds the incident's lease right now (the fence for every workflow write). */
+export function holdsLease(
+  db: Db,
+  incidentId: number,
+  owner: string,
+  kind: WorkflowKind = INCIDENT_WORKFLOW,
+): boolean {
+  return leaseHolder(db, incidentId, kind)?.owner === owner;
 }
 
 /** Takes or renews the lease in one `BEGIN IMMEDIATE` transaction. False if another owner has it. */

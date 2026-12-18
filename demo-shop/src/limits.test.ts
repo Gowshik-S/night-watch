@@ -141,10 +141,14 @@ describe("limit store", () => {
     expect(limits.admit("v-1")).toEqual({ allowed: true, limit: undefined });
   });
 
-  it("lets trapped visitors through for now", () => {
-    const { limits } = store();
+  it("rate-limits trapped visitors per window too", () => {
+    const { limits, advance } = store();
     limits.apply("v-1", { action_id: "a1", kind: "trap", expires_at: inMinutes(5) });
-    for (let i = 0; i < 10; i += 1) expect(limits.admit("v-1").allowed).toBe(true);
+    for (let i = 0; i < 3; i += 1)
+      expect(limits.admit("v-1")).toMatchObject({ allowed: true, limit: { kind: "trap" } });
+    expect(limits.admit("v-1")).toEqual({ allowed: false, retryAfterSeconds: 10 });
+    advance(10_000);
+    expect(limits.admit("v-1").allowed).toBe(true);
   });
 
   it("sweeps expired limits on a timer", () => {

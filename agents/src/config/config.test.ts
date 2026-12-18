@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanTempDirs, tempDir } from "../testing/support.js";
-import { DEFAULT_MODEL, readAgentsConfig } from "./env.js";
+import { DEFAULT_MODEL, demoSettingsOn, readAgentsConfig } from "./env.js";
 import { DEFAULT_THRESHOLDS, loadThresholds, withThresholds } from "./thresholds.js";
 
 afterEach(cleanTempDirs);
@@ -58,6 +58,32 @@ describe("readAgentsConfig", () => {
     });
     expect(placeholder.internalToken).toBeUndefined();
     expect(placeholder.internalTokenProblem).toMatch(/placeholder/);
+  });
+
+  it("refuses demo and test settings in production, and lists the ones that are on", () => {
+    const demo = { NW_DEMO_STEP_DELAY_MS: "1500", NW_DEMO_STEP_PAUSE_MS: "500" };
+    expect(() => readAgentsConfig({ ...demo, NODE_ENV: "production" })).toThrow(
+      /NW_DEMO_STEP_PAUSE_MS, NW_DEMO_STEP_DELAY_MS: demo\/test settings must not be set when NODE_ENV=production/,
+    );
+    expect(() =>
+      readAgentsConfig({ NW_TEST_CRASH_POINT: "responder_after_shop_put", NODE_ENV: "production" }),
+    ).toThrow(/NW_TEST_CRASH_POINT/);
+    expect(() => readAgentsConfig({ NW_TEST_CRASH_POINT: "somewhere" })).toThrow();
+    // Zero means off, so it is allowed in production.
+    const off = readAgentsConfig({ NW_DEMO_STEP_DELAY_MS: "0", NODE_ENV: "production" });
+    expect(demoSettingsOn(off)).toEqual([]);
+    expect(off.drainGraceMs).toBe(20_000);
+    const on = readAgentsConfig({
+      ...demo,
+      NW_TEST_CRASH_POINT: "sentinel_before_cursor_save",
+      NW_DRAIN_GRACE_MS: "5000",
+    });
+    expect(demoSettingsOn(on)).toEqual([
+      "NW_DEMO_STEP_PAUSE_MS=500",
+      "NW_DEMO_STEP_DELAY_MS=1500",
+      "NW_TEST_CRASH_POINT=sentinel_before_cursor_save",
+    ]);
+    expect(on.drainGraceMs).toBe(5_000);
   });
 
   it("rejects a model that is not vendor:model", () => {

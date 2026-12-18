@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // The test reaches into the demo shop's, trap's and traffic generator's sources so everything runs
 // in one process; the agents package itself never depends on them.
 import { readConfig, startShop, type RunningShop } from "../../demo-shop/src/index.js";
-import { runTraffic } from "../../traffic/src/index.js";
+import { createPinnedFetch, runTraffic } from "../../traffic/src/index.js";
 import { start as startTrap, type RunningTrap } from "../../trap/src/index.js";
 import { createNightWatchApp, type NightWatchApp } from "./app.js";
 import { readAgentsConfig } from "./config/env.js";
@@ -23,6 +23,8 @@ let trapDir: string;
 let trap: RunningTrap;
 let shop: RunningShop;
 let app: NightWatchApp;
+/** Every request the test makes goes through this client, closed before the shop is. */
+const client = createPinnedFetch({ address: "127.0.0.1", family: 4 }, 20);
 
 beforeAll(async () => {
   const logDir = tempDir("nw-trap-e2e-logs-");
@@ -61,26 +63,30 @@ beforeAll(async () => {
 
 afterAll(async () => {
   app.close();
+  client.close();
   await shop.close();
   await trap.close();
   cleanTempDirs();
 });
 
 function traffic(pattern: "student-rush" | "scanner", intensity: number, seed: number) {
-  return runTraffic({
-    target: new URL(shop.publicUrl),
-    pattern,
-    schedule: false,
-    intensity,
-    durationMs: 3_000,
-    seed,
-    maxRps: 100,
-    maxRequests: 1_000,
-    strict: false,
-    concurrency: 20,
-    truthDir,
-    allowRemote: false,
-  });
+  return runTraffic(
+    {
+      target: new URL(shop.publicUrl),
+      pattern,
+      schedule: false,
+      intensity,
+      durationMs: 3_000,
+      seed,
+      maxRps: 100,
+      maxRequests: 1_000,
+      strict: false,
+      concurrency: 20,
+      truthDir,
+      allowRemote: false,
+    },
+    { fetch: client.fetch },
+  );
 }
 
 async function round(): Promise<void> {
@@ -90,7 +96,9 @@ async function round(): Promise<void> {
 }
 
 const get = (path: string, visitor: string, headers: Record<string, string> = {}) =>
-  fetch(new URL(path, shop.publicUrl), { headers: { "x-visitor-id": visitor, ...headers } });
+  client.fetch(new URL(path, shop.publicUrl), {
+    headers: { "x-visitor-id": visitor, ...headers },
+  });
 
 function trapLines(visitor: string) {
   return readFileSync(join(trapDir, TRAP_LOG_FILE), "utf8")
@@ -174,5 +182,18 @@ describe("the trap, end to end", () => {
     await round();
     expect(listDecoyKeys(app.db)).toHaveLength(1);
     expect(shop.decoyKeys.key).toBe(active?.key);
+
+    // The thief reads the new key and uses it in the same incident: it is replaced as well.
+    // (Read from another visitor: the thief itself may already be limited.)
+    const second = active?.key ?? "";
+    await get("/shops", thief, { "x-api-key": second });
+    await round();
+    await app.responder.respond(decision?.id ?? 0);
+    const keys = listDecoyKeys(app.db);
+    expect(keys.map((k) => [k.incidentId, k.status])).toEqual([
+      [incident?.id, "retired"],
+      [incident?.id, "active"],
+    ]);
+    expect(shop.decoyKeys.key).toBe(keys[1]?.key);
   }, 30_000);
 });

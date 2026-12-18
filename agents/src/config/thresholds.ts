@@ -94,7 +94,7 @@ export const DEFAULT_THRESHOLDS: Thresholds = thresholdsSchema.parse({
     decoyPaths: [
       "/.env",
       "/config.json",
-      "/.git/config",
+      "/.git",
       "/.aws/credentials",
       "/wp-admin",
       "/wp-login.php",

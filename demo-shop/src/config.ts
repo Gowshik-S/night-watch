@@ -5,6 +5,13 @@ import {
   readPort,
 } from "@night-watch/shared";
 import { z } from "zod";
+import {
+  DEFAULT_TRAP_MAX_IN_FLIGHT,
+  DEFAULT_TRAP_MAX_IN_FLIGHT_PER_VISITOR,
+} from "./trap-proxy.js";
+
+/** Default time requests in flight get to finish on shutdown before connections are closed. */
+export const DEFAULT_CLOSE_GRACE_MS = 3000;
 
 export interface ShopConfig {
   readonly port: number;
@@ -37,6 +44,11 @@ export interface ShopConfig {
   readonly trapTimeoutMs: number;
   readonly trapMaxBodyBytes: number;
   readonly trapMaxResponseBytes: number;
+  /** Trapped requests forwarded at once, overall and per visitor; more get 503. */
+  readonly trapMaxInFlight: number;
+  readonly trapMaxInFlightPerVisitor: number;
+  /** On shutdown, how long requests in flight may finish before their connections are closed. */
+  readonly closeGraceMs: number;
 }
 
 const intFrom = (fallback: number, min: number, max: number) =>
@@ -63,6 +75,9 @@ const envSchema = z.object({
   NW_TRAP_PROXY_TIMEOUT_MS: intFrom(15_000, 100, 120_000),
   NW_TRAP_PROXY_MAX_BODY_BYTES: intFrom(64 * 1024, 0, 10 * 1024 * 1024),
   NW_TRAP_PROXY_MAX_RESPONSE_BYTES: intFrom(256 * 1024, 1024, 10 * 1024 * 1024),
+  NW_TRAP_PROXY_MAX_IN_FLIGHT: intFrom(DEFAULT_TRAP_MAX_IN_FLIGHT, 1, 1000),
+  NW_TRAP_PROXY_MAX_IN_FLIGHT_PER_VISITOR: intFrom(DEFAULT_TRAP_MAX_IN_FLIGHT_PER_VISITOR, 1, 100),
+  NW_SHUTDOWN_GRACE_MS: intFrom(DEFAULT_CLOSE_GRACE_MS, 0, 60_000),
 });
 
 /** Reads the demo shop's settings from environment variables. Empty values count as unset. */
@@ -93,5 +108,8 @@ export function readConfig(env: NodeJS.ProcessEnv): ShopConfig {
     trapTimeoutMs: parsed.NW_TRAP_PROXY_TIMEOUT_MS,
     trapMaxBodyBytes: parsed.NW_TRAP_PROXY_MAX_BODY_BYTES,
     trapMaxResponseBytes: parsed.NW_TRAP_PROXY_MAX_RESPONSE_BYTES,
+    trapMaxInFlight: parsed.NW_TRAP_PROXY_MAX_IN_FLIGHT,
+    trapMaxInFlightPerVisitor: parsed.NW_TRAP_PROXY_MAX_IN_FLIGHT_PER_VISITOR,
+    closeGraceMs: parsed.NW_SHUTDOWN_GRACE_MS,
   };
 }

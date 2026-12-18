@@ -89,7 +89,7 @@ Everything lives in the `dashboard` workspace.
 | Part | Where | Notes |
 |---|---|---|
 | Read-only events API | `dashboard/src/server/` | Fastify on `127.0.0.1` (only `0.0.0.0` inside its container). Opens SQLite with `readOnly: true` and `PRAGMA query_only`. Only GET routes |
-| Event kind to screen state | `dashboard/src/state/event-map.ts` | One table: each kind the agents emit, the agents file that appends it, and its real payload. Audit-trail kinds (`fix_queued`, `fix_step_*`, `report_delivery_starting`, `shop_boot_seen`, `windows_pruned`) and unknown kinds go to the "Other activity" feed. A test checks the table against `agents/src/db/events.ts` |
+| Event kind to screen state | `dashboard/src/state/event-map.ts` | One table: each kind the agents emit, the agents file that appends it, and its real payload. Audit-trail kinds (`fix_queued`, `fix_step_*`, `report_delivery_starting`, `shop_boot_seen`, `windows_pruned`, `trap_requests_pruned`) and unknown kinds go to the "Other activity" feed. A test checks the table against `agents/src/db/events.ts` |
 | Wire parsing | `dashboard/src/state/wire.ts`, `morning.ts` | Zod schemas for what the screen receives (events, traffic rows, summaries) and for the Reporter's `summary.json` |
 | Pure reducer | `dashboard/src/state/reducer.ts` | `reduce(state, event)`; ignores IDs it has already applied, so replays and reconnects give the same state |
 | Screen | `dashboard/src/web/` | Vite + React. Live view and morning report (`#/summary`). No buttons, inputs or forms |

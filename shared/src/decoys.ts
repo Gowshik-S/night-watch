@@ -8,13 +8,14 @@ import { bootIdSchema } from "./schemas/request-log.js";
  * place they are configured.
  */
 export const DECOYS = [
-  { path: "/.env", name: "env", kind: "config" },
-  { path: "/config.json", name: "config-json", kind: "config" },
-  { path: "/wp-admin", name: "wp-admin", kind: "login" },
-  { path: "/wp-login.php", name: "wp-login", kind: "login" },
-  { path: "/phpmyadmin", name: "phpmyadmin", kind: "login" },
-  { path: "/backup.sql", name: "backup-sql", kind: "dump" },
-  { path: "/.git/config", name: "git-config", kind: "git" },
+  { path: "/.env", prefix: "/.env", name: "env", kind: "config" },
+  { path: "/config.json", prefix: "/config.json", name: "config-json", kind: "config" },
+  { path: "/wp-admin", prefix: "/wp-admin", name: "wp-admin", kind: "login" },
+  { path: "/wp-login.php", prefix: "/wp-login.php", name: "wp-login", kind: "login" },
+  { path: "/phpmyadmin", prefix: "/phpmyadmin", name: "phpmyadmin", kind: "login" },
+  { path: "/backup.sql", prefix: "/backup.sql", name: "backup-sql", kind: "dump" },
+  // Anything inside /.git (/.git/HEAD, /.git/index) counts, not only the page served.
+  { path: "/.git/config", prefix: "/.git", name: "git-config", kind: "git" },
 ] as const;
 
 export type Decoy = (typeof DECOYS)[number];
@@ -23,18 +24,50 @@ export type DecoyKind = Decoy["kind"];
 
 export const DECOY_PATHS: readonly string[] = DECOYS.map((decoy) => decoy.path);
 
-/** The decoy served at `path` (exact match, no query string), or undefined for any other path. */
+/**
+ * A request path as decoy matching sees it: no query string or fragment, lowercase, repeated
+ * slashes collapsed and no trailing slash. So `/wp-admin/`, `/phpMyAdmin/` and `//.ENV` all match.
+ */
+export function normaliseDecoyPath(path: string): string {
+  const bare = path.split(/[?#]/, 1)[0] ?? "";
+  const collapsed = bare.toLowerCase().replace(/\/{2,}/g, "/");
+  const trimmed = collapsed.length > 1 ? collapsed.replace(/\/+$/, "") : collapsed;
+  return trimmed === "" ? "/" : trimmed;
+}
+
+/**
+ * Whether `path` is `prefix` or lies inside it (`/.git` matches `/.git/HEAD` but not `/.github`).
+ * Both are compared normalised (see `normaliseDecoyPath`).
+ */
+export function matchesDecoyPrefix(path: string, prefix: string): boolean {
+  const p = normaliseDecoyPath(path);
+  const root = normaliseDecoyPath(prefix);
+  return p === root || p.startsWith(`${root}/`);
+}
+
+/** Whether `path` matches any of `prefixes` (see `matchesDecoyPrefix`). */
+export function isDecoyPath(path: string, prefixes: Iterable<string>): boolean {
+  for (const prefix of prefixes) if (matchesDecoyPrefix(path, prefix)) return true;
+  return false;
+}
+
+/** The decoy `path` falls under (normalised, prefix match), or undefined for any other path. */
 export function decoyFor(path: string): Decoy | undefined {
-  return DECOYS.find((decoy) => decoy.path === path);
+  return DECOYS.find((decoy) => matchesDecoyPrefix(path, decoy.prefix));
 }
 
 /**
  * The decoy key: a fake API key inside the fake config files. It is useless everywhere; anyone who
- * sends it read a decoy file. Format: `nwdecoy_` and 32 lowercase hex digits.
+ * sends it read a decoy file. Format: `svck_live_` and 32 lowercase hex digits. The prefix is
+ * neutral on purpose (it does not say "decoy" and matches no real provider's key format), so an
+ * attacker has no reason to skip it; the server still recognises it by this exact pattern.
+ * `nwdecoy_` keys from an older database are still recognised, but never issued.
  */
-export const DECOY_KEY_PREFIX = "nwdecoy_";
-export const DECOY_KEY_PATTERN = /^nwdecoy_[0-9a-f]{32}$/;
-const DECOY_KEY_SEARCH = /nwdecoy_[0-9a-f]{32}/g;
+export const DECOY_KEY_PREFIX = "svck_live_";
+export const LEGACY_DECOY_KEY_PREFIX = "nwdecoy_";
+export const DECOY_KEY_PATTERN = /^(?:svck_live_|nwdecoy_)[0-9a-f]{32}$/;
+const DECOY_KEY_SEARCH = /(?:svck_live_|nwdecoy_)[0-9a-f]{32}/g;
+const DECOY_KEY_HEX_DIGITS = 32;
 export const decoyKeySchema = z.string().regex(DECOY_KEY_PATTERN, "must be a decoy key");
 
 /** A short ID for a decoy key, safe to log: its first 12 hex digits. */
@@ -43,7 +76,8 @@ export const decoyKeyIdSchema = z.string().regex(DECOY_KEY_ID_PATTERN, "must be 
 
 export function decoyKeyId(key: string): string {
   if (!DECOY_KEY_PATTERN.test(key)) throw new Error("decoyKeyId: not a decoy key");
-  return key.slice(DECOY_KEY_PREFIX.length, DECOY_KEY_PREFIX.length + 12);
+  const hex = key.slice(key.length - DECOY_KEY_HEX_DIGITS);
+  return hex.slice(0, 12);
 }
 
 /** A new random decoy key (Web Crypto, so it works wherever the shared package runs). */

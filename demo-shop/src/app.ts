@@ -37,7 +37,7 @@ export interface ShopAppDeps extends RouteDeps {
   readonly connectionTimeoutMs?: number;
   /** Phase 5: the decoy key served in the fake config files and recognised in any request. */
   readonly decoyKeys?: DecoyKeyStore;
-  /** Phase 5: where trapped visitors' requests go; without it, a trap is only recorded. */
+  /** Phase 5: where trapped visitors' requests go; without it, a trap acts as slow_down. */
   readonly trap?: TrapProxy | undefined;
 }
 
@@ -72,10 +72,18 @@ export function payloadBytes(payload: unknown, contentLength: unknown): number {
 
 /**
  * Health checks from this machine (the Docker healthcheck runs inside the container) are neither
- * limited nor logged, so they never show up as traffic.
+ * limited nor logged, so they never show up as traffic. A connection from this machine comes from
+ * a loopback address, or from the address it arrived on (in Docker the shop listens only on its
+ * `shop` network address, so its healthcheck connects to itself there).
  */
-export function isLocalHealthCheck(method: string, url: string, ip: string | undefined): boolean {
-  return method === "GET" && logPath(url) === "/health" && isLoopback(ip);
+export function isLocalHealthCheck(
+  method: string,
+  url: string,
+  ip: string | undefined,
+  localIp?: string,
+): boolean {
+  if (method !== "GET" || logPath(url) !== "/health") return false;
+  return isLoopback(ip) || (ip !== undefined && ip === localIp);
 }
 
 /**
@@ -97,7 +105,8 @@ export function buildShopApp(deps: ShopAppDeps): FastifyInstance {
   const connections = new ConnectionIds(deps.bootId);
 
   app.addHook("onRequest", async (request, reply) => {
-    if (isLocalHealthCheck(request.method, request.url, request.socket.remoteAddress)) return;
+    const { remoteAddress, localAddress } = request.socket;
+    if (isLocalHealthCheck(request.method, request.url, remoteAddress, localAddress)) return;
     const context: RequestContext = {
       visitorId: visitorIdFrom(request.headers["x-visitor-id"], connections.idFor(request.socket)),
       address: addressFrom(request.headers["x-address-group"]),
@@ -108,10 +117,12 @@ export function buildShopApp(deps: ShopAppDeps): FastifyInstance {
       trapped: false,
     };
     contexts.set(request, context);
+    // Trapped visitors count against the same window as slow_down ones, so a trapped flood is
+    // also slowed; without a trap app, a trap simply acts as slow_down.
     const admission = deps.limits.admit(context.visitorId);
     if (admission.allowed && admission.limit?.kind === "trap" && deps.trap !== undefined) {
       context.trapped = true;
-      return deps.trap.forward(request, reply);
+      return deps.trap.forward(request, reply, context.visitorId);
     }
     if (admission.allowed) return;
     context.limited = true;

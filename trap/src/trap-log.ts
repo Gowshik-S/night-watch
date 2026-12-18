@@ -4,42 +4,54 @@ import {
   IDENTIFIER_PATTERN,
   TRAP_BODY_PREVIEW_BYTES,
   TRAP_LOG_FILE,
+  redactHeaderValue,
+  redactPath,
+  redactText,
   type TrapLogLine,
 } from "@night-watch/shared";
 
 type HeaderValue = string | string[] | undefined;
 
-/** Headers whose values are never recorded. */
-export const REDACTED_HEADERS = new Set(["cookie", "authorization", "proxy-authorization"]);
 export const MAX_RECORDED_HEADERS = 40;
 const MAX_HEADER_VALUE = 256;
 const MAX_PATH = 2048;
+/**
+ * How much text is redacted before it is cut to its recorded size: a credential that starts inside
+ * the recorded part is always replaced whole, never cut in half and left partly visible.
+ */
+export const REDACT_WINDOW = 8 * 1024;
 
 /** Printable ASCII only (anything else becomes `?`), so a line can't carry control characters. */
 export function printable(text: string): string {
   return text.replace(/[^\x20-\x7e]/g, "?");
 }
 
-/** The headers as recorded: cookie and authorization values replaced, sizes capped. */
+/**
+ * The headers as recorded: values of credential headers (cookie, authorization, x-api-key, any name
+ * with token, secret, key, auth or session) replaced, decoy keys reduced to their key ID, sizes capped.
+ */
 export function recordHeaders(headers: Record<string, HeaderValue>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [name, value] of Object.entries(headers).slice(0, MAX_RECORDED_HEADERS)) {
     if (value === undefined) continue;
     const key = printable(name.toLowerCase()).slice(0, 64);
     const text = Array.isArray(value) ? value.join(", ") : value;
-    out[key] = REDACTED_HEADERS.has(key)
-      ? "[redacted]"
-      : printable(text).slice(0, MAX_HEADER_VALUE);
+    const shown = printable(text.slice(0, REDACT_WINDOW));
+    out[key] = redactHeaderValue(key, shown).slice(0, MAX_HEADER_VALUE);
   }
   return out;
 }
 
-/** The first TRAP_BODY_PREVIEW_BYTES bytes of the body, as printable text. */
+/**
+ * The start of the body (TRAP_BODY_PREVIEW_BYTES), as printable text with password-like fields and
+ * decoy keys masked.
+ */
 export function bodyPreview(body: unknown): string {
-  if (Buffer.isBuffer(body))
-    return printable(body.subarray(0, TRAP_BODY_PREVIEW_BYTES).toString("latin1"));
-  if (typeof body === "string") return printable(body.slice(0, TRAP_BODY_PREVIEW_BYTES));
-  return "";
+  let text: string;
+  if (Buffer.isBuffer(body)) text = body.subarray(0, REDACT_WINDOW).toString("latin1");
+  else if (typeof body === "string") text = body.slice(0, REDACT_WINDOW);
+  else return "";
+  return redactText(printable(text)).slice(0, TRAP_BODY_PREVIEW_BYTES);
 }
 
 export function visitorFrom(header: HeaderValue): string | null {
@@ -47,8 +59,9 @@ export function visitorFrom(header: HeaderValue): string | null {
   return raw !== undefined && IDENTIFIER_PATTERN.test(raw) ? raw : null;
 }
 
+/** The path and query as recorded: credential fields in the query and decoy keys masked. */
 export function recordPath(url: string): string {
-  const path = printable(url).slice(0, MAX_PATH);
+  const path = redactPath(printable(url.slice(0, REDACT_WINDOW))).slice(0, MAX_PATH);
   return path === "" ? "/" : path;
 }
 

@@ -1,5 +1,6 @@
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { connect, type Socket } from "node:net";
 import { join } from "node:path";
 import { BOOT_ID_PATTERN, parseRequestLogLine, sortSegments } from "@night-watch/shared";
 import { afterEach, describe, expect, it } from "vitest";
@@ -183,6 +184,38 @@ describe("demo shop server", () => {
     // close() returns the shutdown the signal already started; afterwards the port is closed.
     await shop.close();
     await expect(fetch(`${shop.publicUrl}/shops`)).rejects.toThrow();
+  });
+
+  it("closes idle and stuck connections after the shutdown grace", async () => {
+    const shop = await startShop(readConfig(env(tempDir(), { NW_SHUTDOWN_GRACE_MS: "100" })));
+    const { port } = new URL(shop.publicUrl);
+    const open = (text: string) =>
+      new Promise<Socket>((resolve) => {
+        const socket = connect(Number(port), "127.0.0.1", () => {
+          socket.write(text);
+          resolve(socket);
+        });
+        socket.on("data", () => undefined);
+        socket.on("error", () => undefined);
+      });
+    const closed = (socket: Socket) =>
+      new Promise<void>((resolve) => {
+        if (socket.closed) resolve();
+        else
+          socket.on("close", () => {
+            resolve();
+          });
+      });
+    // A kept-alive connection, and a request whose body never finishes arriving.
+    const idle = await open("GET /shops HTTP/1.1\r\nHost: shop\r\n\r\n");
+    const stuck = await open(
+      "POST /orders HTTP/1.1\r\nHost: shop\r\ncontent-type: application/json\r\ncontent-length: 100\r\n\r\n{",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const started = Date.now();
+    await shop.close();
+    expect(Date.now() - started).toBeLessThan(2_000);
+    await Promise.all([closed(idle), closed(stuck)]);
   });
 
   it("makes random boot IDs", () => {

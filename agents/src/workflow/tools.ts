@@ -25,9 +25,15 @@ const analysedSchema = z.strictObject({
  * the middle of it, Omega refuses to run it blind (fail-closed), and the runner first settles the
  * shop's state from the Responder's "starting" records (see runner.ts, `afterIndeterminate`).
  */
-export function incidentTools(deps: StepDeps, stepDelayMs = 0): ToolDefinition[] {
+export function incidentTools(
+  deps: StepDeps,
+  stepDelayMs = 0,
+  drain?: AbortSignal,
+): ToolDefinition[] {
   // Demo only: each step takes at least this long, so the plug can be pulled in the middle of it.
-  const delay = (): Promise<void> => (stepDelayMs > 0 ? pause(stepDelayMs) : Promise.resolve());
+  // A drain (SIGTERM) cuts the wait short, so a shutdown is never held up by it.
+  const delay = (): Promise<void> =>
+    stepDelayMs > 0 ? pause(stepDelayMs, drain) : Promise.resolve();
   const analyse = tool({
     name: ANALYSE_TOOL,
     description:

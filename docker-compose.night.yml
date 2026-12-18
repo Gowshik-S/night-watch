@@ -4,11 +4,13 @@
 # - writes the request logs to ./runs/night/logs and the trap log to ./runs/night/trap-logs
 #   (both git-ignored) instead of the named volumes;
 # - publishes the token-protected limits API on 127.0.0.1 only (never on other interfaces).
-# The trap stays on its own internal network, off the control network.
+# The trap stays on its own internal network, off the control network. The limits API listens on
+# the shop's `shop` network address (where the published port arrives), not on 0.0.0.0, so it has
+# no listener on the trap network either.
 services:
   demo-shop:
     environment:
-      NW_INTERNAL_HOST: 0.0.0.0
+      NW_INTERNAL_HOST: demo-shop-public
     ports:
       - "127.0.0.1:${NW_INTERNAL_HOST_PORT:-3100}:3100"
     volumes:

@@ -233,6 +233,52 @@ describe("model call limits", () => {
     await expect(advice).rejects.toThrow();
     db.close();
   });
+
+  it("lets a call in flight finish within the shutdown grace", async () => {
+    const { db } = testDb();
+    seedIncident(db);
+    const controller = new AbortController();
+    const late = functionModel({
+      id: "late",
+      respond: (request) =>
+        new Promise((resolve, reject) => {
+          request.signal?.addEventListener("abort", () => {
+            reject(new Error("aborted"));
+          });
+          setTimeout(() => {
+            resolve({ content: JSON.stringify(floodVerdict) });
+          }, 50);
+        }),
+    });
+    const team = new Advisors({
+      provider: late,
+      budget: new ModelBudget(db, { perIncident: 100, perHour: 100 }),
+      policy,
+      signal: controller.signal,
+      shutdownGraceMs: 10_000,
+    });
+    const advice = team.analyse(1, flood);
+    controller.abort();
+    expect((await advice).source).toBe("model");
+    db.close();
+  });
+
+  it("stops a call in flight once the shutdown grace is over", async () => {
+    const { db } = testDb();
+    seedIncident(db);
+    const controller = new AbortController();
+    const team = new Advisors({
+      provider: hanging("hanging-grace"),
+      budget: new ModelBudget(db, { perIncident: 100, perHour: 100 }),
+      policy,
+      timeoutMs: 60_000,
+      signal: controller.signal,
+      shutdownGraceMs: 20,
+    });
+    controller.abort();
+    await expect(team.analyse(1, flood)).rejects.toThrow();
+    db.close();
+  });
 });
 
 describe("Commander through runJson", () => {

@@ -125,8 +125,9 @@ export class LimitStore {
   }
 
   /**
-   * Counts a request against the visitor's limit. `slow_down` allows `slowDownMax` requests per
-   * fixed window and rejects the rest with a Retry-After; `trap` is only recorded for now.
+   * Counts a request against the visitor's limit. `slow_down` and `trap` both allow `slowDownMax`
+   * requests per fixed window and reject the rest with a Retry-After, so a trapped visitor is
+   * slowed too (and, without a trap app, a trap acts exactly as `slow_down`).
    */
   admit(visitorId: string): Admission {
     const entry = this.entries.get(visitorId);
@@ -136,7 +137,6 @@ export class LimitStore {
       this.entries.delete(visitorId);
       return { allowed: true, limit: undefined };
     }
-    if (entry.limit.kind !== "slow_down") return { allowed: true, limit: entry.limit };
 
     const { slowDownMax, slowDownWindowMs } = this.options;
     if (nowMs - entry.windowStartMs >= slowDownWindowMs) {

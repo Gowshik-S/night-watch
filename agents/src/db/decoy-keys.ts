@@ -59,6 +59,22 @@ export function listDecoyKeys(db: Db): DecoyKeyRecord[] {
   return db.prepare(`${SELECT} ORDER BY id`).all().map(toRecord);
 }
 
+/**
+ * The IDs of the decoy keys `visitorId` sent, oldest first, from Sentinel's `decoy_hit` events
+ * (which record only the key ID, never the key).
+ */
+export function decoyKeyIdsUsedBy(db: Db, visitorId: string): string[] {
+  const rows = db
+    .prepare(
+      `SELECT json_extract(data, '$.key_id') AS key_id FROM events
+       WHERE type = 'decoy_hit' AND json_extract(data, '$.visitor') = ?
+         AND json_type(data, '$.key_id') = 'text'
+       ORDER BY id`,
+    )
+    .all(visitorId);
+  return [...new Set(rows.map((r) => z.object({ key_id: z.string() }).parse(r).key_id))];
+}
+
 /** The newest retired keys (the shop keeps recognising them), newest first. */
 export function retiredDecoyKeys(db: Db, limit = MAX_RETIRED_DECOY_KEYS): string[] {
   return db

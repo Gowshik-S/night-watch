@@ -19,7 +19,10 @@ export interface RunningShop {
   readonly limits: LimitStore;
   readonly requestLog: RequestLogWriter;
   readonly decoyKeys: DecoyKeyStore;
-  /** Stops accepting requests, waits for those in flight, then flushes the request log. Safe to call twice. */
+  /**
+   * Stops accepting requests, waits up to the configured grace for those in flight (then closes
+   * every connection still open), then flushes the request log. Safe to call twice.
+   */
   close(): Promise<void>;
 }
 
@@ -40,6 +43,23 @@ export function newBootId(): string {
 
 async function listen(app: FastifyInstance, port: number, host: string): Promise<string> {
   return app.listen({ port, host });
+}
+
+/**
+ * Closes the app: it stops accepting connections and closes idle ones at once, lets requests in
+ * flight finish for `graceMs`, then closes every connection still open (a kept-alive client or a
+ * slow request can't hold shutdown up).
+ */
+export async function closeWithGrace(app: FastifyInstance, graceMs: number): Promise<void> {
+  const timer = setTimeout(() => {
+    app.server.closeAllConnections();
+  }, graceMs);
+  timer.unref();
+  try {
+    await app.close();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Starts the public shop and, when a token is set, the internal limits API on its own port. */
@@ -72,6 +92,8 @@ export async function startShop(
           maxBodyBytes: config.trapMaxBodyBytes,
           maxResponseBytes: config.trapMaxResponseBytes,
           internalToken: config.internalToken,
+          maxInFlight: config.trapMaxInFlight,
+          maxInFlightPerVisitor: config.trapMaxInFlightPerVisitor,
         });
   const shop = buildShopApp({
     decoyKeys,
@@ -103,7 +125,11 @@ export async function startShop(
   const close = (): Promise<void> => {
     closing ??= (async () => {
       stopSweeper();
-      await Promise.all([shop.close(), internal?.close()]);
+      await Promise.all([
+        closeWithGrace(shop, config.closeGraceMs),
+        internal === undefined ? undefined : closeWithGrace(internal, config.closeGraceMs),
+      ]);
+      trap?.close();
       requestLog.close();
     })();
     return closing;

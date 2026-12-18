@@ -2,7 +2,13 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { TRAP_LOG_FILE, trapLogLineSchema, type TrapLogLine } from "@night-watch/shared";
+import {
+  TRAP_LOG_FILE,
+  decoyKeyId,
+  newDecoyKey,
+  trapLogLineSchema,
+  type TrapLogLine,
+} from "@night-watch/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_PORT,
@@ -132,6 +138,40 @@ describe("fake admin pages", () => {
     expect(recordPath("")).toBe("/");
   });
 
+  it("redacts credential headers, query fields, body fields and decoy keys before writing", () => {
+    const key = newDecoyKey();
+    const marker = `[decoy-key:${decoyKeyId(key)}]`;
+    expect(
+      recordHeaders({
+        "x-api-key": key,
+        "x-auth-token": "abc",
+        "x-session-id": "s1",
+        "proxy-authorization": "Basic abc",
+        referer: `https://shop.invalid/?k=${key}`,
+        accept: "text/html",
+      }),
+    ).toEqual({
+      "x-api-key": marker,
+      "x-auth-token": "[redacted]",
+      "x-session-id": "[redacted]",
+      "proxy-authorization": "[redacted]",
+      referer: `https://shop.invalid/?k=${marker}`,
+      accept: "text/html",
+    });
+    expect(recordPath(`/admin?user=a&pass=b&api_key=${key}`)).toBe(
+      `/admin?user=a&pass=[redacted]&api_key=${marker}`,
+    );
+    const fake = "fake-pw-value";
+    expect(bodyPreview(Buffer.from(`user=admin&pwd=${fake}`))).toBe("user=admin&pwd=[redacted]");
+    expect(bodyPreview(JSON.stringify({ username: "admin", secret: fake, note: key }))).toBe(
+      `{"username":"admin","secret":"[redacted]","note":"${marker}"}`,
+    );
+    // A long body: the password straddling the preview cut is still replaced whole.
+    const long = bodyPreview(`${"a".repeat(500)}&password=${"z".repeat(40)}`);
+    expect(long).toHaveLength(512);
+    expect(long).not.toContain("z");
+  });
+
   it("stops writing at the log size cap and counts what it dropped", () => {
     const dir = tempDir();
     const log = new TrapLog(dir, 1024);
@@ -181,7 +221,7 @@ describe("the trap app", () => {
     ]);
     expect(lines[0]?.headers).toMatchObject({ cookie: "[redacted]", authorization: "[redacted]" });
     expect(lines[1]?.body_bytes).toBeGreaterThan(1_000);
-    expect(lines[1]?.body_preview).toHaveLength(512);
+    expect(lines[1]?.body_preview).toBe('{"username":"admin","password":"[redacted]"}');
     expect(lines[1]?.body_preview.startsWith('{"username":"admin"')).toBe(true);
   });
 

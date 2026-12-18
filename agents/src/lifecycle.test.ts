@@ -4,6 +4,7 @@ import { beginWorkflowRun, saveCheckpoint } from "./db/checkpoints.js";
 import { listEvents } from "./db/events.js";
 import { FIX_WORKFLOW } from "./db/workflow-kinds.js";
 import {
+  crashPointHook,
   formatLogLine,
   nightId,
   nightLogger,
@@ -18,6 +19,24 @@ import { cleanTempDirs, seedIncident, tempDir, testDb } from "./testing/support.
 afterEach(cleanTempDirs);
 
 const owner = (pid: number) => ({ id: `host:${String(pid)}`, host: "host", pid });
+
+describe("test crash points", () => {
+  it("kill only at the configured point, saying so first", () => {
+    const kills: string[] = [];
+    const errors: string[] = [];
+    const logger = { info: () => undefined, error: (m: string) => errors.push(m) };
+    const kill = (): void => {
+      kills.push("killed");
+    };
+    expect(crashPointHook(undefined, "responder_after_shop_put", logger, kill)).toBeUndefined();
+    expect(
+      crashPointHook("sentinel_before_cursor_save", "responder_after_shop_put", logger, kill),
+    ).toBeUndefined();
+    crashPointHook("responder_after_shop_put", "responder_after_shop_put", logger, kill)?.();
+    expect(kills).toEqual(["killed"]);
+    expect(errors[0]).toMatch(/test crash point reached: responder_after_shop_put/);
+  });
+});
 
 describe("run log", () => {
   it("files a night under the evening it started, across midnight", () => {

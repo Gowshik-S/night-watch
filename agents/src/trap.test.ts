@@ -10,6 +10,8 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { applyPolicy } from "./commander/policy.js";
 import { loadCursor } from "./db/cursor.js";
+import { migrate, openDatabase } from "./db/database.js";
+import { MIGRATIONS } from "./db/migrations.js";
 import {
   activeDecoyKey,
   listDecoyKeys,
@@ -23,7 +25,12 @@ import { DecoyKeyRotator, rotationActionId } from "./responder/decoy-rotator.js"
 import { aggregate } from "./sentinel/aggregate.js";
 import { detectTriggers } from "./sentinel/detect.js";
 import { summarizeEvidence } from "./sentinel/evidence.js";
-import { TRAP_CURSOR_KEY, TrapReader, listTrapRequests } from "./sentinel/trap-reader.js";
+import {
+  TRAP_CURSOR_KEY,
+  TrapReader,
+  listTrapRequests,
+  pruneTrapRequests,
+} from "./sentinel/trap-reader.js";
 import {
   cleanTempDirs,
   logLine,
@@ -182,6 +189,58 @@ describe("rotate_decoy_key", () => {
     expect(retiredDecoyKeys(db)).toHaveLength(1);
   });
 
+  it("rotates again when a new key is used later in the same incident", async () => {
+    const { db } = testDb();
+    const shop = new FakeShop();
+    const rotator = new DecoyKeyRotator(db, { client: shop, now: () => 1_000 });
+    const incident = seedIncident(db);
+    // The shop's own start-up key is unknown to the database: using it issues the first key.
+    const a = await rotator.rotateFor(incident, ["aaaaaaaaaaaa"]);
+    expect(a).toMatchObject({ created: true, pushStatus: "done" });
+    expect(await rotator.rotateFor(incident, ["aaaaaaaaaaaa"])).toMatchObject({ created: false });
+    // The visitor read the new key and used it in the same incident: it is replaced too.
+    const b = await rotator.rotateFor(incident, ["aaaaaaaaaaaa", a?.keyId ?? ""]);
+    expect(b).toMatchObject({ created: true });
+    expect(b?.keyId).not.toBe(a?.keyId);
+    expect(b?.actionId).toBe(rotationActionId(incident, a?.keyId));
+    // Running it all again (a crash and resume) changes nothing; a retired key needs nothing.
+    expect(await rotator.rotateFor(incident, ["aaaaaaaaaaaa", a?.keyId ?? ""])).toEqual({
+      ...b,
+      created: false,
+    });
+    expect(await rotator.rotateFor(seedIncident(db), [a?.keyId ?? ""])).toBeUndefined();
+    expect(listDecoyKeys(db).map((k) => k.status)).toEqual(["retired", "active"]);
+    expect(shop.puts).toHaveLength(2);
+  });
+
+  it("keeps old-prefix keys and accepts the neutral prefix after migration 10", () => {
+    const path = join(tempDir(), "nw.db");
+    const old = openDatabase(
+      path,
+      MIGRATIONS.filter((m) => m.version < 10),
+    );
+    const legacy = `nwdecoy_${"c".repeat(32)}`;
+    rotateDecoyKey(old, { actionId: "nw-key-legacy", incidentId: null, key: legacy }, 1);
+    expect(() => {
+      rotateDecoyKey(old, { actionId: "nw-key-new", incidentId: null, key: newDecoyKey() }, 2);
+    }).toThrow(/CHECK/);
+    migrate(old);
+    expect(activeDecoyKey(old)?.key).toBe(legacy);
+    rotateDecoyKey(old, { actionId: "nw-key-new", incidentId: null, key: newDecoyKey() }, 2);
+    expect(listDecoyKeys(old).map((k) => [k.key.slice(0, 10), k.status])).toEqual([
+      [legacy.slice(0, 10), "retired"],
+      ["svck_live_", "active"],
+    ]);
+    expect(() =>
+      old
+        .prepare(
+          "INSERT INTO decoy_keys (key, key_id, action_id, status, push_status, created_at, updated_at) VALUES ('sk_live_x', 'x', 'y', 'retired', 'done', '', '')",
+        )
+        .run(),
+    ).toThrow(/CHECK/);
+    old.close();
+  });
+
   it("finishes a rotation a crash left unpushed, and re-pushes after a failure", async () => {
     const { db } = testDb();
     const incident = seedIncident(db);
@@ -267,20 +326,20 @@ describe("trap log reader", () => {
     const { db } = testDb();
     const dir = tempDir("nw-trap-log-");
     const reader = new TrapReader(db, { logDir: dir, now: () => 5 });
-    expect(reader.poll()).toEqual({ lines: 0, badLines: 0 });
+    expect(reader.poll()).toEqual({ lines: 0, badLines: 0, pruned: 0 });
     mkdirSync(dir, { recursive: true });
     const file = join(dir, TRAP_LOG_FILE);
     writeFileSync(file, `${line(0)}\nnot json\n{"a":1}\n${line(1, null)}\n${line(2).slice(0, 20)}`);
-    expect(reader.poll()).toEqual({ lines: 2, badLines: 2 });
-    expect(reader.poll()).toEqual({ lines: 0, badLines: 0 });
+    expect(reader.poll()).toEqual({ lines: 2, badLines: 2, pruned: 0 });
+    expect(reader.poll()).toEqual({ lines: 0, badLines: 0, pruned: 0 });
     appendFileSync(file, `${line(2).slice(20)}\n`);
-    expect(reader.poll()).toEqual({ lines: 1, badLines: 0 });
+    expect(reader.poll()).toEqual({ lines: 1, badLines: 0, pruned: 0 });
     expect(listTrapRequests(db).map((r) => r.path)).toEqual(["/admin/0", "/admin/1", "/admin/2"]);
     expect(listTrapRequests(db, "v-scan")).toHaveLength(2);
     expect(listTrapRequests(db)[0]).toMatchObject({ userAgent: "scanner", delayMs: 10 });
     // A new, smaller file is read from the start.
     writeFileSync(file, `${line(9)}\n`);
-    expect(reader.poll()).toEqual({ lines: 1, badLines: 0 });
+    expect(reader.poll()).toEqual({ lines: 1, badLines: 0, pruned: 0 });
     expect(loadCursor(db, TRAP_CURSOR_KEY)?.offset).toBe(line(9).length + 1);
   });
 
@@ -292,9 +351,61 @@ describe("trap log reader", () => {
     expect(() => {
       db.exec("UPDATE trap_requests SET path = '/x'");
     }).toThrow(/append-only/);
-    expect(() => {
-      db.exec("DELETE FROM trap_requests");
-    }).toThrow(/append-only/);
+  });
+
+  it("redacts credentials again before copying, even from a trap that did not", () => {
+    const { db } = testDb();
+    const dir = tempDir("nw-trap-log-");
+    const key = newDecoyKey();
+    const fakePassword = "fake-pw-value";
+    const raw = JSON.stringify({
+      ts: "2026-12-18T02:00:00.000Z",
+      seq: 0,
+      visitor_id: "v-scan",
+      method: "POST",
+      path: `/admin/login?token=t0k3n&key=${key}`,
+      status: 200,
+      headers: { "user-agent": `scanner ${key}`, "x-api-key": "plain-api-key" },
+      body_bytes: 30,
+      body_preview: JSON.stringify({ username: "admin", password: fakePassword }),
+      delay_ms: 10,
+    });
+    writeFileSync(join(dir, TRAP_LOG_FILE), `${raw}\n`);
+    new TrapReader(db, { logDir: dir }).poll();
+    const [copied] = listTrapRequests(db);
+    const marker = `[decoy-key:${decoyKeyId(key)}]`;
+    expect(copied).toMatchObject({
+      path: `/admin/login?token=[redacted]&key=${marker}`,
+      userAgent: `scanner ${marker}`,
+      bodyPreview: '{"username":"admin","password":"[redacted]"}',
+    });
+    const stored = JSON.stringify(db.prepare("SELECT * FROM trap_requests").all());
+    for (const secret of [key, "t0k3n", fakePassword, "plain-api-key"])
+      expect(stored).not.toContain(secret);
+  });
+
+  it("deletes copied requests older than the retention, and records it", () => {
+    const { db } = testDb();
+    const dir = tempDir("nw-trap-log-");
+    const file = join(dir, TRAP_LOG_FILE);
+    const hour = 60 * 60 * 1000;
+    let nowMs = Date.parse("2026-12-18T00:00:00.000Z");
+    const reader = new TrapReader(db, { logDir: dir, now: () => nowMs, retentionMs: hour });
+    writeFileSync(file, `${line(0)}\n${line(1)}\n`);
+    expect(reader.poll()).toEqual({ lines: 2, badLines: 0, pruned: 0 });
+    nowMs += hour / 2;
+    appendFileSync(file, `${line(2)}\n`);
+    expect(reader.poll()).toEqual({ lines: 1, badLines: 0, pruned: 0 });
+    nowMs += hour / 2 + 1;
+    expect(reader.poll()).toEqual({ lines: 0, badLines: 0, pruned: 2 });
+    expect(listTrapRequests(db).map((r) => r.path)).toEqual(["/admin/2"]);
+    expect(listEvents(db, { type: "trap_requests_pruned" }).map((e) => e.data)).toEqual([
+      { rows: 2, before_ms: nowMs - hour },
+    ]);
+    // Nothing more to delete: no further event.
+    expect(reader.poll().pruned).toBe(0);
+    expect(listEvents(db, { type: "trap_requests_pruned" })).toHaveLength(1);
+    expect(pruneTrapRequests(db, new Date(nowMs + hour).toISOString())).toBe(1);
   });
 
   it("keeps only one active decoy key in the database", () => {

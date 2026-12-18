@@ -86,9 +86,18 @@ direct decision job is never started for an incident whose workflow is unfinishe
 
 **Two processes.** Each incident run holds a row in `workflow_leases` (owner, host, pid, expiry),
 taken in one `BEGIN IMMEDIATE` transaction and renewed every third of its 30 s lifetime and at each
-checkpoint. Another process may take it only when it expired or when its owner is on the same host
-and its pid is gone (so a restart after `kill -9` does not wait). A process that finds the lease
+checkpoint. Another process may take it only when it expired, when its owner is on the same host
+and its pid is gone (so a restart after `kill -9` does not wait), or when it is held on this host
+under this process's own pid by another owner id: that is an earlier, dead process (after a Docker
+restart the process is often pid 1 again), so it is taken at once. A process that finds the lease
 taken skips the incident (`busy`). Omega's `OmegaRunInProgressError` is treated the same way.
+
+**Fencing.** Every workflow write is fenced by the lease: checkpoints and statuses are written with
+`WHERE` the lease row still names this process's owner id (same statement), and run events
+(`incident_resumed`, `workflow_step_indeterminate`, `workflow_resume_refused`) are appended only after
+the same check in their transaction. A refused write or a failed renewal means another process took
+the incident over (say this one was paused past its lease): the run logs "lost its lease", stops
+through the drain path at the next checkpoint, writes nothing more and returns `busy`.
 
 **Graph changes.** Omega stamps each checkpoint with a fingerprint of the workflow graph and
 refuses to resume it under a different graph (`WorkflowGraphChangedError`). The runner does not
@@ -99,18 +108,32 @@ reuses the recorded decision and respond skips settled action IDs.
 **Graceful stop.** SIGTERM and SIGINT abort the shutdown signal, which is Omega's `drain` signal:
 running workflows finish their current step and return `waiting` at that checkpoint. They stay
 `running` in the table, `process_stopped` is recorded, and the next start says they "will be
-picked up again".
+picked up again". Model calls get their own signal that aborts only `NW_DRAIN_GRACE_MS` (20 s,
+under Docker's 30 s stop grace) after the drain, so a step in flight can finish; a step still
+running after the grace fails, but the workflow stays `running` and the step runs again after the
+restart. The demo delays (`NW_DEMO_STEP_DELAY_MS`, `NW_DEMO_STEP_PAUSE_MS`) end early on a drain,
+are logged as a warning when set and are refused at start-up when `NODE_ENV=production`.
+
+**Indeterminate check.** Only Omega's own refusal counts: the failed step's error must match
+Omega's anchored `INDETERMINATE_JOURNAL_STEP` pattern (copied from `omega-core` `dist/runs.js`, which
+does not export it) and the failed step must be `respond`. A failed open of the tool journal fails
+that step and is tried again on the next one.
 
 **Run log.** Every log line also goes to `runs/<night-id>/night-watch.log` (one synchronous append
 per line, so a kill never loses a logged line), with each step's start and each saved checkpoint.
 
 **Tests.** `agents/src/crash.test.ts` starts the real agents process as a child (TypeScript
 sources through `agents/src/testing/ts-hooks.ts`), feeds it a bot flood from three visitors and
-kills it with SIGKILL in the middle of analyse, in the middle of respond and between decide and
-respond, restarting it each time. It checks every workflow finished, one `action_done` per action
-ID, one limit per visitor in the demo shop, every request line counted exactly once, and the
-resume lines in the run log. `workflow/resume.test.ts` covers the two-process guard, a drained
-workflow, a graph change and the indeterminate respond step. `npm run demo:pull-the-plug` shows the
+kills it with SIGKILL inside a Sentinel poll (before the cursor is saved), in the middle of
+analyse, inside respond after the shop applied the limit but before its answer was recorded, and
+between decide and respond, restarting it each time. The two precise kills use the test-only
+`NW_TEST_CRASH_POINT` (`sentinel_before_cursor_save`, `responder_after_shop_put`; refused in
+production), where the process kills itself. It checks every workflow finished, one settling
+event per action ID (the cut-off one is an `action_reconciled`), one limit per visitor in the
+demo shop, every request line counted exactly once, and the resume lines in the run log.
+`workflow/resume.test.ts` covers the two-process guard, same-pid takeover, fencing (a paused run
+whose lease was taken over), a drained workflow with a model call in flight, a graph change and
+the indeterminate respond step. `npm run demo:pull-the-plug` shows the
 same thing for the video.
 
 ## Watch out for

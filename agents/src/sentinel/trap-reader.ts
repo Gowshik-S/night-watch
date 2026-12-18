@@ -1,13 +1,21 @@
 import { closeSync, openSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { TRAP_LOG_FILE, trapLogLineSchema, type TrapLogLine } from "@night-watch/shared";
+import {
+  TRAP_LOG_FILE,
+  redactTrapLogLine,
+  trapLogLineSchema,
+  type TrapLogLine,
+} from "@night-watch/shared";
 import { z } from "zod";
 import { loadCursor, saveCursor } from "../db/cursor.js";
 import { inTransaction, type Db } from "../db/database.js";
+import { appendEvent } from "../db/events.js";
 
 /** The key the trap log's reading position is stored under in `log_cursor`. */
 export const TRAP_CURSOR_KEY = "trap";
 export const DEFAULT_TRAP_READ_BYTES = 1024 * 1024;
+/** How long copied trap requests are kept when no retention is given (`NW_TRAP_RETENTION_HOURS`). */
+export const DEFAULT_TRAP_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 export interface TrapRequest {
   readonly id: number;
@@ -25,6 +33,8 @@ export interface TrapRequest {
 export interface TrapPollResult {
   readonly lines: number;
   readonly badLines: number;
+  /** trap_requests rows deleted because they were older than the retention. */
+  readonly pruned: number;
 }
 
 const requestRow = z.object({
@@ -65,20 +75,35 @@ export function listTrapRequests(db: Db, visitorId?: string): TrapRequest[] {
     });
 }
 
-/** Parses trap log lines, keeping the valid ones. Pure. */
+/**
+ * Parses trap log lines, keeping the valid ones, with credentials redacted again: the trap already
+ * redacts what it writes, but a line from an older or tampered trap must not put one in the
+ * database either. Pure.
+ */
 export function parseTrapLines(raw: readonly string[]): { lines: TrapLogLine[]; bad: number } {
   const lines: TrapLogLine[] = [];
   let bad = 0;
   for (const text of raw) {
     try {
       const parsed = trapLogLineSchema.safeParse(JSON.parse(text));
-      if (parsed.success) lines.push(parsed.data);
+      if (parsed.success) lines.push(redactTrapLogLine(parsed.data));
       else bad += 1;
     } catch {
       bad += 1;
     }
   }
   return { lines, bad };
+}
+
+/**
+ * Deletes trap requests copied before `before` (an ISO timestamp from the agents' clock): they only
+ * feed the night's report, so keeping them longer would only keep what attackers sent. Returns how
+ * many were deleted.
+ */
+export function pruneTrapRequests(db: Db, before: string): number {
+  return inTransaction(db, () =>
+    Number(db.prepare("DELETE FROM trap_requests WHERE created_at < ?").run(before).changes),
+  );
 }
 
 function readFrom(path: string, offset: number, length: number): Buffer {
@@ -95,6 +120,7 @@ function readFrom(path: string, offset: number, length: number): Buffer {
  * Reads the trap app's `trap.jsonl` (read-only) and copies new requests into `trap_requests`, so
  * the Reporter can say what the attacker tried. The byte offset is saved in the same transaction
  * as the rows, like Sentinel's request-log cursor: after a crash no line is copied twice or skipped.
+ * Each poll also deletes rows older than the retention, with a `trap_requests_pruned` event.
  */
 export class TrapReader {
   constructor(
@@ -103,10 +129,33 @@ export class TrapReader {
       readonly logDir: string;
       readonly now?: () => number;
       readonly maxReadBytes?: number;
+      /** How long copied requests are kept (agents' clock); default DEFAULT_TRAP_RETENTION_MS. */
+      readonly retentionMs?: number;
     },
   ) {}
 
   poll(): TrapPollResult {
+    const nowMs = (this.options.now ?? Date.now)();
+    const copied = this.copy(nowMs);
+    return { ...copied, pruned: this.prune(nowMs) };
+  }
+
+  /** Deletes rows older than the retention, and records how many in the same transaction. */
+  private prune(nowMs: number): number {
+    const beforeMs = nowMs - (this.options.retentionMs ?? DEFAULT_TRAP_RETENTION_MS);
+    return inTransaction(this.db, () => {
+      const pruned = pruneTrapRequests(this.db, new Date(beforeMs).toISOString());
+      if (pruned > 0)
+        appendEvent(
+          this.db,
+          { type: "trap_requests_pruned", data: { rows: pruned, before_ms: beforeMs } },
+          nowMs,
+        );
+      return pruned;
+    });
+  }
+
+  private copy(nowMs: number): Omit<TrapPollResult, "pruned"> {
     const path = join(this.options.logDir, TRAP_LOG_FILE);
     let size: number;
     try {
@@ -128,7 +177,6 @@ export class TrapReader {
       .split("\n")
       .filter((line) => line.trim() !== "");
     const parsed = parseTrapLines(raw);
-    const nowMs = (this.options.now ?? Date.now)();
     inTransaction(this.db, () => {
       const insert = this.db.prepare(
         `INSERT INTO trap_requests (ts, visitor_id, method, path, status, user_agent, body_bytes,

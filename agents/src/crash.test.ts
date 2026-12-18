@@ -1,7 +1,8 @@
 /**
- * The pull-the-plug test: the agents process runs as a real child, is killed with SIGKILL during
- * analyse, during respond and between two steps, and is started again each time. Afterwards every
- * incident has finished, nothing was applied twice, and every log line was counted exactly once.
+ * The pull-the-plug test: the agents process runs as a real child, is killed with SIGKILL inside a
+ * Sentinel poll, during analyse, inside respond between the shop's answer and recording it, and
+ * between two steps, and is started again each time. Afterwards every incident has finished,
+ * nothing was applied twice, and every log line was counted exactly once.
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -111,18 +112,47 @@ async function waitUntil(check: () => boolean, child: AgentsChild, timeoutMs = 3
   }
 }
 
+/** Waits until the child killed itself with SIGKILL at its test crash point. */
+async function killedItself(child: AgentsChild, timeoutMs = 30_000): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(`the child did not kill itself:\n${child.stderr()}`));
+    }, timeoutMs);
+  });
+  try {
+    const { signal } = await Promise.race([child.exited, timeout]);
+    expect(signal).toBe("SIGKILL");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 describe("pull the plug", () => {
   it("resumes every incident after SIGKILL with nothing done twice and no log line lost", async () => {
+    // 0. Killed inside Sentinel's first poll, after the counts and incidents are written and before
+    //    the log cursor is saved: the transaction never commits, so nothing of it is kept.
+    let run = start({ NW_TEST_CRASH_POINT: "sentinel_before_cursor_save" });
+    await killedItself(run.child);
+    expect(readLog(logPath)).toMatch(/test crash point reached: sentinel_before_cursor_save/);
+    expect(query<{ n: number }>("SELECT count(*) AS n FROM traffic_windows")[0]?.n).toBe(0);
+    expect(query<{ n: number }>("SELECT count(*) AS n FROM incidents")[0]?.n).toBe(0);
+
     // 1. Killed in the middle of analyse (each step takes 1.5 s, so it is mid-call).
-    let run = start({ NW_DEMO_STEP_DELAY_MS: "1500" });
+    run = start({ NW_DEMO_STEP_DELAY_MS: "1500" });
     await waitForLog(logPath, /step 1 of 4 \(analyse\) started/, run.child, run);
     await pullThePlug(run.child);
 
-    // 2. Restarted: it picks the incident up at analyse; killed again in the middle of respond.
-    run = start({ NW_DEMO_STEP_DELAY_MS: "1500" });
+    // 2. Restarted: it picks the incident up at analyse; killed in respond's most dangerous moment,
+    //    after the shop applied the limit and before Night Watch recorded the shop's answer.
+    run = start({ NW_TEST_CRASH_POINT: "responder_after_shop_put" });
     await waitForLog(logPath, /picked up again from step 1 of 4 \(analyse\)/, run.child, run);
-    await waitForLog(logPath, /step 3 of 4 \(respond\) started/, run.child, run);
-    await pullThePlug(run.child);
+    await killedItself(run.child);
+    const cutOff = query<{ action_id: string; target: string }>(
+      "SELECT action_id, target FROM actions WHERE status = 'starting'",
+    );
+    expect(cutOff).toHaveLength(1);
+    expect(shop.limits.list().map((l) => l.action_id)).toEqual([cutOff[0]?.action_id]);
 
     // 3. Restarted: respond was cut off mid-call, so the shop is checked before it runs again.
     //    Then it is killed between two steps (each checkpoint is followed by a 1.5 s pause).
@@ -142,8 +172,9 @@ describe("pull the plug", () => {
     const log = readLog(logPath);
     expect(
       log.match(/detected that night watch was stopped without a clean shutdown/g),
-    ).toHaveLength(3);
+    ).toHaveLength(4);
     expect(log).toMatch(/stopped cleanly/);
+    expect(log).toMatch(/warning: demo\/test settings are on \(NW_TEST_CRASH_POINT=/);
 
     // Every workflow finished, and the resumes are on record for the dashboard.
     expect(
@@ -162,14 +193,20 @@ describe("pull the plug", () => {
     );
     expect(
       query("SELECT id FROM events WHERE type = 'process_stopped_detected'").length,
-    ).toBeGreaterThanOrEqual(3);
+    ).toBeGreaterThanOrEqual(4);
+    // The limit cut off after the shop's answer was settled from the shop, not sent twice.
+    const reconciled = query<{ action_id: string }>(
+      "SELECT action_id FROM events WHERE type = 'action_reconciled'",
+    );
+    expect(reconciled.map((e) => e.action_id)).toEqual([cutOff[0]?.action_id]);
     expect(query("SELECT id FROM events WHERE type = 'workflow_step_indeterminate'")).toHaveLength(
       1,
     );
 
     // One decision per incident revision, and each action applied exactly once.
     const doneEvents = query<{ action_id: string; n: number }>(
-      "SELECT action_id, count(*) AS n FROM events WHERE type = 'action_done' GROUP BY action_id",
+      `SELECT action_id, count(*) AS n FROM events
+       WHERE type IN ('action_done', 'action_reconciled') GROUP BY action_id`,
     );
     expect(doneEvents.length).toBeGreaterThanOrEqual(VISITORS.length);
     expect(doneEvents.every((e) => e.n === 1)).toBe(true);

@@ -43,8 +43,14 @@ export interface AdvisorsOptions {
   readonly retryDelayMs?: number;
   /** The longest one agent's answer (repairs and retries included) may take. */
   readonly timeoutMs?: number;
-  /** Aborted at shutdown: a call in flight stops, and the workflow fails instead of deciding. */
+  /**
+   * Aborted at shutdown. A call in flight may still finish within `shutdownGraceMs`, so a drain
+   * ends the step at its checkpoint; after that it stops, and the step fails instead of deciding
+   * by rules (it runs again after the restart).
+   */
   readonly signal?: AbortSignal;
+  /** How long after `signal` aborts a call in flight may go on (default 0: it stops at once). */
+  readonly shutdownGraceMs?: number;
 }
 
 export const DEFAULT_MAX_REPAIRS = 1;
@@ -56,6 +62,23 @@ export function unitsPerAnswer(maxRepairs: number, modelRetries: number): number
   return (1 + maxRepairs) * (1 + modelRetries);
 }
 const MAX_NOTE_DETAIL = 160;
+
+/**
+ * A signal that aborts `graceMs` after `signal` does (with its reason): the shutdown as model
+ * calls see it, so a drain lets the step in flight finish first.
+ */
+export function afterGrace(signal: AbortSignal, graceMs: number): AbortSignal {
+  if (graceMs <= 0) return signal;
+  const controller = new AbortController();
+  const start = (): void => {
+    setTimeout(() => {
+      controller.abort(signal.reason);
+    }, graceMs).unref();
+  };
+  if (signal.aborted) start();
+  else signal.addEventListener("abort", start, { once: true });
+  return controller.signal;
+}
 
 function detail(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
@@ -73,8 +96,13 @@ export class Advisors {
   private readonly maxRepairs: number;
   private readonly units: number;
   private readonly timeoutMs: number;
+  private readonly shutdown: AbortSignal | undefined;
 
   constructor(private readonly options: AdvisorsOptions) {
+    this.shutdown =
+      options.signal === undefined
+        ? undefined
+        : afterGrace(options.signal, options.shutdownGraceMs ?? 0);
     this.maxRepairs = options.maxRepairs ?? DEFAULT_MAX_REPAIRS;
     const retries = options.modelRetries ?? DEFAULT_MODEL_RETRIES;
     this.units = unitsPerAnswer(this.maxRepairs, retries);
@@ -131,7 +159,7 @@ export class Advisors {
       return fallback(this.options.disabledReason ?? "no model configured");
     const reservation = this.options.budget.tryReserve(incidentId, agentId, this.units);
     if (!reservation.ok) return fallback(reservation.reason);
-    const shutdown = this.options.signal;
+    const shutdown = this.shutdown;
     const timeout = AbortSignal.timeout(this.timeoutMs);
     try {
       const result = await this.app.runJson(agentId, input, {

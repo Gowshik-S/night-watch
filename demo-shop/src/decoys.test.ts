@@ -69,13 +69,21 @@ describe("decoy pages", () => {
       const response = await app.inject({ method: "GET", url: `${decoy.path}?probe=1` });
       expect(response.statusCode).toBe(200);
     }
-    for (const url of ["/shops", "/health", "/nope", "/.env.bak", "/wp-admin/x"])
+    for (const url of ["/shops", "/health", "/nope", "/.env.bak", "/.github"])
       await app.inject({ method: "GET", url, headers: { "x-visitor-id": "v-normal" } });
-    const decoyLines = lines.filter((l) => l.decoy === true);
+    // Scanners vary the spelling or ask for files inside a decoy: those are decoy hits too.
+    for (const url of ["/wp-admin/x", "/WP-ADMIN/", "//.git/HEAD"])
+      await app.inject({ method: "GET", url, headers: { "x-visitor-id": "v-scan" } });
+    const decoyLines = lines.filter((l) => l.decoy === true && l.visitor_id !== "v-scan");
     expect(decoyLines.map((l) => l.decoy_name)).toEqual(DECOYS.map((d) => d.name));
     expect(
       lines.filter((l) => l.visitor_id === "v-normal").every((l) => l.decoy === undefined),
     ).toBe(true);
+    expect(lines.filter((l) => l.visitor_id === "v-scan").map((l) => l.decoy_name)).toEqual([
+      "wp-admin",
+      "wp-admin",
+      "git-config",
+    ]);
   });
 
   it("serves the current fake key only in the fake config files", async () => {

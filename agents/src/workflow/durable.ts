@@ -22,11 +22,12 @@ import {
   unfinishedWorkflows,
   type WorkflowRow,
 } from "../db/checkpoints.js";
-import type { Db } from "../db/database.js";
+import { inTransaction, type Db } from "../db/database.js";
 import { appendEvent } from "../db/events.js";
 import {
   DEFAULT_LEASE_TTL_MS,
   acquireLease,
+  holdsLease,
   processOwner,
   releaseLease,
   renewLease,
@@ -69,11 +70,30 @@ export function checkpointLineIn(
     : `${label}: checkpoint saved, next is step ${String(at.index)} of ${String(at.total)} (${at.step})`;
 }
 
-/** Omega's fail-closed refusal to run a journaled tool call whose outcome is unknown. */
-export function isIndeterminate(output: unknown): boolean {
-  // JSON.stringify(undefined) is undefined at run time, whatever its type says.
-  return (
-    output !== undefined && JSON.stringify(output).includes("external effect is indeterminate")
+/**
+ * Omega's refusal to run a journaled tool step again whose outcome is unknown. A copy of
+ * `INDETERMINATE_JOURNAL_STEP` in `@future-agi/omega-core` (dist/runs.js; not exported), thrown by
+ * dist/workflow-tool-node-journal.js. Anchored: only the journal's own message matches, not some
+ * other text that happens to quote it.
+ */
+export const INDETERMINATE_JOURNAL_STEP =
+  /^Durable tool step .+ is [a-z_]+; its external effect is indeterminate, so Omega will not execute it again\.$/s;
+
+/**
+ * Whether a run failed because Omega refused, fail-closed, to run a journaled step again: the
+ * failed step's own error is Omega's message, and the step is one of `nodeIds` (when given). Pure.
+ */
+export function isIndeterminate(
+  result: Pick<AgentWorkflowRunOutput, "status" | "steps"> | undefined,
+  nodeIds?: readonly string[],
+): boolean {
+  if (result?.status !== "failed") return false;
+  return result.steps.some(
+    (step) =>
+      step.status === "failed" &&
+      (nodeIds === undefined || nodeIds.includes(step.nodeId)) &&
+      step.error !== undefined &&
+      INDETERMINATE_JOURNAL_STEP.test(step.error),
   );
 }
 
@@ -88,7 +108,10 @@ export interface DurableOptions {
   readonly journal?: OmegaDurableTaskJournalStore | false;
   /** Who owns the runs (default: this process, 30 s leases). */
   readonly lease?: LeaseOptions;
-  /** Aborted at shutdown: running workflows stop at the next superstep and resume after restart. */
+  /**
+   * Aborted at shutdown: running workflows stop at the next superstep and resume after restart. A
+   * run that loses its lease stops the same way (see `createDurableRunner`).
+   */
   readonly drain?: AbortSignal;
   /** Demo only: a pause after each step's checkpoint, so the plug can be pulled between steps. */
   readonly stepPauseMs?: number;
@@ -111,6 +134,11 @@ export interface DurableWorkflowSpec extends DurableOptions {
    * Watch's own `starting` records; returns how many it settled.
    */
   readonly reconcile: (incidentId: number) => Promise<number>;
+  /**
+   * The steps that change something outside and are not marked idempotent: only their fail-closed
+   * refusal is settled with `reconcile` and resumed. Default: every step.
+   */
+  readonly externalSteps?: readonly string[];
 }
 
 export interface DurableRunResult {
@@ -153,13 +181,65 @@ export function createDurableRunner(spec: DurableWorkflowSpec): DurableRunner {
   const tools = new ToolRegistry();
   for (const definition of spec.tools) tools.register(definition);
   const runtime = new OmegaRuntime({ tools, providers: new ProviderRegistry() });
-  const drain = spec.drain === undefined ? {} : { drain: spec.drain };
   const steps = kind.steps;
+  const owner = lease.owner.id;
   const position = (checkpoint: AgentWorkflowCheckpoint | undefined): StepPosition =>
     positionIn(steps, checkpoint);
 
-  /** A runner bound to one incident and one journal run id; checkpoints go to SQLite first. */
-  function runnerFor(incidentId: number, journalRunId: string): AgentWorkflowRunner {
+  /** One leased run: `fence` aborts when the lease is lost, `drain` is it or the shutdown. */
+  interface Run {
+    readonly incidentId: number;
+    readonly fence: AbortController;
+    readonly drain: AbortSignal;
+  }
+
+  function newRun(incidentId: number): Run {
+    const fence = new AbortController();
+    const drain =
+      spec.drain === undefined ? fence.signal : AbortSignal.any([spec.drain, fence.signal]);
+    return { incidentId, fence, drain };
+  }
+
+  /**
+   * The lease is gone (taken over after it expired while this process was paused): stop through the
+   * drain path at the next checkpoint and write nothing more, the new owner carries on.
+   */
+  function loseLease(run: Run, why: string): void {
+    if (run.fence.signal.aborted) return;
+    logger.error(
+      `${spec.label(run.incidentId)}: lost its lease (${why}); stopping without writing anything more`,
+      { incident: run.incidentId },
+    );
+    run.fence.abort(new Error(`lease lost: ${why}`));
+  }
+
+  /** Appends a run event only while this process holds the lease (checked in the same transaction). */
+  function fencedEvent(run: Run, event: Parameters<typeof appendEvent>[1]): boolean {
+    const written = inTransaction(db, () => {
+      if (run.fence.signal.aborted || !holdsLease(db, run.incidentId, owner, kind)) return false;
+      appendEvent(db, event, now());
+      return true;
+    });
+    if (!written) loseLease(run, `the ${event.type} event was refused`);
+    return written;
+  }
+
+  /** Sets the workflow's status only while this process holds the lease. */
+  function fencedStatus(
+    run: Run,
+    status: Parameters<typeof setWorkflowStatus>[2],
+    journalRunId?: string,
+  ): boolean {
+    const written =
+      !run.fence.signal.aborted &&
+      setWorkflowStatus(db, run.incidentId, status, now(), journalRunId, kind, owner);
+    if (!written) loseLease(run, `setting the status ${status} was refused`);
+    return written;
+  }
+
+  /** A runner bound to one run and one journal run id; checkpoints go to SQLite first. */
+  function runnerFor(run: Run, journalRunId: string): AgentWorkflowRunner {
+    const { incidentId } = run;
     return new AgentWorkflowRunner({
       runtime,
       agents: [],
@@ -170,8 +250,25 @@ export function createDurableRunner(spec: DurableWorkflowSpec): DurableRunner {
           : { store: spec.journal, runId: journalRunId },
       onEvent: async (event) => {
         if (event.kind === "workflow.checkpointed" && event.checkpoint !== undefined) {
-          saveCheckpoint(db, incidentId, event.workflowRunId, event.checkpoint, now(), kind);
-          renewLease(db, incidentId, lease, now(), kind);
+          const saved =
+            !run.fence.signal.aborted &&
+            saveCheckpoint(
+              db,
+              incidentId,
+              event.workflowRunId,
+              event.checkpoint,
+              now(),
+              kind,
+              owner,
+            );
+          if (!saved) {
+            loseLease(run, "its checkpoint write was refused");
+            return;
+          }
+          if (!renewLease(db, incidentId, lease, now(), kind)) {
+            loseLease(run, "renewing it failed");
+            return;
+          }
           if (event.checkpoint.phase === "after_superstep")
             logger.info(checkpointLineIn(steps, spec.label(incidentId), event.checkpoint));
         }
@@ -190,38 +287,48 @@ export function createDurableRunner(spec: DurableWorkflowSpec): DurableRunner {
           event.checkpoint?.phase === "after_superstep" &&
           event.checkpoint.nextNodeIds.length > 0
         )
-          await pause(pauseMs, spec.drain);
+          await pause(pauseMs, run.drain);
       },
     });
   }
 
-  /** Records the run's end; a drained run (`waiting`) stays unfinished, to resume after restart. */
-  function settle(incidentId: number, result: AgentWorkflowRunOutput): DurableRunResult {
-    if (result.status === "succeeded")
-      setWorkflowStatus(db, incidentId, "finished", now(), undefined, kind);
-    else if (result.status !== "waiting")
-      setWorkflowStatus(db, incidentId, "failed", now(), undefined, kind);
+  /**
+   * Records the run's end. A drained run (`waiting`) stays unfinished, to resume after restart, and
+   * so does a step cut off by the shutdown (it fails once its grace is over): the next start runs
+   * it again from the last checkpoint. A run that lost its lease writes nothing and is `busy`.
+   */
+  function settle(run: Run, result: AgentWorkflowRunOutput): DurableRunResult {
+    const { incidentId } = run;
+    if (run.fence.signal.aborted) return { ...busy(incidentId), workflowRunId: result.id };
+    if (result.status === "succeeded") fencedStatus(run, "finished");
+    else if (result.status !== "waiting" && spec.drain?.aborted === true) {
+      logger.info(
+        `${spec.label(incidentId)}: a step was cut off by the shutdown; it runs again after the restart`,
+        { incident: incidentId, status: result.status },
+      );
+      return { incidentId, workflowRunId: result.id, status: "waiting", output: result.output };
+    } else if (result.status !== "waiting") fencedStatus(run, "failed");
     return { incidentId, workflowRunId: result.id, status: result.status, output: result.output };
   }
 
-  async function fresh(incidentId: number): Promise<DurableRunResult> {
-    const row = beginWorkflowRun(db, incidentId, now(), kind);
-    const result = await runnerFor(incidentId, row.journalRunId).run(workflow, {
-      input: spec.input(incidentId),
-      ...drain,
+  async function fresh(run: Run): Promise<DurableRunResult> {
+    const row = beginWorkflowRun(db, run.incidentId, now(), kind);
+    const result = await runnerFor(run, row.journalRunId).run(workflow, {
+      input: spec.input(run.incidentId),
+      drain: run.drain,
     });
-    return settle(incidentId, result);
+    return settle(run, result);
   }
 
   function resumeFrom(
-    incidentId: number,
+    run: Run,
     checkpoint: AgentWorkflowCheckpoint,
     journalRunId: string,
     runId: string | null,
   ): Promise<AgentWorkflowRunOutput> {
-    return runnerFor(incidentId, journalRunId).resume(
+    return runnerFor(run, journalRunId).resume(
       workflow,
-      { input: checkpoint.state.input ?? null, ...drain },
+      { input: checkpoint.state.input ?? null, drain: run.drain },
       { checkpoint, ...(runId === null ? {} : { runId }) },
     );
   }
@@ -232,102 +339,96 @@ export function createDurableRunner(spec: DurableWorkflowSpec): DurableRunner {
    * run the step again under a fresh journal run id (it skips what is already settled).
    */
   async function afterIndeterminate(
-    incidentId: number,
+    run: Run,
     row: WorkflowRow,
     checkpoint: AgentWorkflowCheckpoint,
+    failed: AgentWorkflowRunOutput,
   ): Promise<AgentWorkflowRunOutput> {
+    const { incidentId } = run;
     const settled = await spec.reconcile(incidentId);
     const journalRunId = `${journalRunIdFor(incidentId, row.runNo, kind)}-r${randomUUID().slice(0, 8)}`;
     const step = position(checkpoint).step;
-    appendEvent(
-      db,
-      {
-        type: "workflow_step_indeterminate",
-        incidentId,
-        data: {
-          workflow: kind.name,
-          step,
-          reconciled: settled,
-          old_journal_run_id: row.journalRunId,
-          new_journal_run_id: journalRunId,
-        },
+    const recorded = fencedEvent(run, {
+      type: "workflow_step_indeterminate",
+      incidentId,
+      data: {
+        workflow: kind.name,
+        step,
+        reconciled: settled,
+        old_journal_run_id: row.journalRunId,
+        new_journal_run_id: journalRunId,
       },
-      now(),
-    );
+    });
+    if (!recorded) return failed;
     logger.info(
       `${spec.label(incidentId)}: the ${step} step was cut off mid-call; ` +
         `checked its records (${String(settled)} settled) and running it again safely`,
       { incident: incidentId, journal_run_id: journalRunId },
     );
-    setWorkflowStatus(db, incidentId, "running", now(), journalRunId, kind);
-    return resumeFrom(incidentId, checkpoint, journalRunId, row.workflowRunId);
+    if (!fencedStatus(run, "running", journalRunId)) return failed;
+    return resumeFrom(run, checkpoint, journalRunId, row.workflowRunId);
   }
 
-  async function resumeSaved(incidentId: number): Promise<DurableRunResult> {
+  async function resumeSaved(run: Run): Promise<DurableRunResult> {
+    const { incidentId } = run;
     const row = getWorkflow(db, incidentId, kind);
-    if (row?.status !== "running") return fresh(incidentId);
+    if (row?.status !== "running") return fresh(run);
     const at = position(row.checkpoint);
-    appendEvent(
-      db,
-      {
-        type: "incident_resumed",
-        incidentId,
-        data: {
-          incident_id: incidentId,
-          workflow: kind.name,
-          step: at.step,
-          step_index: at.index,
-          total_steps: at.total,
-          journal_run_id: row.journalRunId,
-        },
+    const recorded = fencedEvent(run, {
+      type: "incident_resumed",
+      incidentId,
+      data: {
+        incident_id: incidentId,
+        workflow: kind.name,
+        step: at.step,
+        step_index: at.index,
+        total_steps: at.total,
+        journal_run_id: row.journalRunId,
       },
-      now(),
-    );
+    });
+    if (!recorded) return busy(incidentId);
     logger.info(
       `${spec.label(incidentId)}: picked up again from step ${String(at.index)} of ` +
         `${String(at.total)} (${at.step})`,
       { incident: incidentId, step: at.step },
     );
     const checkpoint = row.checkpoint;
-    if (checkpoint === undefined) return fresh(incidentId);
+    if (checkpoint === undefined) return fresh(run);
     let result: AgentWorkflowRunOutput;
     try {
-      result = await resumeFrom(incidentId, checkpoint, row.journalRunId, row.workflowRunId);
+      result = await resumeFrom(run, checkpoint, row.journalRunId, row.workflowRunId);
     } catch (error) {
       if (!(error instanceof WorkflowGraphChangedError)) throw error;
       // The workflow's steps changed since the checkpoint was saved: refuse it loudly, then start
       // over. Safe: every step checks Night Watch's records before it changes anything.
-      appendEvent(
-        db,
-        {
-          type: "workflow_resume_refused",
-          incidentId,
-          data: {
-            workflow: kind.name,
-            reason: error.code,
-            checkpoint_id: error.checkpointId,
-            step: at.step,
-          },
+      const refused = fencedEvent(run, {
+        type: "workflow_resume_refused",
+        incidentId,
+        data: {
+          workflow: kind.name,
+          reason: error.code,
+          checkpoint_id: error.checkpointId,
+          step: at.step,
         },
-        now(),
-      );
+      });
+      if (!refused) return busy(incidentId);
       logger.error(
         `${spec.label(incidentId)}: the saved checkpoint was made by a different workflow ` +
           "graph, so it can't be resumed; starting the workflow again from step 1",
         { incident: incidentId, code: error.code },
       );
-      setWorkflowStatus(db, incidentId, "abandoned", now(), undefined, kind);
-      return fresh(incidentId);
+      if (!fencedStatus(run, "abandoned")) return busy(incidentId);
+      return fresh(run);
     }
-    if (result.status === "failed" && isIndeterminate(result.output))
-      result = await afterIndeterminate(incidentId, row, checkpoint);
-    return settle(incidentId, result);
+    if (!run.fence.signal.aborted && isIndeterminate(result, spec.externalSteps))
+      result = await afterIndeterminate(run, row, checkpoint, result);
+    return settle(run, result);
   }
 
   /** Runs `work` while holding the lease; `busy` when another process holds it. */
   async function leased(
     incidentId: number,
-    work: () => Promise<DurableRunResult>,
+    work: (run: Run) => Promise<DurableRunResult>,
   ): Promise<DurableRunResult> {
     if (!acquireLease(db, incidentId, lease, now(), kind)) {
       logger.info(`${spec.label(incidentId)}: another process is running it; skipped`, {
@@ -335,18 +436,19 @@ export function createDurableRunner(spec: DurableWorkflowSpec): DurableRunner {
       });
       return busy(incidentId);
     }
+    const run = newRun(incidentId);
     const renew = setInterval(
       () => {
-        renewLease(db, incidentId, lease, now(), kind);
+        if (!renewLease(db, incidentId, lease, now(), kind)) loseLease(run, "renewing it failed");
       },
       Math.max(1, Math.floor(lease.ttlMs / 3)),
     );
     renew.unref();
     try {
-      return await work();
+      return await work(run);
     } catch (error) {
-      if (isOmegaRunInProgressError(error)) return busy(incidentId);
-      setWorkflowStatus(db, incidentId, "failed", now(), undefined, kind);
+      if (isOmegaRunInProgressError(error) || run.fence.signal.aborted) return busy(incidentId);
+      fencedStatus(run, "failed");
       throw new Error(`${spec.label(incidentId)} workflow: ${errorMessage(error)}`, {
         cause: error,
       });
@@ -359,7 +461,7 @@ export function createDurableRunner(spec: DurableWorkflowSpec): DurableRunner {
   /** An unknown incident fails like a failed run, without touching the workflow tables. */
   function known(
     incidentId: number,
-    work: () => Promise<DurableRunResult>,
+    work: (run: Run) => Promise<DurableRunResult>,
   ): Promise<DurableRunResult> {
     if (spec.exists(incidentId)) return leased(incidentId, work);
     return Promise.resolve({
@@ -372,8 +474,8 @@ export function createDurableRunner(spec: DurableWorkflowSpec): DurableRunner {
 
   return {
     workflow,
-    run: (incidentId) => known(incidentId, () => fresh(incidentId)),
-    resume: (incidentId) => known(incidentId, () => resumeSaved(incidentId)),
+    run: (incidentId) => known(incidentId, fresh),
+    resume: (incidentId) => known(incidentId, resumeSaved),
     unfinished: () => unfinishedWorkflows(db, kind).map((row) => row.incidentId),
   };
 }

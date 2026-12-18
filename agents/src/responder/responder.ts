@@ -15,6 +15,7 @@ import {
   type ActionStatus,
 } from "../db/actions.js";
 import type { Db } from "../db/database.js";
+import { decoyKeyIdsUsedBy } from "../db/decoy-keys.js";
 import { latestDecisionId, requireDecision, type Decision } from "../db/decisions.js";
 import { requireIncident, setIncidentStatus, type IncidentStatus } from "../db/incidents.js";
 import type { DecoyKeyRotator, RotateResult } from "./decoy-rotator.js";
@@ -68,6 +69,11 @@ export interface ResponderOptions {
   readonly now?: () => number;
   /** Phase 5: carries out `rotate_decoy_key` when the policy asks for it. */
   readonly decoyKeys?: DecoyKeyRotator | undefined;
+  /**
+   * Test only: runs after the shop answered a limit call and before that answer is recorded, the
+   * most dangerous moment for a crash (the shop has the limit, Night Watch still says "starting").
+   */
+  readonly afterShopPut?: (() => void) | undefined;
 }
 
 const NO_CLIENT = "internal limits API is not configured";
@@ -111,11 +117,18 @@ export class Responder {
       results.push({ actionId: action.actionId, target, status: action.status });
     }
     this.settleIncident(decision.id);
-    // Phase 5: one rotation per incident (its action ID), so running this again changes nothing.
+    // Phase 5: one rotation per incident and key used (its action ID), so running this again
+    // changes nothing, while a new key used later in the same incident is replaced too.
     const rotator = this.options.decoyKeys;
     if (rotator !== undefined && decision.policyRules.includes("decoy_key_rotates")) {
-      const decoyKey = await rotator.rotateFor(decision.incidentId);
-      return { decisionId, action: decision.finalAction, actions: results, decoyKey };
+      const incident = requireIncident(this.db, decision.incidentId);
+      const used = decoyKeyIdsUsedBy(this.db, incident.subject);
+      const decoyKey =
+        used.length === 0
+          ? await rotator.rotateFor(decision.incidentId)
+          : await rotator.rotateFor(decision.incidentId, used);
+      if (decoyKey !== undefined)
+        return { decisionId, action: decision.finalAction, actions: results, decoyKey };
     }
     return { decisionId, action: decision.finalAction, actions: results };
   }
@@ -230,6 +243,7 @@ export class Responder {
         kind: action.kind as LimitKind,
         expires_at: new Date(action.expiresAtMs).toISOString(),
       });
+      this.options.afterShopPut?.();
       if (outcome.status !== "rejected") this.settleFromShop(action, outcome.state, false);
       else {
         const problem = `shop answered ${String(outcome.httpStatus)}: ${outcome.reason}`;

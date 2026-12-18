@@ -1,5 +1,6 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { CrashPoint } from "./config/env.js";
 import { unfinishedWorkflows } from "./db/checkpoints.js";
 import type { Db } from "./db/database.js";
 import { appendEvent, listEvents } from "./db/events.js";
@@ -174,6 +175,24 @@ export function recordStartup(
     logger.info(`${count} paused at the last shutdown will be picked up again`);
   }
   return report;
+}
+
+/**
+ * Test only (`NW_TEST_CRASH_POINT`, refused in production): a hook that kills this process with
+ * SIGKILL when `point` is the configured one, so the crash test can cut it off exactly there (between
+ * the shop's answer and recording it, or inside a Sentinel poll's transaction). Undefined otherwise.
+ */
+export function crashPointHook(
+  configured: CrashPoint | undefined,
+  point: CrashPoint,
+  logger: Logger,
+  kill: () => void = () => process.kill(process.pid, "SIGKILL"),
+): (() => void) | undefined {
+  if (configured !== point) return undefined;
+  return () => {
+    logger.error(`test crash point reached: ${point}; killing the process with SIGKILL`);
+    kill();
+  };
 }
 
 /** Records a clean stop, so the next start does not report a crash. */

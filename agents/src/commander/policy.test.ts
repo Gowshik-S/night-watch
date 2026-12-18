@@ -65,6 +65,24 @@ const allBrowsing = behind({ ...campusSignals, journey_visitors: 30, browse_shar
 const botnet = behind(signals({ visitors: 30, browse_share: 0.1 }), 30, 3);
 const botnetScan = behind(signals({ visitors: 30, browse_share: 0.1, decoy_hits: 4 }), 30, 3, 2);
 const login = one(signals({ top_path: "/auth/login", failed_logins: 40 }));
+/** Visitors behind one address with their own decoy hits; the address sums them (plus `extra`). */
+const shared = (hits: readonly number[], extra = 0): PolicyIncident => {
+  const visitorProfiles: VisitorProfile[] = hits.map((decoy_hits, i) => ({
+    id: `d-${String(i)}`,
+    requests: 50 - i,
+    journey: false,
+    decoy_hits,
+    decoy_key_uses: 0,
+  }));
+  const total = hits.reduce((sum, n) => sum + n, extra);
+  return {
+    subjectKind: "address",
+    subject: "198.51.100.9",
+    visitorIds: visitorProfiles.map((p) => p.id),
+    visitorProfiles,
+    signals: signals({ visitors: hits.length, browse_share: 0, decoy_hits: total }),
+  };
+};
 
 const attack = (attack_type: Analysis["attack_type"], confidence = 0.9): Analysis => ({
   verdict: "attack",
@@ -241,6 +259,55 @@ const cases: Case[] = [
     action: "watch",
     duration: 0,
     rules: ["decoy_needs_more_evidence", "unclear_never_blocks"],
+  },
+  {
+    name: "a confident attack verdict never traps a visitor who touched no decoy",
+    incident: visitor,
+    analysis: attack("flood", 0.95),
+    proposal: propose("trap"),
+    action: "slow_down",
+    duration: 600,
+    rules: ["no_decoy_visitors"],
+    targets: ["v-1"],
+  },
+  {
+    name: "two visitors behind one address with one decoy hit each are not trapped when unclear",
+    incident: shared([1, 1]),
+    analysis: unclear,
+    proposal: propose("trap"),
+    action: "watch",
+    duration: 0,
+    rules: ["decoy_needs_more_evidence", "unclear_never_blocks"],
+  },
+  {
+    name: "decoy hits are counted per visitor, never pooled per address",
+    incident: shared([1, 1]),
+    analysis: attack("scan", 0.75),
+    proposal: propose("trap"),
+    action: "slow_down",
+    duration: 600,
+    rules: ["decoy_needs_more_evidence"],
+    targets: ["d-0", "d-1"],
+  },
+  {
+    name: "an address's decoy hits from visitors not in its profiles trap no one",
+    incident: shared([0, 0], 4),
+    analysis: attack("scan", 0.95),
+    proposal: propose("trap"),
+    action: "slow_down",
+    duration: 600,
+    rules: ["no_decoy_visitors"],
+    targets: ["d-0", "d-1"],
+  },
+  {
+    name: "only a visitor with enough decoy hits of their own is trapped",
+    incident: shared([0, 2, 1]),
+    analysis: attack("scan", 0.5),
+    proposal: propose("trap"),
+    action: "trap",
+    duration: 600,
+    rules: ["decoy_allows_trap", "decoy_visitors_only"],
+    targets: ["d-1"],
   },
   {
     name: "a trap on an address only catches the visitors that hit decoys",
@@ -443,6 +510,16 @@ describe("applyPolicy", () => {
       weakness: "unlimited_endpoint_flood",
       endpoint: "/shops",
     });
+  });
+
+  it("never traps a visitor without decoy touches of their own, whatever the verdict", () => {
+    for (const incident of [visitor, campus, botnet, login, shared([0, 0], 9), shared([1, 0])])
+      for (const analysis of [attack("scan", 1), attack("flood", 0.95), unclear, rush]) {
+        const final = applyPolicy(incident, analysis, propose("trap"), policy);
+        if (final.action !== "trap") continue;
+        const own = new Map(incident.visitorProfiles.map((p) => [p.id, p.decoy_hits]));
+        for (const target of final.targets) expect(own.get(target) ?? 0).toBeGreaterThan(0);
+      }
   });
 
   it("never blocks on unclear, whatever the proposal and numbers (decoys aside)", () => {
