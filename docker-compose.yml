@@ -101,6 +101,11 @@ services:
       # The Fixer starts the `tirion` CLI, which is signed in on the host, so it is always off in
       # Docker (logged as "fixer disabled"). `npm run night` runs the agents on the host with it on.
       NW_FIXER_ENABLED: "false"
+      # Run log and morning report: written to the data volume; end time and Discord webhook come
+      # from .env.
+      NW_RUNS_DIR: /var/lib/night-watch/runs
+      NW_NIGHT_END: ${NW_NIGHT_END:-}
+      NW_REPORT_WEBHOOK_URL: ${NW_REPORT_WEBHOOK_URL:-}
     # main.js runs Sentinel, the incident workflows and the Responder. SQLite lives on the local
     # data volume (written only by this service); the request logs are read-only here.
     volumes:

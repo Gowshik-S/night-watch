@@ -52,6 +52,12 @@ export const EVENT_TYPES = [
   "pr_opened",
   "sonar_gate",
   "fix_failed",
+  // Phase 7: the morning report. The dashboard shows report_written and report_delivered (ok:
+  // false for a failed delivery); report_delivery_starting is the Reporter's audit trail. Restarts
+  // come from process_started and process_stopped_detected above.
+  "report_written",
+  "report_delivery_starting",
+  "report_delivered",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 

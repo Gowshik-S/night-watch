@@ -1,11 +1,13 @@
 import type { Server } from "node:http";
 import { readPort, runIfMain, startHealthServer } from "@night-watch/shared";
-import { createNightWatchApp, type NightWatchApp } from "./app.js";
+import { createNightWatchApp, modelFromConfig, type NightWatchApp } from "./app.js";
 import { readAgentsConfig } from "./config/env.js";
 import { DEFAULT_PORT, SERVICE_NAME } from "./index.js";
 import { startFixer } from "./fixer/start.js";
 import { nightId, nightLogger, nightLogPath, recordStartup, recordStop } from "./lifecycle.js";
 import { jsonLogger, type Logger } from "./loop.js";
+import { readReportConfig } from "./report/config.js";
+import { NightEndWatcher } from "./report/trigger.js";
 
 export interface RunningAgents {
   readonly server: Server;
@@ -41,6 +43,7 @@ export async function start(
   hooks: StartHooks = {},
 ): Promise<RunningAgents> {
   const config = readAgentsConfig(env);
+  const reportConfig = readReportConfig(env);
   const logger = nightLogger(
     baseLogger,
     nightLogPath(config.runsDir, config.nightId ?? nightId(Date.now())),
@@ -77,6 +80,19 @@ export async function start(
     concurrency: config.concurrency,
   });
 
+  // Phase 7: write the morning report once the night ends (restarts are in process_started).
+  const reportNight = nightId(Date.now());
+  const reportModel = modelFromConfig(config);
+  const watcher = new NightEndWatcher({
+    db: app.db,
+    config: reportConfig,
+    provider: reportModel.provider,
+    disabledReason: reportModel.reason,
+    logger,
+  });
+  watcher.start();
+  logger.info("night", { night: reportNight, night_end: reportConfig.nightEnd ?? null });
+
   const exit = hooks.exit ?? ((code: number) => process.exit(code));
   const done = app.nightWatch.run(config.pollMs, controller.signal).then(
     () => {
@@ -105,6 +121,7 @@ export async function start(
       controller.abort();
       await done;
       await fixer.done;
+      await watcher.stop();
       recordStop(app.db, app.lease.owner, logger, Date.now());
       app.close();
       await new Promise<void>((resolve) =>

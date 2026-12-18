@@ -1,0 +1,78 @@
+import { runIfMain } from "@night-watch/shared";
+import { modelFromConfig } from "../app.js";
+import { readAgentsConfig } from "../config/env.js";
+import { openDatabase } from "../db/database.js";
+import { readReportConfig } from "./config.js";
+import { generateMorningReport } from "./generate.js";
+import { isNightId, nightIdFor } from "./night.js";
+import { reportChannels } from "./trigger.js";
+
+export interface CliIo {
+  readonly out: (line: string) => void;
+  readonly err: (line: string) => void;
+}
+
+const USAGE = "usage: npm run report -- [--night YYYY-MM-DD] [--no-model] [--no-deliver]";
+
+/**
+ * `npm run report`: writes (or rewrites) the morning report for a night, the latest by default.
+ * Returns the exit code.
+ */
+export async function reportCli(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  io: CliIo,
+  now: () => number = Date.now,
+): Promise<number> {
+  let nightId = nightIdFor(now());
+  let useModel = true;
+  let deliver = true;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === "--night") {
+      nightId = args[(i += 1)] ?? "";
+    } else if (arg === "--no-model") {
+      useModel = false;
+    } else if (arg === "--no-deliver") {
+      deliver = false;
+    } else {
+      io.err(USAGE);
+      return 2;
+    }
+  }
+  if (!isNightId(nightId)) {
+    io.err(`not a night id: ${nightId}\n${USAGE}`);
+    return 2;
+  }
+  const agents = readAgentsConfig(env);
+  const config = readReportConfig(env);
+  const model = useModel
+    ? modelFromConfig(agents)
+    : { provider: undefined, reason: "--no-model was given" };
+  const db = openDatabase(agents.dbPath);
+  try {
+    const report = await generateMorningReport({
+      db,
+      nightId,
+      runsDir: config.runsDir,
+      truthDir: config.truthDir,
+      provider: model.provider,
+      disabledReason: model.reason,
+      maxModelCalls: config.maxModelCalls,
+      channels: deliver ? reportChannels(config) : [],
+      now,
+    });
+    io.out(`morning report for night ${nightId}: ${report.reportPath} (${report.writer.kind})`);
+    for (const d of report.deliveries) io.out(`  ${d.channel}: ${d.status} (${d.detail})`);
+    return report.deliveries.some((d) => d.status === "failed") ? 1 : 0;
+  } finally {
+    db.close();
+  }
+}
+
+await runIfMain(import.meta.url, async () => {
+  process.exitCode = await reportCli(process.argv.slice(2), process.env, {
+    out: (line) => process.stdout.write(`${line}\n`),
+    err: (line) => process.stderr.write(`${line}\n`),
+  });
+});

@@ -55,6 +55,7 @@ Each piece of data has exactly **one** home. Omega knows where a workflow is; SQ
 | `fix_workflow_checkpoints`, `fix_workflow_leases` | The same for each incident's fix workflow (migration 7) | One row per incident |
 | `decoy_keys` | Current and retired fake keys | Only one active at a time |
 | `trap_requests` | What trapped visitors sent the trap app, copied from `trap.jsonl` | Append-only; its byte offset is saved in `log_cursor` in the same transaction |
+| `report_deliveries` | Each morning report delivery per night and channel (migration 8) | Recorded `starting`, then `sent` or `failed`; `(night_id, channel)` is `UNIQUE` |
 | `events` | Append-only history of everything above | Never updated or deleted |
 
 ## Running it in Docker

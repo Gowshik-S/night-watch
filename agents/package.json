@@ -7,7 +7,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "start": "node dist/main.js"
+    "start": "node dist/main.js",
+    "report": "node dist/report/cli.js"
   },
   "dependencies": {
     "@future-agi/omega-core": "1.5.0",
