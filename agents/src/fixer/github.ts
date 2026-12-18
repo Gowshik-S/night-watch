@@ -15,8 +15,37 @@ export type GateResult =
   | { readonly state: "not configured"; readonly detail: string };
 
 const prList = z.array(
-  z.object({ number: z.number(), url: z.string(), state: z.string() }).loose(),
+  z
+    .object({
+      number: z.number(),
+      url: z.string(),
+      state: z.string(),
+      isCrossRepository: z.boolean().optional(),
+      headRefOid: z.string().optional(),
+    })
+    .loose(),
 );
+export type ListedPr = z.infer<typeof prList>[number];
+
+/**
+ * The pull request Night Watch may reuse for its branch: open, from this repository (not a fork's
+ * branch of the same name) and at exactly the commit it pushed. Pure.
+ */
+export function ownOpenPr(prs: readonly ListedPr[], sha: string): PullRequest | undefined {
+  const pr = prs.find(
+    (p) =>
+      p.state.toUpperCase() === "OPEN" && p.isCrossRepository === false && p.headRefOid === sha,
+  );
+  return pr === undefined ? undefined : { number: pr.number, url: pr.url, state: pr.state };
+}
+
+/** Only what `gh` needs: PATH, HOME (its sign-in) and a GitHub token if one is set. Pure. */
+export function ghEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {};
+  for (const key of ["PATH", "HOME", "GH_TOKEN", "GITHUB_TOKEN", "TMPDIR", "LANG"])
+    if (env[key] !== undefined) out[key] = env[key];
+  return out;
+}
 
 const checkList = z.array(
   z
@@ -58,38 +87,50 @@ export function gateFromChecks(
     : undefined;
 }
 
-/** The GitHub CLI calls the Judge makes. There is deliberately no merge call. */
+/**
+ * The GitHub CLI calls the Judge makes, every one with `--repo` (the repository of the remote Night
+ * Watch pushes to, never whatever the working folder's settings say). There is deliberately no
+ * merge call.
+ */
 export class GitHub {
+  private readonly env: NodeJS.ProcessEnv;
+
   constructor(
     private readonly exec: Exec,
-    private readonly env: NodeJS.ProcessEnv = process.env,
+    private readonly repo: string,
+    env: NodeJS.ProcessEnv = process.env,
     private readonly ghCommand = "gh",
-  ) {}
-
-  private async gh(cwd: string, args: readonly string[]) {
-    return this.exec(this.ghCommand, args, { cwd, env: this.env, timeoutMs: 120_000 });
+  ) {
+    this.env = ghEnv(env);
   }
 
-  /** The pull request for `branch`, open or not, if there is one. */
-  async findPr(cwd: string, branch: string): Promise<PullRequest | undefined> {
+  private async gh(cwd: string, args: readonly string[]) {
+    return this.exec(this.ghCommand, [...args, "--repo", this.repo], {
+      cwd,
+      env: this.env,
+      timeoutMs: 120_000,
+    });
+  }
+
+  /** Night Watch's own open pull request for `branch` at commit `sha`, if there is one. */
+  async findPr(cwd: string, branch: string, sha: string): Promise<PullRequest | undefined> {
     const result = await this.gh(cwd, [
       "pr",
       "list",
       "--head",
       branch,
       "--state",
-      "all",
+      "open",
       "--json",
-      "number,url,state",
+      "number,url,state,isCrossRepository,headRefOid",
     ]);
     if (result.exitCode !== 0) throw new Error(`gh pr list failed: ${tail(result.stderr, 1000)}`);
-    const prs = prList.parse(JSON.parse(result.stdout || "[]"));
-    return prs.find((p) => p.state.toUpperCase() === "OPEN") ?? prs[0];
+    return ownOpenPr(prList.parse(JSON.parse(result.stdout || "[]")), sha);
   }
 
   async createPr(
     cwd: string,
-    options: { base: string; branch: string; title: string; bodyFile: string },
+    options: { base: string; branch: string; sha: string; title: string; bodyFile: string },
   ): Promise<PullRequest> {
     const result = await this.gh(cwd, [
       "pr",
@@ -104,15 +145,21 @@ export class GitHub {
       options.bodyFile,
     ]);
     if (result.exitCode !== 0) throw new Error(`gh pr create failed: ${tail(result.stderr, 1000)}`);
-    const found = await this.findPr(cwd, options.branch);
+    const found = await this.findPr(cwd, options.branch, options.sha);
     if (found !== undefined) return found;
     const url = result.stdout.trim().split("\n").pop() ?? "";
     return { number: Number(/\/pull\/(\d+)/.exec(url)?.[1] ?? 0), url, state: "OPEN" };
   }
 
-  /** The PR's checks; an empty list while none has been reported yet. */
-  async checks(cwd: string, branch: string): Promise<PrCheck[]> {
-    const result = await this.gh(cwd, ["pr", "checks", branch, "--json", "name,state,bucket,link"]);
+  /** The checks of pull request `number`; an empty list while none has been reported yet. */
+  async checks(cwd: string, number: number): Promise<PrCheck[]> {
+    const result = await this.gh(cwd, [
+      "pr",
+      "checks",
+      String(number),
+      "--json",
+      "name,state,bucket,link",
+    ]);
     // `gh pr checks` exits 8 while checks are pending, and 1 with "no checks reported".
     if (result.stdout.trim().startsWith("[")) return checkList.parse(JSON.parse(result.stdout));
     if (/no checks/i.test(result.stderr) || result.exitCode === 0) return [];

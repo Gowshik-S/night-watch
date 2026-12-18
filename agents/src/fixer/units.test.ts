@@ -1,13 +1,21 @@
-import { existsSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { instanceId } from "../db/instance.js";
 import { silentLogger } from "../loop.js";
 import { cleanTempDirs, fixtureLines, signals, tempDir, testDb } from "../testing/support.js";
-import { branchFor, readFixerConfig, worktreeFor } from "./config.js";
+import {
+  branchFor,
+  githubRepoFromUrl,
+  readFixerConfig,
+  sessionIdFor,
+  worktreeFor,
+} from "./config.js";
 import { nodeExec, tail } from "./exec.js";
 import { gateFromChecks } from "./github.js";
-import { checkEnv, linkNodeModules, outOfScope } from "./judge.js";
-import { acquireLock } from "./lock.js";
+import { checkEnv, cloneNodeModules, outOfScope, scopeCheck } from "./judge.js";
+import { acquireLock, groupAlive, parseLockOwner, stopGroup } from "./lock.js";
 import {
   attackPlan,
   attackStopped,
@@ -39,8 +47,37 @@ describe("fixer config", () => {
       repoDir: "/repo/night-watch",
       fixesDir: "/repo/night-watch-fixes",
     });
-    expect(branchFor(7)).toBe("fix/incident-7");
-    expect(worktreeFor(config, 7)).toBe("/repo/night-watch-fixes/7");
+    expect(config.requireVortex).toBe(true);
+    expect(branchFor("ab12cd34", 7)).toBe("fix/nw-ab12cd34-incident-7");
+    expect(worktreeFor(config, "ab12cd34", 7)).toBe("/repo/night-watch-fixes/ab12cd34-7");
+    expect(sessionIdFor(branchFor("ab12cd34", 7))).toBe("nw-ab12cd34-incident-7");
+  });
+
+  it("keeps one random id per database for the fix names", () => {
+    const { db } = testDb();
+    const id = instanceId(db);
+    expect(id).toMatch(/^[0-9a-f]{8}$/);
+    expect(instanceId(db)).toBe(id);
+    const other = testDb().db;
+    expect(instanceId(other)).not.toBe(id);
+    other.close();
+    db.close();
+  });
+
+  it("derives the GitHub repository from the remote's URL", () => {
+    for (const url of [
+      "git@github.com:acme/night-watch.git",
+      "https://github.com/acme/night-watch",
+      "https://github.com/acme/night-watch.git",
+      "ssh://git@github.com/acme/night-watch.git",
+    ])
+      expect(githubRepoFromUrl(url)).toBe("acme/night-watch");
+    expect(githubRepoFromUrl("/tmp/remote.git")).toBeUndefined();
+    expect(githubRepoFromUrl("https://evil.example/github.com/a/b")).toBeUndefined();
+    expect(
+      readFixerConfig({ NW_GITHUB_REPO: "a/b", NW_FIXER_REQUIRE_VORTEX: "false" }),
+    ).toMatchObject({ githubRepo: "a/b", requireVortex: false });
+    expect(() => readFixerConfig({ NW_GITHUB_REPO: "a/b --web" })).toThrow();
   });
 
   it("reads overrides and refuses unsafe values", () => {
@@ -109,6 +146,7 @@ describe("tirion", () => {
       durationMs: 5,
     };
     expect(classify(run, "s").outcome).toBe("succeeded");
+    expect(classify({ ...run, status: "cancelled", exitCode: 130 }, "s").outcome).toBe("cancelled");
     expect(classify({ ...run, status: "timed_out", exitCode: 124 }, "s").outcome).toBe("timed_out");
     expect(
       classify(
@@ -163,6 +201,7 @@ describe("replay", () => {
     request: {
       visitorId: "v",
       address: "a",
+      userAgent: "ua",
       method: "POST" as const,
       path: "/x",
       body: { kind: "none" as const },
@@ -185,6 +224,39 @@ describe("replay", () => {
       signals({ requests: 50, req_bytes: 50 * 4096 }),
     );
     expect(upload.attack[0]?.body).toEqual({ kind: "pdf", bytes: 4096 });
+  });
+
+  it("gives every Judge run new random visitors, never constants or the recording's ids", () => {
+    const s = signals({ failed_logins: 30 });
+    const first = attackPlan(WEAK_SPOTS.login_lockout, s);
+    const second = attackPlan(WEAK_SPOTS.login_lockout, s);
+    const attacker = first.attack[0];
+    expect(attacker?.visitorId).toMatch(/^v-[0-9a-f]{12}$/);
+    expect(attacker?.userAgent).toMatch(/^Mozilla\/5\.0 \(.+\) .*(Gecko|AppleWebKit|Firefox)/);
+    expect(attacker?.address).toMatch(/^(192\.0\.2|198\.51\.100|203\.0\.113)\.\d+$/);
+    expect(new Set(first.attack.map((r) => r.visitorId)).size).toBe(1);
+    expect(first.setup[0]?.visitorId).not.toBe(attacker?.visitorId);
+    expect(second.attack[0]?.visitorId).not.toBe(attacker?.visitorId);
+    expect(JSON.stringify(first)).not.toContain("nw-replay");
+    const register = attackPlan(WEAK_SPOTS.register_limit, s).attack.map((r) => r.body);
+    expect(JSON.stringify(register)).not.toContain("flood-");
+
+    const lines = fixtureLines("student-rush");
+    const rushA = rushPlan(lines);
+    const rushB = rushPlan(lines);
+    const recorded = new Set(lines.flatMap((l) => [l.visitor_id, l.address]));
+    for (const r of rushA) {
+      expect(recorded.has(r.visitorId)).toBe(false);
+      expect(recorded.has(r.address)).toBe(false);
+    }
+    expect(rushA[0]?.visitorId).not.toBe(rushB[0]?.visitorId);
+    // One recorded visitor is one new visitor; one recorded address stays one (new) address.
+    expect(new Set(rushA.map((r) => r.visitorId)).size).toBe(
+      new Set(lines.map((l) => l.visitor_id)).size,
+    );
+    expect(new Set(rushA.map((r) => r.address)).size).toBe(
+      new Set(lines.map((l) => l.address)).size,
+    );
   });
 
   it("judges the attack stopped only when it is refused by the end", () => {
@@ -252,33 +324,75 @@ describe("judge helpers", () => {
       PATH: "/bin",
       HOME: "/h",
     });
+    expect(checkEnv({ PATH: "/bin", HOME: "/Users/me", GH_TOKEN: "t" }, "/tmp/h")).toEqual({
+      CI: "1",
+      PATH: "/bin",
+      HOME: "/tmp/h",
+      npm_config_cache: "/tmp/h/.npm",
+      npm_config_update_notifier: "false",
+    });
   });
 
-  it("links the main node_modules into a worktree, pointing our workspaces at the worktree", () => {
+  it("refuses no change, strays and ignored files in the scope check", () => {
+    expect(scopeCheck([]).passed).toBe(false);
+    expect(scopeCheck(["demo-shop/a.ts", "agents/b.ts"]).summary).toMatch(/outside.*agents\/b.ts/);
+    expect(scopeCheck(["demo-shop/a.ts"], ["demo-shop/.env"]).summary).toMatch(/git ignores/);
+    expect(scopeCheck(["demo-shop/a.ts"]).passed).toBe(true);
+  });
+
+  it("gives a checkout its own copy of node_modules, never links into the main one", async () => {
     const repo = tempDir();
     const worktree = tempDir();
-    expect(linkNodeModules(repo, worktree)).toBe("missing");
+    expect(await cloneNodeModules(nodeExec, repo, worktree)).toBe("missing");
     mkdirSync(join(repo, "node_modules", "zod"), { recursive: true });
-    mkdirSync(join(repo, "node_modules", "@night-watch", "shared"), { recursive: true });
+    writeFileSync(join(repo, "node_modules", "zod", "index.js"), "original");
+    mkdirSync(join(repo, "node_modules", "@night-watch"), { recursive: true });
+    symlinkSync(join("..", "..", "shared"), join(repo, "node_modules", "@night-watch", "shared"));
     mkdirSync(join(worktree, "shared"), { recursive: true });
-    expect(linkNodeModules(repo, worktree)).toBe("linked");
-    expect(lstatSync(join(worktree, "node_modules", "zod")).isSymbolicLink()).toBe(true);
-    expect(existsSync(join(worktree, "node_modules", "@night-watch", "shared"))).toBe(true);
-    expect(linkNodeModules(repo, worktree)).toBe("present");
+    writeFileSync(join(worktree, "shared", "mine.txt"), "worktree");
+    expect(["cloned", "copied"]).toContain(await cloneNodeModules(nodeExec, repo, worktree));
+    const zod = join(worktree, "node_modules", "zod");
+    expect(lstatSync(zod).isSymbolicLink()).toBe(false);
+    // Code in the checkout changing its dependencies leaves the real ones alone.
+    writeFileSync(join(zod, "index.js"), "changed by a fix");
+    expect(readFileSync(join(repo, "node_modules", "zod", "index.js"), "utf8")).toBe("original");
+    // Our workspace links point at the checkout's own workspaces.
+    expect(
+      readFileSync(join(worktree, "node_modules", "@night-watch", "shared", "mine.txt"), "utf8"),
+    ).toBe("worktree");
+    expect(await cloneNodeModules(nodeExec, repo, worktree)).toBe("present");
   });
 });
 
 describe("lock", () => {
   it("allows one holder, refuses a live one and takes over from a dead one", () => {
     const path = join(tempDir(), "locks", "a.lock");
-    const release = acquireLock(path);
-    expect(release).toBeDefined();
+    const first = acquireLock(path);
+    expect(first?.previous).toBeUndefined();
+    first?.recordGroup(4242, 99);
     expect(acquireLock(path)).toBeUndefined();
     const takeover = acquireLock(path, () => false);
-    expect(takeover).toBeDefined();
-    takeover?.();
-    release?.();
+    expect(takeover?.previous).toEqual({ pid: process.pid, pgid: 4242, pgidUntilMs: 99 });
+    takeover?.release();
+    first?.release();
     expect(acquireLock(path)).toBeDefined();
+  });
+
+  it("reads old and new lock files", () => {
+    expect(parseLockOwner("123\n")).toEqual({ pid: 123 });
+    expect(parseLockOwner('{"pid":5,"pgid":6}')).toEqual({ pid: 5, pgid: 6 });
+    expect(parseLockOwner("{oops")).toBeUndefined();
+    expect(parseLockOwner('{"pid":-1}')).toBeUndefined();
+  });
+
+  it("finds and stops a whole process group", async () => {
+    const child = spawn("sh", ["-c", "sleep 30 & sleep 30"], { detached: true, stdio: "ignore" });
+    const pgid = child.pid ?? 0;
+    expect(groupAlive(pgid)).toBe(true);
+    expect(await stopGroup(pgid, { graceMs: 1000 })).toBe(true);
+    expect(groupAlive(pgid)).toBe(false);
+    expect(groupAlive(0)).toBe(false);
+    expect(await stopGroup(pgid)).toBe(true);
   });
 });
 
@@ -324,10 +438,15 @@ describe("fixer wiring", () => {
     const repo = tempDir();
     const config = readFixerConfig({ NW_FIXER_ENABLED: "true", NW_REPO_DIR: repo });
     expect(createFixerService({ ...base, config }).reason).toMatch(/not a git checkout/);
-    mkdirSync(join(repo, ".git"));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, stdio: "ignore" });
+    git("init", "-q");
     expect(createFixerService({ ...base, config }).reason).toMatch(/student rush recording/);
     mkdirSync(join(repo, "agents", "src", "sentinel", "fixtures"), { recursive: true });
     writeFileSync(join(repo, RUSH_RECORDING), "");
+    expect(createFixerService({ ...base, config }).reason).toMatch(/remote origin is not set up/);
+    git("remote", "add", "origin", join(repo, "..", "elsewhere.git"));
+    expect(createFixerService({ ...base, config }).reason).toMatch(/NW_GITHUB_REPO/);
+    git("remote", "set-url", "origin", "git@github.com:acme/demo.git");
     expect(createFixerService({ ...base, config }).service).toBeDefined();
 
     const messages: string[] = [];
@@ -356,9 +475,29 @@ describe("exec and launcher helpers", () => {
       timeoutMs: 200,
     });
     expect(slow.timedOut).toBe(true);
+    const cancelled = await nodeExec(process.execPath, ["-e", "setTimeout(() => {}, 10000)"], {
+      cwd: tempDir(),
+      signal: AbortSignal.timeout(100),
+    });
+    expect(cancelled.cancelled).toBe(true);
     const missing = await nodeExec("nw-no-such-program", [], { cwd: tempDir() });
     expect(missing.exitCode).toBe(127);
     expect(tail("abcdef", 3)).toBe("...def");
+  });
+
+  it("kills the whole process group on a timeout, without waiting for leftover pipes", async () => {
+    const started = Date.now();
+    const result = await nodeExec("sh", ["-c", "sleep 6 & sleep 6"], {
+      cwd: tempDir(),
+      timeoutMs: 500,
+    });
+    expect(result.timedOut).toBe(true);
+    expect(Date.now() - started).toBeLessThan(2000);
+    // A program that exits but leaves a child holding its output open settles too.
+    const leftover = Date.now();
+    const quick = await nodeExec("sh", ["-c", "sleep 6 & echo done"], { cwd: tempDir() });
+    expect(quick).toMatchObject({ exitCode: 0, stdout: "done\n" });
+    expect(Date.now() - leftover).toBeLessThan(2000);
   });
 
   it("finds the shop's listening URL in its log", () => {

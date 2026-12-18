@@ -7,8 +7,8 @@ import {
 import { z } from "zod";
 import { tail, type Exec } from "./exec.js";
 
-/** How a Tirion run ended, as the Fixer sees it. */
-export type TirionOutcome = "succeeded" | "asked" | "timed_out" | "failed";
+/** How a Tirion run ended, as the Fixer sees it. `cancelled`: stopped at shutdown, to resume. */
+export type TirionOutcome = "succeeded" | "asked" | "timed_out" | "failed" | "cancelled";
 
 export interface TirionRun {
   readonly outcome: TirionOutcome;
@@ -44,11 +44,6 @@ export function tirionEnv(env: NodeJS.ProcessEnv): Record<string, string> {
     if (key === "PATH" || key === "HOME" || key.startsWith("TIRION_")) out[key] = value;
   }
   return out;
-}
-
-/** One session per incident, so a re-run after a crash (or a retry) reopens the same session. */
-export function sessionIdFor(incidentId: number): string {
-  return `nw-incident-${String(incidentId)}`;
 }
 
 /** Tirion's headless arguments. The task is read from a file, never from the command line. */
@@ -140,7 +135,12 @@ export function classify(
     .filter((part) => typeof part === "string" && part !== "")
     .join(": ");
   let outcome: TirionOutcome;
-  if (run.status === "timed_out" || classification === "timeout" || classification === "timed_out")
+  if (run.status === "cancelled") outcome = "cancelled";
+  else if (
+    run.status === "timed_out" ||
+    classification === "timeout" ||
+    classification === "timed_out"
+  )
     outcome = "timed_out";
   else if (classification === "permission_fail") outcome = "asked";
   else if (run.status === "succeeded" && (result === undefined || classification === "success"))
@@ -157,15 +157,50 @@ export function classify(
 }
 
 /**
+ * Omega's sandbox tells a function under this symbol on a run command what it started: the local
+ * process id, which is also the process group id (LocalSandbox starts commands as group leaders).
+ * See `SANDBOX_SPAWN_OBSERVER` in @future-agi/omega-core's sandbox.js.
+ */
+const SPAWN_OBSERVER = Symbol.for("omega.sandbox.spawn-observer");
+
+type RunCommand = Parameters<LocalSandbox["run"]>[0];
+
+/** A LocalSandbox that reports the process group of each command it starts. */
+class GroupReportingSandbox extends LocalSandbox {
+  constructor(
+    options: ConstructorParameters<typeof LocalSandbox>[0],
+    private readonly onGroup: (pgid: number) => void,
+  ) {
+    super(options);
+  }
+
+  override run(command: RunCommand): ReturnType<LocalSandbox["run"]> {
+    const observer = (spawned: { pid?: number }): void => {
+      if (typeof spawned.pid === "number") this.onGroup(spawned.pid);
+    };
+    return super.run({ ...command, [SPAWN_OBSERVER]: observer } as RunCommand);
+  }
+}
+
+export interface TirionInput {
+  readonly worktree: string;
+  readonly taskFile: string;
+  readonly incidentId: number;
+  /** The fix's one Tirion session (see `sessionIdFor`). */
+  readonly sessionId: string;
+  /** Aborted at shutdown: Tirion's whole process group is stopped and the run ends `cancelled`. */
+  readonly signal?: AbortSignal;
+  /** Told Tirion's process group as soon as it starts, so a restart can find it. */
+  readonly onGroup?: (pgid: number) => void;
+}
+
+/**
  * Runs Tirion headless in the incident's worktree through Omega's CommandSubagentRunner, in a
  * LocalSandbox that inherits nothing from this process. The sandbox timeout is set explicitly (its
  * default is 30 s, and the shorter limit wins) to Tirion's own timeout plus a grace minute.
  */
-export async function runTirion(
-  options: TirionOptions,
-  input: { worktree: string; taskFile: string; incidentId: number; signal?: AbortSignal },
-): Promise<TirionRun> {
-  const sessionId = sessionIdFor(input.incidentId);
+export async function runTirion(options: TirionOptions, input: TirionInput): Promise<TirionRun> {
+  const { sessionId } = input;
   const timeoutMs = (options.timeoutSeconds + (options.graceSeconds ?? 60)) * 1000;
   const profile = createShellSubagentProfile({
     id: "tirion-fixer",
@@ -184,12 +219,10 @@ export async function runTirion(
     env: tirionEnv(options.env),
     timeoutMs,
   });
-  const sandbox = new LocalSandbox({
-    mode: "local",
-    root: input.worktree,
-    inheritEnv: false,
-    timeoutMs,
-  });
+  const sandbox = new GroupReportingSandbox(
+    { mode: "local", root: input.worktree, inheritEnv: false, timeoutMs },
+    (pgid) => input.onGroup?.(pgid),
+  );
   const result = await new CommandSubagentRunner({ defaultTimeoutMs: timeoutMs }).run({
     task: `Night Watch fix for incident ${String(input.incidentId)}`,
     // The task is in the file; nothing is piped in (Tirion would prepend piped stdin).

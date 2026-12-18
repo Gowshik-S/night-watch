@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { buildFakePdf, type RequestLogLine } from "@night-watch/shared";
 import type { IncidentSignals } from "../sentinel/signals.js";
@@ -14,9 +14,14 @@ export type ReplayBody =
   | { readonly kind: "pdf"; readonly bytes: number }
   | { readonly kind: "order" };
 
-export interface ReplayRequest {
+/** Who a replayed request claims to come from. */
+export interface Identity {
   readonly visitorId: string;
   readonly address: string;
+  readonly userAgent: string;
+}
+
+export interface ReplayRequest extends Identity {
   readonly method: "GET" | "POST";
   readonly path: string;
   readonly body: ReplayBody;
@@ -42,36 +47,68 @@ function passphraseFor(username: string, correct: boolean): string {
   return createHash("sha256").update(`${salt}:${username}`).digest("hex").slice(0, 24);
 }
 
-const ATTACKER = { visitorId: "nw-replay-attacker", address: "nw-replay-attack-net" } as const;
-const VICTIM = { visitorId: "nw-replay-victim", address: "nw-replay-victim-net" } as const;
+/** Documentation address ranges (RFC 5737): never a real visitor's address. */
+const TEST_NETS = ["192.0.2", "198.51.100", "203.0.113"] as const;
+
+const BROWSERS: readonly ((a: number, b: number) => string)[] = [
+  (a, b) =>
+    `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${String(a)}.0.${String(b)}.0 Safari/537.36`,
+  (a, b) =>
+    `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_${String(b % 8)}) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${String(a - 110)}.0 Safari/605.1.15`,
+  (a) => `Mozilla/5.0 (X11; Linux x86_64; rv:${String(a)}.0) Gecko/20100101 Firefox/${String(a)}.0`,
+  (a, b) =>
+    `Mozilla/5.0 (Linux; Android 14; Pixel ${String(6 + (b % 3))}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${String(a)}.0.0.0 Mobile Safari/537.36`,
+];
+
+/**
+ * A fresh random visitor for one Judge run: visitor id, documentation-range address and a browser
+ * user agent, none of them constant or taken from a recording Tirion can read, so a fix cannot
+ * special-case the replay.
+ */
+export function randomIdentity(): Identity {
+  const browser = BROWSERS[randomInt(BROWSERS.length)] ?? BROWSERS[0];
+  return {
+    visitorId: `v-${randomBytes(6).toString("hex")}`,
+    address: `${TEST_NETS[randomInt(TEST_NETS.length)] ?? TEST_NETS[0]}.${String(randomInt(1, 255))}`,
+    userAgent: browser?.(randomInt(118, 132), randomInt(1000, 7000)) ?? "",
+  };
+}
+
+/** The attack's two visitors: the attacker and (for the login lockout) the victim. */
+export interface AttackIdentities {
+  readonly attacker: Identity;
+  readonly victim: Identity;
+}
 
 /**
  * The incident's attack, replayed from its recorded numbers (never from attacker-typed strings):
  * the same kind of request, from one visitor, as many times as the incident counted (20 to 120).
- * The setup requests (the victim's own account) come first.
+ * The setup requests (the victim's own account) come first. Every run gets new random identities.
  */
 export function attackPlan(
   spot: WeakSpot,
   signals: IncidentSignals,
+  ids: AttackIdentities = { attacker: randomIdentity(), victim: randomIdentity() },
 ): {
   setup: ReplayRequest[];
   attack: ReplayRequest[];
 } {
-  const victimName = usernameFor(VICTIM.visitorId);
+  const { attacker, victim } = ids;
+  const victimName = usernameFor(victim.visitorId);
   switch (spot.id) {
     case "login_lockout": {
       const count = clamp(signals.failed_logins || signals.login_attempts, 20, 120);
       return {
         setup: [
           {
-            ...VICTIM,
+            ...victim,
             method: "POST",
             path: "/auth/register",
             body: { kind: "register", username: victimName },
           },
         ],
         attack: Array.from({ length: count }, () => ({
-          ...ATTACKER,
+          ...attacker,
           method: "POST" as const,
           path: "/auth/login",
           body: { kind: "login" as const, username: victimName, correct: false },
@@ -83,10 +120,13 @@ export function attackPlan(
       return {
         setup: [],
         attack: Array.from({ length: count }, (_, i) => ({
-          ...ATTACKER,
+          ...attacker,
           method: "POST" as const,
           path: "/auth/register",
-          body: { kind: "register" as const, username: `flood-${String(i)}` },
+          body: {
+            kind: "register" as const,
+            username: usernameFor(`${attacker.visitorId}:${String(i)}`),
+          },
         })),
       };
     }
@@ -97,7 +137,7 @@ export function attackPlan(
       return {
         setup: [],
         attack: Array.from({ length: count }, () => ({
-          ...ATTACKER,
+          ...attacker,
           method: "POST" as const,
           path: "/upload",
           body: { kind: "pdf" as const, bytes },
@@ -126,19 +166,47 @@ export function attackStopped(responses: readonly ReplayResponse[]): {
 
 const RUSH_PATHS = new Set(["/shops", "/auth/register", "/auth/login", "/upload", "/orders"]);
 
-/** A recorded student rush (request-log lines) as replayable requests, in recorded order. */
-export function rushPlan(lines: readonly RequestLogLine[]): ReplayRequest[] {
+/**
+ * Maps each recorded visitor to a fresh random identity, consistently within one run: the same
+ * recorded visitor is the same new visitor, and visitors that shared an address still share one
+ * (new and random too).
+ */
+export function rushIdentities(): (
+  line: Pick<RequestLogLine, "visitor_id" | "address">,
+) => Identity {
+  const visitors = new Map<string, Identity>();
+  const addresses = new Map<string, string>();
+  return (line) => {
+    const known = visitors.get(line.visitor_id);
+    if (known !== undefined) return known;
+    const fresh = randomIdentity();
+    const address = addresses.get(line.address) ?? fresh.address;
+    addresses.set(line.address, address);
+    const identity = { ...fresh, address };
+    visitors.set(line.visitor_id, identity);
+    return identity;
+  };
+}
+
+/**
+ * A recorded student rush (request-log lines) as replayable requests, in recorded order, under new
+ * random identities (never the recording's visitor ids or addresses).
+ */
+export function rushPlan(
+  lines: readonly RequestLogLine[],
+  identityFor: ReturnType<typeof rushIdentities> = rushIdentities(),
+): ReplayRequest[] {
   const plan: ReplayRequest[] = [];
   for (const line of lines) {
     if (!RUSH_PATHS.has(line.path) || (line.method !== "GET" && line.method !== "POST")) continue;
+    const identity = identityFor(line);
     const base = {
-      visitorId: line.visitor_id,
-      address: line.address,
+      ...identity,
       method: line.method,
       path: line.path,
       recordedStatus: line.status,
     } as const;
-    const username = usernameFor(line.visitor_id);
+    const username = usernameFor(identity.visitorId);
     let body: ReplayBody = { kind: "none" };
     if (line.path === "/auth/register") body = { kind: "register", username };
     else if (line.path === "/auth/login")
@@ -219,21 +287,40 @@ function bodyFor(body: ReplayBody, shopId: string): { payload?: Buffer | string;
   }
 }
 
+export interface ReplayerOptions {
+  readonly sleep?: (ms: number) => Promise<unknown>;
+  /** The whole Judge's deadline: aborting it stops every request. */
+  readonly signal?: AbortSignal;
+  /** Each request's own limit (default 10 s): a shop that never answers cannot hang the Judge. */
+  readonly requestTimeoutMs?: number;
+}
+
 /** Sends replay requests to a running shop. A 503 (the shop's own busy guard) is retried briefly. */
 export class Replayer {
   private shopId: string | undefined;
+  private readonly sleep: (ms: number) => Promise<unknown>;
 
   constructor(
     private readonly baseUrl: string,
-    private readonly sleep: (ms: number) => Promise<unknown> = (ms) =>
-      new Promise((resolve) => setTimeout(resolve, ms)),
-  ) {}
+    private readonly options: ReplayerOptions = {},
+  ) {
+    this.sleep =
+      options.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
+  }
+
+  /** One request's abort signal: its own timeout, and the Judge's deadline. */
+  private signal(): AbortSignal {
+    const own = AbortSignal.timeout(this.options.requestTimeoutMs ?? 10_000);
+    return this.options.signal === undefined ? own : AbortSignal.any([own, this.options.signal]);
+  }
 
   private async firstShopId(): Promise<string> {
     if (this.shopId !== undefined) return this.shopId;
     try {
+      const { visitorId, address, userAgent } = randomIdentity();
       const response = await fetch(new URL("/shops", this.baseUrl), {
-        headers: { "x-visitor-id": "nw-replay-setup" },
+        headers: { "x-visitor-id": visitorId, "x-address-group": address, "user-agent": userAgent },
+        signal: this.signal(),
       });
       const data = (await response.json()) as { shops?: { id?: unknown }[] };
       const id = data.shops?.[0]?.id;
@@ -247,15 +334,17 @@ export class Replayer {
   async send(request: ReplayRequest): Promise<ReplayResponse> {
     const { payload, type } = bodyFor(request.body, await this.firstShopId());
     for (let attempt = 0; ; attempt += 1) {
+      const signal = this.signal();
       const response = await fetch(new URL(request.path, this.baseUrl), {
         method: request.method,
         headers: {
           "x-visitor-id": request.visitorId,
           "x-address-group": request.address,
-          "user-agent": "Mozilla/5.0 (Night Watch replay)",
+          "user-agent": request.userAgent,
           ...(type === undefined ? {} : { "content-type": type }),
         },
         ...(payload === undefined ? {} : { body: payload }),
+        signal,
       });
       await response.arrayBuffer();
       if (response.status !== 503 || attempt >= 5) return { request, status: response.status };

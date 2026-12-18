@@ -2,6 +2,7 @@ import { MIGRATION_005_TRAP } from "./migration-005-trap.js";
 import { MIGRATION_006 } from "./migration-006-fixes.js";
 import { MIGRATION_007 } from "./migration-007-fix-workflows.js";
 import { MIGRATION_008_REPORT } from "./migration-008-report.js";
+import { MIGRATION_009_INSTANCE } from "./migration-009-instance.js";
 
 /**
  * Schema migrations, versioned in code and applied in order at start-up (see docs/data-model.md).
@@ -255,4 +256,6 @@ export const MIGRATIONS: readonly Migration[] = [
   MIGRATION_007,
   // Phase 7: morning report deliveries.
   MIGRATION_008_REPORT,
+  // Phase 6 review: the per-database id in fix branch, worktree and session names.
+  MIGRATION_009_INSTANCE,
 ];

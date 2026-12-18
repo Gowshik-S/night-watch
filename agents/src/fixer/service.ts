@@ -1,20 +1,48 @@
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Db } from "../db/database.js";
+import { instanceId } from "../db/instance.js";
 import type { Logger } from "../loop.js";
-import { branchFor, worktreeFor, type FixerConfig } from "./config.js";
+import { branchFor, githubRepoFromUrl, worktreeFor, type FixerConfig } from "./config.js";
 import { nodeExec, type Exec } from "./exec.js";
 import type { FixerDeps } from "./fixer.js";
-import { Git } from "./git.js";
+import { Git, gitEnv, SAFE_GIT_ARGS } from "./git.js";
 import { GitHub } from "./github.js";
 import { checkEnv, DEFAULT_CHECKS } from "./judge.js";
 import { readRecording } from "./replay.js";
 import { builtShopLauncher } from "./shop-launcher.js";
-import { ensureFix, listFixes, pendingFixRequests, unfinishedFixes, type Fix } from "./store.js";
+import {
+  ensureFix,
+  isFinal,
+  listFixes,
+  pendingFixRequests,
+  unfinishedFixes,
+  type Fix,
+} from "./store.js";
 import { createFixRunner, type FixRunResult, type FixWorkflowRunner } from "./workflow.js";
 
 /** The recorded student rush the Judge replays, inside the repository. */
 export const RUSH_RECORDING = join("agents", "src", "sentinel", "fixtures", "student-rush.jsonl");
+
+/**
+ * Removes the worktrees of finished fixes (their branches stay, for the pull request or a look in
+ * the morning). A fix with an open pull request keeps its worktree until its quality gate is
+ * recorded. Safe to run twice. Returns how many it removed.
+ */
+export async function pruneFinishedWorktrees(
+  deps: Pick<FixerDeps, "db" | "git" | "config" | "log">,
+): Promise<number> {
+  let removed = 0;
+  for (const fix of listFixes(deps.db)) {
+    const waiting = fix.status === "pr_open" && fix.qualityGate === null;
+    if (!isFinal(fix.status) || waiting || !existsSync(fix.worktree)) continue;
+    await deps.git.removeWorktree(deps.config.repoDir, fix.worktree);
+    deps.log("fix worktree removed", { fix: fix.id, status: fix.status });
+    removed += 1;
+  }
+  return removed;
+}
 
 /** Turns `fix_requested` decisions into fixes and runs each fix's workflow, one at a time. */
 export class FixerService {
@@ -36,13 +64,16 @@ export class FixerService {
   /** Queues a fix for every new fix request (one per incident, never twice). */
   queueNew(): number[] {
     const ids: number[] = [];
-    for (const request of pendingFixRequests(this.deps.db)) {
+    const requests = pendingFixRequests(this.deps.db);
+    if (requests.length === 0) return ids;
+    const instance = instanceId(this.deps.db, this.deps.now());
+    for (const request of requests) {
       const fix = ensureFix(
         this.deps.db,
         {
           ...request,
-          branch: branchFor(request.incidentId),
-          worktree: worktreeFor(this.deps.config, request.incidentId),
+          branch: branchFor(instance, request.incidentId),
+          worktree: worktreeFor(this.deps.config, instance, request.incidentId),
         },
         this.deps.now(),
       );
@@ -59,8 +90,9 @@ export class FixerService {
     if (next === undefined) return undefined;
     const job = this.runner
       .run(next.id)
-      .then((result) => {
+      .then(async (result) => {
         this.deps.log("fix workflow finished", { fix: result.fixId, status: result.status });
+        await pruneFinishedWorktrees(this.deps);
         return result;
       })
       .catch((error: unknown) => {
@@ -139,6 +171,14 @@ export function createFixerService(wiring: FixerWiring): {
   if (!existsSync(join(config.repoDir, ".git")))
     return { reason: `${config.repoDir} is not a git checkout` };
   if (!existsSync(rushFile)) return { reason: `the student rush recording ${rushFile} is missing` };
+  const remoteUrl = readRemoteUrl(config, env);
+  if (remoteUrl === undefined)
+    return { reason: `git remote ${config.gitRemote} is not set up in ${config.repoDir}` };
+  const githubRepo = config.githubRepo ?? githubRepoFromUrl(remoteUrl);
+  if (githubRepo === undefined)
+    return {
+      reason: `cannot tell the GitHub repository from ${config.gitRemote}'s URL; set NW_GITHUB_REPO`,
+    };
   const exec = wiring.exec ?? nodeExec;
   const now = wiring.now ?? Date.now;
   const service = new FixerService({
@@ -146,7 +186,8 @@ export function createFixerService(wiring: FixerWiring): {
     config,
     exec,
     git: new Git(exec, env),
-    github: new GitHub(exec, env),
+    github: new GitHub(exec, githubRepo, env),
+    remoteUrl,
     tirion: { command: "tirion", env },
     judge: {
       exec,
@@ -166,4 +207,23 @@ export function createFixerService(wiring: FixerWiring): {
     ...(wiring.drain === undefined ? {} : { drain: wiring.drain }),
   });
   return { service };
+}
+
+/**
+ * The remote's URL, read once at start-up (with hooks off and a scrubbed environment): every push
+ * goes to exactly this URL, whatever a later change to git's settings says.
+ */
+function readRemoteUrl(config: FixerConfig, env: NodeJS.ProcessEnv): string | undefined {
+  try {
+    const url = execFileSync("git", [...SAFE_GIT_ARGS, "remote", "get-url", config.gitRemote], {
+      cwd: config.repoDir,
+      env: gitEnv(env),
+      encoding: "utf8",
+      timeout: 10_000,
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    return url === "" ? undefined : url;
+  } catch {
+    return undefined;
+  }
 }

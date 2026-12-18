@@ -22,6 +22,11 @@ const envSchema = z.object({
   NW_FIXER_TIMEOUT_SECONDS: intFrom(900, 30, 4 * 3600),
   NW_FIXER_MAX_RUNS: intFrom(4, 0, 100),
   NW_FIXER_RETRIES: intFrom(1, 0, 3),
+  NW_FIXER_REQUIRE_VORTEX: boolFrom(true),
+  NW_GITHUB_REPO: z
+    .string()
+    .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)
+    .optional(),
   NW_GIT_REMOTE: z.string().regex(REF_NAME).default("origin"),
   NW_PR_BASE: z.string().regex(REF_NAME).default("main"),
   NW_REPO_DIR: z.string().min(1).optional(),
@@ -41,11 +46,15 @@ export interface FixerConfig {
   readonly maxRunsPerNight: number;
   /** Extra Tirion runs per incident after a failed check; an incident gets at most 1 + retries. */
   readonly retries: number;
+  /** Skip the Tirion run (recorded) when `tirion vortex status` fails, so no money is spent. */
+  readonly requireVortex: boolean;
+  /** `owner/name` for every `gh` call; derived from the remote's URL when absent. */
+  readonly githubRepo?: string;
   readonly gitRemote: string;
   readonly prBase: string;
   /** The repository the fixes branch from. */
   readonly repoDir: string;
-  /** Where the per-incident worktrees live (`<fixesDir>/<incident-id>`). */
+  /** Where the per-incident worktrees live (`<fixesDir>/<instance>-<incident-id>`). */
   readonly fixesDir: string;
   /** The PR check that carries the SonarQube quality gate. */
   readonly sonarCheck: string;
@@ -70,6 +79,8 @@ export function readFixerConfig(env: NodeJS.ProcessEnv, cwd = process.cwd()): Fi
     timeoutSeconds: parsed.NW_FIXER_TIMEOUT_SECONDS,
     maxRunsPerNight: parsed.NW_FIXER_MAX_RUNS,
     retries: parsed.NW_FIXER_RETRIES,
+    requireVortex: parsed.NW_FIXER_REQUIRE_VORTEX,
+    ...(parsed.NW_GITHUB_REPO === undefined ? {} : { githubRepo: parsed.NW_GITHUB_REPO }),
     gitRemote: parsed.NW_GIT_REMOTE,
     prBase: parsed.NW_PR_BASE,
     repoDir,
@@ -81,11 +92,35 @@ export function readFixerConfig(env: NodeJS.ProcessEnv, cwd = process.cwd()): Fi
   };
 }
 
-/** The branch for an incident: one per incident, always the same name. */
-export function branchFor(incidentId: number): string {
-  return `fix/incident-${String(incidentId)}`;
+/**
+ * The branch for an incident: one per incident and database (`instance` is the database's id), so
+ * another database's incident 1 never reuses this one's branch.
+ */
+export function branchFor(instance: string, incidentId: number): string {
+  return `fix/nw-${instance}-incident-${String(incidentId)}`;
 }
 
-export function worktreeFor(config: Pick<FixerConfig, "fixesDir">, incidentId: number): string {
-  return join(config.fixesDir, String(incidentId));
+export function worktreeFor(
+  config: Pick<FixerConfig, "fixesDir">,
+  instance: string,
+  incidentId: number,
+): string {
+  return join(config.fixesDir, `${instance}-${String(incidentId)}`);
+}
+
+/** The fix's Tirion session, derived from its branch: one per incident and database. */
+export function sessionIdFor(branch: string): string {
+  return branch.replace(/^fix\//, "").replaceAll(/[^A-Za-z0-9-]+/g, "-");
+}
+
+/**
+ * `owner/name` of a GitHub remote URL (`git@github.com:o/n.git`, `https://github.com/o/n`,
+ * `ssh://git@github.com/o/n.git`), or undefined for anything else. Pure.
+ */
+export function githubRepoFromUrl(url: string): string | undefined {
+  const match =
+    /^(?:https:\/\/|ssh:\/\/git@|git@)github\.com[:/]([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(
+      url.trim(),
+    );
+  return match === null ? undefined : `${match[1] ?? ""}/${match[2] ?? ""}`;
 }

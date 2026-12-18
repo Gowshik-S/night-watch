@@ -108,10 +108,13 @@ there (`NW_FIXER_ENABLED=false`, logged at start-up as `fixer disabled`), becaus
 `tirion` CLI, which is signed in on the host. `npm run night` starts the demo shop and the trap in
 Docker (with `docker-compose.night.yml`: request logs in `runs/night/logs`, and the token-protected
 limits API on 127.0.0.1 only) and runs the agents on the host with the Fixer on. When an attack hits
-a weak spot, the Fixer runs Tirion headless in a git worktree `../night-watch-fixes/<incident>` on
-branch `fix/incident-<incident>`; the Judge (plain code) runs lint, typecheck, tests and build,
-replays the attack (must be refused) and a recorded student rush (must still succeed), then pushes
-the branch and opens a pull request. Nothing is ever merged automatically.
+a weak spot, the Fixer runs Tirion headless in a git worktree
+`../night-watch-fixes/<db-id>-<incident>` on branch `fix/nw-<db-id>-incident-<incident>` (`<db-id>`
+is a random id stored in the database); the Judge (plain code) runs lint, typecheck, tests and
+build on a clean checkout of the fix, replays the attack (must be refused) and a recorded student
+rush (must still succeed), then pushes the branch and opens a pull request. Nothing is ever merged
+automatically. Tirion can read and write anything your user can, so keep `.env` outside the
+repository for night runs (`NW_ENV_FILE=/path/to/night.env npm run night`).
 
 The demo shop's weak spots (no failed-login lockout, no per-visitor limit on sign-ups, no
 per-visitor upload quota) are real gaps in how the shop was first written, left in on purpose for

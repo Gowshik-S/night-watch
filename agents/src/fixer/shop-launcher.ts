@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { killGroup } from "./exec.js";
 
 export interface TempShop {
   readonly url: string;
@@ -18,9 +19,11 @@ export function listeningUrl(text: string): string | undefined {
 
 /**
  * Starts the worktree's built demo shop (`demo-shop/dist/main.js`, built by the Judge's build check)
- * on 127.0.0.1 port 0, with its request log in a temporary folder and the internal API off.
+ * on 127.0.0.1 port 0, with its request log in a temporary folder and the internal API off. The
+ * shop runs in its own process group; `close()` sends it SIGTERM, SIGKILL after `graceMs`, and
+ * resolves when it exited or 2 s after that at the latest.
  */
-export function builtShopLauncher(startTimeoutMs = 20_000): ShopLauncher {
+export function builtShopLauncher(startTimeoutMs = 20_000, graceMs = 3000): ShopLauncher {
   return (worktree) =>
     new Promise((resolve, reject) => {
       const logDir = mkdtempSync(join(tmpdir(), "nw-judge-shop-"));
@@ -34,30 +37,43 @@ export function builtShopLauncher(startTimeoutMs = 20_000): ShopLauncher {
           LOG_LEVEL: "info",
         },
         stdio: ["ignore", "pipe", "pipe"],
+        detached: true,
       });
       let output = "";
       let settled = false;
       const cleanup = (): void => {
         rmSync(logDir, { recursive: true, force: true });
       };
+      const exited = (): boolean => child.exitCode !== null || child.signalCode !== null;
+      let closing: Promise<void> | undefined;
       const close = (): Promise<void> =>
-        new Promise((done) => {
-          if (child.exitCode !== null) {
+        (closing ??= new Promise((done) => {
+          const timers: NodeJS.Timeout[] = [];
+          const finish = (): void => {
+            for (const t of timers) clearTimeout(t);
+            // Whatever the shop started goes with it.
+            killGroup(child.pid, "SIGKILL", true);
             cleanup();
             done();
+          };
+          if (exited()) {
+            finish();
             return;
           }
-          child.once("exit", () => {
-            cleanup();
-            done();
-          });
-          child.kill("SIGTERM");
-        });
+          child.once("exit", finish);
+          killGroup(child.pid, "SIGTERM");
+          timers.push(
+            setTimeout(() => {
+              killGroup(child.pid, "SIGKILL");
+            }, graceMs),
+            setTimeout(finish, graceMs + 2000),
+          );
+        }));
       const fail = (message: string): void => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        child.kill("SIGKILL");
+        killGroup(child.pid, "SIGKILL");
         cleanup();
         reject(new Error(`${message}: ${output.slice(-1000)}`));
       };
