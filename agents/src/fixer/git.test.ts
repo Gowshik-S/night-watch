@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanTempDirs } from "../testing/support.js";
 import { gitFixture, type GitFixture } from "../testing/fixer-support.js";
 import { nodeExec, recordingExec, type ExecRecord } from "./exec.js";
-import { Git, gitEnv, parseStatusZ, SAFE_GIT_ARGS } from "./git.js";
+import { byCodeUnit, Git, gitEnv, parseStatusZ, SAFE_GIT_ARGS } from "./git.js";
 import { ghEnv, GitHub, ownOpenPr } from "./github.js";
 import { FIX_SCOPE, scopeCheck } from "./judge.js";
 
@@ -93,17 +93,39 @@ describe("git safety", () => {
     ]);
   });
 
+  it("orders file names by code unit, whatever the locale", () => {
+    const names = ["b.ts", "B.ts", "a/b", "a-b", "é.ts", "e.ts", "a", "a"];
+    expect([...names].sort(byCodeUnit)).toEqual([
+      "B.ts",
+      "a",
+      "a",
+      "a-b",
+      "a/b",
+      "b.ts",
+      "e.ts",
+      "é.ts",
+    ]);
+  });
+
   it("lists ignored files a fix left in the demo shop, but not build output", async () => {
     const fixture = await gitFixture();
-    writeFileSync(join(fixture.repo, ".gitignore"), "node_modules/\ndist/\n*.local\n");
+    writeFileSync(
+      join(fixture.repo, ".gitignore"),
+      "node_modules/\ndist/\n*.local\n*.tsbuildinfo\n",
+    );
     sh(fixture.repo, "commit", "-am", "ignore more");
     const git = new Git(nodeExec);
     const path = await worktree(fixture, git);
     mkdirSync(join(path, "demo-shop", "dist"), { recursive: true });
     writeFileSync(join(path, "demo-shop", "dist", "main.js"), "built\n");
+    writeFileSync(join(path, "demo-shop", "tsconfig.tsbuildinfo"), "{}\n");
     writeFileSync(join(path, "demo-shop", "secret.local"), "x\n");
+    writeFileSync(join(path, "demo-shop", "distribution.local"), "x\n");
     writeFileSync(join(path, "elsewhere.local"), "x\n");
-    expect(await git.ignoredFiles(path, FIX_SCOPE)).toEqual(["demo-shop/secret.local"]);
+    expect((await git.ignoredFiles(path, FIX_SCOPE)).sort(byCodeUnit)).toEqual([
+      "demo-shop/distribution.local",
+      "demo-shop/secret.local",
+    ]);
     expect(await git.changedFiles(path)).toEqual([]);
   });
 

@@ -102,7 +102,7 @@ export async function startShop(
     requestLog,
     bootId,
     health,
-    users: new UserStore(10_000, config.maxConcurrentHashes),
+    users: await UserStore.create(10_000, config.maxConcurrentHashes),
     uploadMaxBytes: config.uploadMaxBytes,
     maxConcurrentUploads: config.maxConcurrentUploads,
     requestTimeoutMs: config.requestTimeoutMs,

@@ -264,6 +264,13 @@ describe("replay", () => {
     expect(JSON.stringify(first)).not.toContain("nw-replay");
     const register = attackPlan(WEAK_SPOTS.register_limit, s).attack.map((r) => r.body);
     expect(JSON.stringify(register)).not.toContain("flood-");
+    const given = {
+      attacker: { visitorId: "v-aaaaaaaaaaaa", address: "192.0.2.1", userAgent: "ua-a" },
+      victim: { visitorId: "v-bbbbbbbbbbbb", address: "192.0.2.2", userAgent: "ua-b" },
+    };
+    const fixed = attackPlan(WEAK_SPOTS.login_lockout, s, given);
+    expect(fixed.setup[0]).toMatchObject(given.victim);
+    expect(fixed.attack.every((r) => r.visitorId === given.attacker.visitorId)).toBe(true);
 
     const lines = fixtureLines("student-rush");
     const rushA = rushPlan(lines);

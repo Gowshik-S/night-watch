@@ -61,5 +61,5 @@ export function replay(
   events: readonly WireEvent[],
   from: DashboardState = initialState(),
 ): DashboardState {
-  return events.reduce(reduce, from);
+  return events.reduce((state, event) => reduce(state, event), from);
 }

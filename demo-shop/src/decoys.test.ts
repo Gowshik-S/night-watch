@@ -39,14 +39,14 @@ afterEach(async () => {
   );
 });
 
-function setup(trap?: TrapProxy) {
+async function setup(trap?: TrapProxy) {
   const lines: RequestLogLine[] = [];
   const limits = new LimitStore({ slowDownMax: 2, slowDownWindowMs: 60_000 });
   const keys = new DecoyKeyStore();
   const app = buildShopApp({
     limits,
     bootId: BOOT,
-    users: new UserStore(),
+    users: await UserStore.create(),
     uploadMaxBytes: 64 * 1024,
     decoyKeys: keys,
     trap,
@@ -64,7 +64,7 @@ function setup(trap?: TrapProxy) {
 
 describe("decoy pages", () => {
   it("logs every decoy hit with its name, and no normal path as a decoy", async () => {
-    const { app, lines } = setup();
+    const { app, lines } = await setup();
     for (const decoy of DECOYS) {
       const response = await app.inject({ method: "GET", url: `${decoy.path}?probe=1` });
       expect(response.statusCode).toBe(200);
@@ -87,7 +87,7 @@ describe("decoy pages", () => {
   });
 
   it("serves the current fake key only in the fake config files", async () => {
-    const { app, keys } = setup();
+    const { app, keys } = await setup();
     const env = await app.inject({ method: "GET", url: "/.env" });
     expect(findDecoyKeys(env.body)).toEqual([keys.key]);
     const json = await app.inject({ method: "GET", url: "/config.json" });
@@ -99,7 +99,7 @@ describe("decoy pages", () => {
 
 describe("decoy key use", () => {
   it("logs a current or retired key in a header, the query or a JSON body", async () => {
-    const { app, lines, keys } = setup();
+    const { app, lines, keys } = await setup();
     const first = keys.key;
     await app.inject({
       method: "GET",
@@ -248,7 +248,7 @@ const proxy = (url: string, overrides: Partial<ConstructorParameters<typeof Trap
 describe("trap routing", () => {
   it("sends a trapped visitor's requests to the trap, and only theirs", async () => {
     const trap = await fakeTrap();
-    const { app, limits, lines } = setup(proxy(trap.url));
+    const { app, limits, lines } = await setup(proxy(trap.url));
     limits.apply("v-bad", { action_id: "trap-1", kind: "trap", expires_at: future() });
     const trapped = await app.inject({
       method: "POST",
@@ -284,7 +284,7 @@ describe("trap routing", () => {
 
   it("caps sizes and looks like a busy server when the trap fails", async () => {
     const big = await fakeTrap(Buffer.alloc(10_000, 0x41));
-    const { app, limits } = setup(proxy(big.url));
+    const { app, limits } = await setup(proxy(big.url));
     limits.apply("v-bad", { action_id: "trap-2", kind: "trap", expires_at: future() });
     const headers = { "x-visitor-id": "v-bad" };
     const capped = await app.inject({ method: "GET", url: "/x", headers });
@@ -298,7 +298,7 @@ describe("trap routing", () => {
     });
     expect(tooBig.statusCode).toBe(413);
 
-    const down = setup(proxy("http://127.0.0.1:9"));
+    const down = await setup(proxy("http://127.0.0.1:9"));
     down.limits.apply("v-bad", { action_id: "trap-3", kind: "trap", expires_at: future() });
     const failed = await down.app.inject({ method: "GET", url: "/x", headers });
     expect(failed.statusCode).toBe(503);

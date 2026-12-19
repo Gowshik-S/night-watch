@@ -25,13 +25,13 @@ function closeServer(server: Server | ReturnType<typeof createServer>): Promise<
   });
 }
 
-function setup(trap?: TrapProxy, slowDownMax = 100) {
+async function setup(trap?: TrapProxy, slowDownMax = 100) {
   const lines: RequestLogLine[] = [];
   const limits = new LimitStore({ slowDownMax, slowDownWindowMs: 60_000 });
   const app = buildShopApp({
     limits,
     bootId: BOOT,
-    users: new UserStore(),
+    users: await UserStore.create(),
     uploadMaxBytes: 64 * 1024,
     trap,
     requestLog: {
@@ -122,7 +122,7 @@ async function waitFor(check: () => boolean): Promise<void> {
 describe("trap proxy framing", () => {
   it("sends a GET body with a Content-Length, so it can't be read as a second request", async () => {
     const trap = await rawTrap();
-    const { app, limits } = setup(proxy(trap.url));
+    const { app, limits } = await setup(proxy(trap.url));
     limits.apply("v-bad", { action_id: "t1", kind: "trap", expires_at: future() });
     const smuggled = "GET /smuggled HTTP/1.1\r\nHost: trap\r\n\r\n";
     for (const method of ["GET", "DELETE", "OPTIONS"] as const) {
@@ -163,7 +163,7 @@ describe("trap proxy caps", () => {
   it("answers 503 past the per-visitor and the overall in-flight caps, then frees the slots", async () => {
     const trap = await heldTrap();
     const trapProxy = proxy(trap.url, { maxInFlight: 2, maxInFlightPerVisitor: 1 });
-    const { app, limits } = setup(trapProxy);
+    const { app, limits } = await setup(trapProxy);
     for (const visitor of ["v-1", "v-2", "v-3"])
       limits.apply(visitor, { action_id: `t-${visitor}`, kind: "trap", expires_at: future() });
     const get = (visitor: string) =>
@@ -191,7 +191,7 @@ describe("trap proxy caps", () => {
 
   it("rate-limits a trapped visitor with the slow_down window", async () => {
     const trap = await rawTrap();
-    const { app, limits } = setup(proxy(trap.url), 2);
+    const { app, limits } = await setup(proxy(trap.url), 2);
     limits.apply("v-bad", { action_id: "t1", kind: "trap", expires_at: future() });
     const statuses: number[] = [];
     for (let i = 0; i < 3; i += 1)
@@ -204,7 +204,7 @@ describe("trap proxy caps", () => {
   });
 
   it("treats a trap as slow_down when no trap app is configured", async () => {
-    const { app, limits, lines } = setup(undefined, 2);
+    const { app, limits, lines } = await setup(undefined, 2);
     limits.apply("v-bad", { action_id: "t1", kind: "trap", expires_at: future() });
     const statuses: number[] = [];
     for (let i = 0; i < 3; i += 1)
@@ -231,7 +231,7 @@ describe("trap proxy caps", () => {
 describe("trap proxy visitor id", () => {
   it("forwards the visitor id the shop resolved, never the raw X-Visitor-Id header", async () => {
     const trap = await rawTrap();
-    const { app, limits, lines } = setup(proxy(trap.url));
+    const { app, limits, lines } = await setup(proxy(trap.url));
     const url = await app.listen({ port: 0, host: "127.0.0.1" });
     // One kept-alive connection, so both requests get the same per-connection visitor id.
     const agent = new Agent({ keepAlive: true, maxSockets: 1 });

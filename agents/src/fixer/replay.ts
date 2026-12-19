@@ -83,17 +83,18 @@ export interface AttackIdentities {
 /**
  * The incident's attack, replayed from its recorded numbers (never from attacker-typed strings):
  * the same kind of request, from one visitor, as many times as the incident counted (20 to 120).
- * The setup requests (the victim's own account) come first. Every run gets new random identities.
+ * The setup requests (the victim's own account) come first. Every run gets new random identities
+ * unless `ids` gives them.
  */
 export function attackPlan(
   spot: WeakSpot,
   signals: IncidentSignals,
-  ids: AttackIdentities = { attacker: randomIdentity(), victim: randomIdentity() },
+  ids?: AttackIdentities,
 ): {
   setup: ReplayRequest[];
   attack: ReplayRequest[];
 } {
-  const { attacker, victim } = ids;
+  const { attacker, victim } = ids ?? { attacker: randomIdentity(), victim: randomIdentity() };
   const victimName = usernameFor(victim.visitorId);
   switch (spot.id) {
     case "login_lockout": {

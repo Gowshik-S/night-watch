@@ -29,8 +29,20 @@ export const SAFE_GIT_ARGS: readonly string[] = [
 
 const IDENTITY = ["-c", "user.name=Night Watch", "-c", "user.email=night-watch@localhost"];
 
-/** Build output and dependencies, which a fix may leave behind without them counting as changes. */
-const GENERATED = /(^|\/)(node_modules|dist|coverage)(\/|$)|\.tsbuildinfo$/;
+/**
+ * Build output and dependencies, which a fix may leave behind without them counting as changes: a
+ * `node_modules`, `dist` or `coverage` path part, or a `.tsbuildinfo` file.
+ */
+const GENERATED = /(?:(?:^|\/)(?:node_modules|dist|coverage)(?:\/|$))|(?:\.tsbuildinfo$)/;
+
+/**
+ * Orders file names by UTF-16 code units, the same on every machine and locale (`localeCompare`
+ * would follow the host's collation), so lists and hashes built from them are reproducible.
+ */
+export function byCodeUnit(a: string, b: string): number {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
 
 export interface StatusEntry {
   /** The two-letter porcelain status (`??` untracked, `!!` ignored). */
@@ -205,7 +217,7 @@ export class Git {
     ]);
     const files = new Set(committed.split("\0").filter((f) => f !== ""));
     for (const file of await this.changedFiles(dir)) files.add(file);
-    return [...files].sort();
+    return [...files].sort(byCodeUnit);
   }
 
   /** Stages everything (`node_modules` is git-ignored) and returns the tree it would commit. */
@@ -254,7 +266,7 @@ export class Git {
     const files = [join(common, "config"), join(common, "config.worktree")];
     const worktrees = join(common, "worktrees");
     if (existsSync(worktrees))
-      for (const name of readdirSync(worktrees).sort())
+      for (const name of readdirSync(worktrees).sort(byCodeUnit))
         files.push(join(worktrees, name, "config.worktree"));
     const hash = createHash("sha256");
     for (const file of files)

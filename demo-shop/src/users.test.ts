@@ -8,7 +8,7 @@ function creds(username: string, label: string = username): Credentials {
 
 describe("user store", () => {
   it("registers once and verifies the password", async () => {
-    const users = new UserStore();
+    const users = await UserStore.create();
     const alice = creds("alice");
     expect(await users.register(alice)).toBe(true);
     expect(await users.register(alice)).toBe(false);
@@ -18,7 +18,7 @@ describe("user store", () => {
   });
 
   it("drops the oldest account when full", async () => {
-    const users = new UserStore(2);
+    const users = await UserStore.create(2);
     for (const username of ["one", "two", "three"]) {
       await users.register(creds(username));
     }

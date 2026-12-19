@@ -20,7 +20,7 @@ const BOOT = "0123456789abcdef";
 /** A visitor from elsewhere on the network (inject defaults to 127.0.0.1). */
 const REMOTE = "198.51.100.20";
 
-function setup(
+async function setup(
   options: {
     users?: UserStore;
     maxConcurrentUploads?: number;
@@ -33,7 +33,7 @@ function setup(
   const app = buildShopApp({
     limits,
     bootId: BOOT,
-    users: options.users ?? new UserStore(),
+    users: options.users ?? (await UserStore.create()),
     uploadMaxBytes: UPLOAD_MAX,
     ...(options.maxConcurrentUploads === undefined
       ? {}
@@ -60,7 +60,7 @@ const future = () => new Date(Date.now() + 60_000).toISOString();
 
 describe("public routes", () => {
   it("answers /health and /shops with security headers", async () => {
-    const { app } = setup();
+    const { app } = await setup();
     const health = await app.inject({ method: "GET", url: "/health" });
     expect(health.statusCode).toBe(200);
     expect(health.json()).toEqual({ status: "ok", boot_id: BOOT });
@@ -71,7 +71,7 @@ describe("public routes", () => {
   });
 
   it("registers and logs in, rejecting duplicates and wrong passwords", async () => {
-    const { app } = setup();
+    const { app } = await setup();
     const alice = creds("alice");
     expect(
       (await app.inject({ method: "POST", url: "/auth/register", payload: alice })).statusCode,
@@ -88,7 +88,7 @@ describe("public routes", () => {
   });
 
   it("rejects invalid bodies with details and no echo of the input", async () => {
-    const { app } = setup();
+    const { app } = await setup();
     const res = await app.inject({
       method: "POST",
       url: "/auth/login",
@@ -104,7 +104,7 @@ describe("public routes", () => {
   });
 
   it("answers malformed JSON with a 400 and no stack trace", async () => {
-    const { app } = setup();
+    const { app } = await setup();
     const res = await app.inject({
       method: "POST",
       url: "/orders",
@@ -117,7 +117,7 @@ describe("public routes", () => {
   });
 
   it("places orders and rejects unknown shops", async () => {
-    const { app } = setup();
+    const { app } = await setup();
     const ok = await app.inject({
       method: "POST",
       url: "/orders",
@@ -139,7 +139,7 @@ describe("public routes", () => {
   });
 
   it("accepts PDFs, simulates work by size, and refuses other files", async () => {
-    const { app, slept } = setup();
+    const { app, slept } = await setup();
     const pdf = buildFakePdf(4, 20 * 1024);
     const ok = await app.inject({
       method: "POST",
@@ -173,7 +173,7 @@ describe("public routes", () => {
   });
 
   it("refuses uploads over the size limit", async () => {
-    const { app } = setup();
+    const { app } = await setup();
     const res = await app.inject({
       method: "POST",
       url: "/upload",
@@ -185,7 +185,7 @@ describe("public routes", () => {
   });
 
   it("answers unknown paths with a JSON 404", async () => {
-    const { app } = setup();
+    const { app } = await setup();
     const res = await app.inject({ method: "GET", url: "/.env" });
     expect(res.statusCode).toBe(404);
     expect(res.json()).toEqual({ error: "not_found" });
@@ -194,7 +194,7 @@ describe("public routes", () => {
 
 describe("request log lines", () => {
   it("logs one line per request with visitor, address, sizes and outcome", async () => {
-    const { app, lines } = setup();
+    const { app, lines } = await setup();
     await app.inject({
       method: "GET",
       url: "/shops?token=secret",
@@ -227,7 +227,7 @@ describe("request log lines", () => {
   });
 
   it("neither logs nor limits health checks from this machine, but logs remote ones", async () => {
-    const { app, lines, limits } = setup();
+    const { app, lines, limits } = await setup();
     const local = await app.inject({ method: "GET", url: "/health" });
     expect(local.statusCode).toBe(200);
     expect(lines).toHaveLength(0);
@@ -247,7 +247,7 @@ describe("request log lines", () => {
   });
 
   it("gives requests without a visitor header a per-connection ID, so one limit can't hit everyone", async () => {
-    const { app, lines, limits } = setup();
+    const { app, lines, limits } = await setup();
     await app.inject({ method: "GET", url: "/shops", remoteAddress: REMOTE });
     await app.inject({ method: "GET", url: "/shops", remoteAddress: REMOTE });
     await app.inject({
@@ -282,7 +282,7 @@ describe("request log lines", () => {
   });
 
   it("records the request size of a POST", async () => {
-    const { app, lines } = setup();
+    const { app, lines } = await setup();
     const payload = JSON.stringify({ shop_id: "shop-owl", pages: 1, copies: 1 });
     await app.inject({
       method: "POST",
@@ -296,7 +296,7 @@ describe("request log lines", () => {
 
 describe("limits on the public shop", () => {
   it("returns 429 with Retry-After for a slowed-down visitor and logs it as limited", async () => {
-    const { app, lines, limits } = setup();
+    const { app, lines, limits } = await setup();
     limits.apply("v-flood", { action_id: "act-1", kind: "slow_down", expires_at: future() });
     const headers = { "x-visitor-id": "v-flood" };
     for (let i = 0; i < 2; i += 1) {
@@ -314,7 +314,7 @@ describe("limits on the public shop", () => {
   });
 
   it("rejects a limited upload before doing any work", async () => {
-    const { app, slept, limits } = setup();
+    const { app, slept, limits } = await setup();
     limits.apply("v-up", { action_id: "act-2", kind: "slow_down", expires_at: future() });
     const headers = { "x-visitor-id": "v-up", "content-type": "application/pdf" };
     for (let i = 0; i < 3; i += 1) {
@@ -330,7 +330,7 @@ describe("self-protection", () => {
     const gate = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    const { app } = setup({ maxConcurrentUploads: 1, sleep: () => gate });
+    const { app } = await setup({ maxConcurrentUploads: 1, sleep: () => gate });
     const upload = () =>
       app.inject({
         method: "POST",
@@ -351,7 +351,7 @@ describe("self-protection", () => {
   });
 
   it("answers 503 when every password-hash slot is busy", async () => {
-    const { app } = setup({ users: new UserStore(10, 1) });
+    const { app } = await setup({ users: await UserStore.create(10, 1) });
     const results = await Promise.all(
       ["one", "two", "three"].map((name) =>
         app.inject({ method: "POST", url: "/auth/register", payload: creds(name) }),
@@ -363,7 +363,7 @@ describe("self-protection", () => {
   });
 
   it("does not echo unknown field names in a 400", async () => {
-    const { app } = setup();
+    const { app } = await setup();
     const res = await app.inject({
       method: "POST",
       url: "/orders",

@@ -44,7 +44,7 @@ export function useDashboard(): { state: DashboardState; connection: Connection 
       if (pending.length === 0) return;
       const batch = pending;
       pending = [];
-      setState((current) => batch.reduce(reduce, current));
+      setState((current) => batch.reduce((state, event) => reduce(state, event), current));
     }, FLUSH_MS);
     return () => {
       clearInterval(flush);

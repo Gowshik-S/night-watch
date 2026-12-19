@@ -32,23 +32,26 @@ export async function hashPassword(password: string, salt: Buffer): Promise<Buff
  * plain text. Holds at most `maxUsers`; the oldest account is dropped when it's full, so a
  * registration flood can't use up memory overnight. At most `maxConcurrentHashes` scrypt calls run
  * at once; beyond that, `register` and `verify` throw BusyError (503) instead of queueing.
+ * Create one with `await UserStore.create()`.
  */
 export class UserStore {
   private readonly users = new Map<string, StoredUser>();
-  /** Hash checked when the user doesn't exist, so a miss takes as long as a wrong password. */
-  private readonly decoy: Promise<StoredUser>;
   private readonly hashing: TrySemaphore;
 
-  constructor(
-    private readonly maxUsers = 10_000,
-    maxConcurrentHashes = 4,
+  /** `decoy` is checked when the user doesn't exist, so a miss takes as long as a wrong password. */
+  private constructor(
+    private readonly decoy: StoredUser,
+    private readonly maxUsers: number,
+    maxConcurrentHashes: number,
   ) {
     this.hashing = new TrySemaphore(maxConcurrentHashes);
+  }
+
+  /** A ready store: its decoy hash is computed here, before the store exists. */
+  static async create(maxUsers = 10_000, maxConcurrentHashes = 4): Promise<UserStore> {
     const salt = randomBytes(16);
-    this.decoy = hashPassword(randomBytes(16).toString("hex"), salt).then((hash) => ({
-      salt,
-      hash,
-    }));
+    const hash = await hashPassword(randomBytes(16).toString("hex"), salt);
+    return new UserStore({ salt, hash }, maxUsers, maxConcurrentHashes);
   }
 
   get size(): number {
@@ -71,7 +74,7 @@ export class UserStore {
 
   async verify({ username, password }: Credentials): Promise<boolean> {
     const user = this.users.get(username);
-    const stored = user ?? (await this.decoy);
+    const stored = user ?? this.decoy;
     const hash = await this.hashing.run(() => hashPassword(password, stored.salt));
     return timingSafeEqual(hash, stored.hash) && user !== undefined;
   }
