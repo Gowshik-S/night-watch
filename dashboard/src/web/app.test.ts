@@ -52,6 +52,14 @@ const fetchMock = vi.fn((url: string) => {
       }),
     );
   }
+  if (url.startsWith("/api/night-shift/")) {
+    return Promise.resolve(
+      Response.json({
+        night_id: "2026-12-17",
+        log: { lines: ["02:14  sentinel     flood from 1 visitor, 41 req/s"], truncated: false },
+      }),
+    );
+  }
   return Promise.resolve(new Response("{}", { status: 404 }));
 });
 
@@ -113,6 +121,18 @@ describe("App", () => {
     await waitFor(() => {
       expect(screen.getByLabelText("Morning report")).toBeTruthy();
     });
+
+    act(() => {
+      window.location.hash = "#/night-shift";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(fetchMock).toHaveBeenCalledWith("/api/night-shift/latest");
+    await waitFor(() => {
+      expect(screen.getByLabelText("Night-shift log").textContent).toContain(
+        "02:14  sentinel     flood from 1 visitor, 41 req/s",
+      );
+    });
+    expect(screen.getByText(/night 2026-12-17/)).toBeTruthy();
   });
 
   it("closes the stream when it goes away", () => {

@@ -8,7 +8,8 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/main.js",
-    "report": "node dist/report/cli.js"
+    "report": "node dist/report/cli.js",
+    "night-log": "node dist/night-shift/cli.js"
   },
   "dependencies": {
     "@future-agi/omega-core": "1.5.0",

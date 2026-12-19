@@ -10,8 +10,10 @@ import { applyTraffic } from "../state/traffic.js";
 import type { DashboardState, WireEvent } from "../state/types.js";
 import {
   parseEventMessage,
+  parseNightShiftResponse,
   parseSummaryResponse,
   parseTrafficRows,
+  type NightShiftResponse,
   type SummaryResponse,
 } from "../state/wire.js";
 
@@ -91,22 +93,21 @@ export function useNow(stepMs = 1000): number {
 }
 
 /**
- * The night summary from the API (and the Reporter's summary once it is written), refreshed every
- * 10 seconds. A response that does not parse is ignored.
+ * A GET from the read-only API, parsed, refreshed every 10 seconds. A response that does not parse
+ * is ignored and the last good one kept.
  */
-export function useSummary(): SummaryResponse | null {
-  const [summary, setSummary] = useState<SummaryResponse | null>(null);
+function usePolled<T>(url: string, parse: (value: unknown) => T | null): T | null {
+  const [value, setValue] = useState<T | null>(null);
   useEffect(() => {
     let stopped = false;
     const load = async (): Promise<void> => {
       try {
-        // `latest`: the server works out the night with the agents' time zone and cutoff.
-        const response = await fetch("/api/summary/latest");
+        const response = await fetch(url);
         if (!response.ok || stopped) return;
-        const body = parseSummaryResponse(await response.json());
-        if (body !== null) setSummary(body);
+        const body = parse(await response.json());
+        if (body !== null) setValue(body);
       } catch {
-        // Keep the last summary.
+        // Keep the last answer.
       }
     };
     void load();
@@ -115,6 +116,19 @@ export function useSummary(): SummaryResponse | null {
       stopped = true;
       clearInterval(timer);
     };
-  }, []);
-  return summary;
+  }, [url, parse]);
+  return value;
+}
+
+/**
+ * The night summary from the API (and the Reporter's summary once it is written). `latest`: the
+ * server works out the night with the agents' time zone and cutoff.
+ */
+export function useSummary(): SummaryResponse | null {
+  return usePolled("/api/summary/latest", parseSummaryResponse);
+}
+
+/** The agents' night-shift log for the latest night. */
+export function useNightShift(): NightShiftResponse | null {
+  return usePolled("/api/night-shift/latest", parseNightShiftResponse);
 }

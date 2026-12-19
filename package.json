@@ -26,7 +26,8 @@
     "demo:pull-the-plug": "node --experimental-transform-types --disable-warning=ExperimentalWarning --conditions=@night-watch/source --import ./agents/src/testing/ts-hooks.ts scripts/pull-the-plug.ts",
     "night": "bash scripts/night.sh",
     "dashboard": "npm run build --workspace @night-watch/shared --workspace @night-watch/dashboard && npm run start --workspace @night-watch/dashboard",
-    "report": "npm run build --workspace @night-watch/shared --workspace @night-watch/agents && npm run report --workspace @night-watch/agents --"
+    "report": "npm run build --workspace @night-watch/shared --workspace @night-watch/agents && npm run report --workspace @night-watch/agents --",
+    "night-log": "npm run build --workspace @night-watch/shared --workspace @night-watch/agents && npm run night-log --workspace @night-watch/agents --"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

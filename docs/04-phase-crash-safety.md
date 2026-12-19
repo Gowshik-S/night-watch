@@ -122,6 +122,20 @@ that step and is tried again on the next one.
 **Run log.** Every log line also goes to `runs/<night-id>/night-watch.log` (one synchronous append
 per line, so a kill never loses a logged line), with each step's start and each saved checkpoint.
 
+**Night-shift log.** Beside it, `runs/<night-id>/night-shift.log` has one short line per meaningful
+moment, `HH:MM  <agent>  <what happened>` in `NW_TIMEZONE` (for example
+`03:13  system       picked up again from step 2 of 4 (incident 7)`). It is built only from the
+`events` table by one pure formatter (`agents/src/night-shift/format.ts`): addresses masked,
+attacker text cut to plain previews, credential-looking values redacted, audit events left out.
+The agents bring it up to date every 5 seconds and at shutdown. It is append-only and crash-safe:
+`night-shift.state.json` records the last event id written and the log's length; each batch is
+appended and fsynced before the state is replaced (temp file and rename), and after a crash between
+the two the torn tail is cut back to the recorded length and written again, so a resume never
+duplicates a line. A lock file keeps two writers apart, and a state from another database (a fresh
+pull-the-plug run) starts the file over. `npm run night-log -- [--night <id>]` rewrites it from the
+events; the morning report shows it at the top and the dashboard in its read-only "Night shift" tab
+(`GET /api/night-shift/:nightId`).
+
 **Tests.** `agents/src/crash.test.ts` starts the real agents process as a child (TypeScript
 sources through `agents/src/testing/ts-hooks.ts`), feeds it a bot flood from three visitors and
 kills it with SIGKILL inside a Sentinel poll (before the cursor is saved), in the middle of

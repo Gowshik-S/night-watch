@@ -11,6 +11,7 @@ import type { TrafficRow } from "../state/traffic.js";
 import type { WireEvent } from "../state/types.js";
 import type { DashboardConfig } from "./config.js";
 import { readMorningSummary } from "./morning.js";
+import { readNightShift } from "./night-shift.js";
 import { startCursor, streamEvents, type StreamSource } from "./sse.js";
 import { registerStatic } from "./static.js";
 
@@ -75,6 +76,13 @@ const cursorQuery = {
   additionalProperties: false,
 } as const;
 
+const nightParams = (pattern: string) =>
+  ({
+    type: "object",
+    properties: { nightId: { type: "string", pattern } },
+    required: ["nightId"],
+  }) as const;
+
 interface CursorQuery {
   readonly after?: number;
   readonly limit?: number;
@@ -130,26 +138,31 @@ export function buildDashboardApp(
     },
   );
 
+  /** `latest`: the night of the newest event (`all` while there is none). */
+  const resolveNight = (nightId: string): string => {
+    if (nightId !== "latest") return nightId;
+    const latest = reader.latestEventId();
+    const last = latest === null ? undefined : reader.events(latest - 1, 1)[0];
+    return last === undefined ? "all" : nightIdFor(last.createdAtMs, config.night);
+  };
+
+  // The agents' night-shift log for a night, read only (null until the agents have written it).
+  app.get<{ Params: { nightId: string } }>(
+    "/api/night-shift/:nightId",
+    { schema: { params: nightParams("^(?:latest|\\d{4}-\\d{2}-\\d{2})$") } },
+    (request) => {
+      const nightId = resolveNight(request.params.nightId);
+      return { night_id: nightId, log: readNightShift(config.runsDir, nightId) };
+    },
+  );
+
   app.get<{ Params: { nightId: string } }>(
     "/api/summary/:nightId",
     {
-      schema: {
-        params: {
-          type: "object",
-          properties: {
-            nightId: { type: "string", pattern: "^(?:all|latest|\\d{4}-\\d{2}-\\d{2})$" },
-          },
-          required: ["nightId"],
-        },
-      },
+      schema: { params: nightParams("^(?:all|latest|\\d{4}-\\d{2}-\\d{2})$") },
     },
     (request, reply) => {
-      let nightId = request.params.nightId;
-      if (nightId === "latest") {
-        const latest = reader.latestEventId();
-        const last = latest === null ? undefined : reader.events(latest - 1, 1)[0];
-        nightId = last === undefined ? "all" : nightIdFor(last.createdAtMs, config.night);
-      }
+      const nightId = resolveNight(request.params.nightId);
       const window = nightWindow(nightId, config.night);
       if (window === null) {
         reply.code(400);

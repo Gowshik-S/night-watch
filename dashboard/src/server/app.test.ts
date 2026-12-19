@@ -253,6 +253,39 @@ describe("read-only API", () => {
     }
   });
 
+  it("serves the agents' night-shift log for a night, masked, read only", async () => {
+    const runsDir = mkdtempSync(join(tmpdir(), "nw-runs-"));
+    try {
+      mkdirSync(join(runsDir, "2026-12-17"));
+      writeFileSync(
+        join(runsDir, "2026-12-17", "night-shift.log"),
+        "02:14  sentinel     flood from 1 visitor, 41 req/s\n02:15  responder    slowed 198.51.100.23\u0007\n",
+      );
+      temp.insertEvent("model_call", {}, Date.UTC(2026, 11, 17, 23), null);
+      const { app } = build({ runsDir });
+      const latest = (await app.inject("/api/night-shift/latest")).json<{
+        night_id: string;
+        log: { lines: string[]; truncated: boolean };
+      }>();
+      expect(latest).toEqual({
+        night_id: "2026-12-17",
+        log: {
+          lines: [
+            "02:14  sentinel     flood from 1 visitor, 41 req/s",
+            "02:15  responder    slowed 198.51.100.x",
+          ],
+          truncated: false,
+        },
+      });
+      const none = (await app.inject("/api/night-shift/2026-12-18")).json<{ log: unknown }>();
+      expect(none.log).toBeNull();
+      expect((await app.inject("/api/night-shift/all")).statusCode).toBe(400);
+      expect((await app.inject("/api/night-shift/..%2Fetc")).statusCode).toBe(400);
+    } finally {
+      rmSync(runsDir, { recursive: true, force: true });
+    }
+  });
+
   it("waits for a database that does not exist yet", async () => {
     const { app } = build({}, join(tmpdir(), "nw-missing", "none.db"));
     expect((await app.inject("/api/events")).statusCode).toBe(503);

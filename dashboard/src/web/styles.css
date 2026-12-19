@@ -264,6 +264,17 @@ nav a.current {
   opacity: 0;
 }
 
+/* Night-shift log */
+.shift-log {
+  margin: 0;
+  max-height: 70vh;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  white-space: pre;
+}
+
 /* Limits */
 .limits,
 .checks,

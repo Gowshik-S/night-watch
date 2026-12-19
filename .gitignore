@@ -14,6 +14,8 @@ coverage/
 .checkpoints/
 # `npm run night` request logs (large); the run summaries in runs/ stay committed
 runs/night/
+# The night-shift log's writer lock (the log and its state file stay committed)
+runs/**/night-shift.lock
 *.db
 *.db-wal
 *.db-shm

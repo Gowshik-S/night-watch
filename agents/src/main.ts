@@ -6,6 +6,7 @@ import { DEFAULT_PORT, SERVICE_NAME } from "./index.js";
 import { startFixer } from "./fixer/start.js";
 import { nightId, nightLogger, nightLogPath, recordStartup, recordStop } from "./lifecycle.js";
 import { jsonLogger, type Logger } from "./loop.js";
+import { startNightShiftLog } from "./night-shift/service.js";
 import { readReportConfig } from "./report/config.js";
 import { isNightId, reportNightId } from "./report/night.js";
 import { NightEndWatcher, triggerWarning } from "./report/trigger.js";
@@ -109,6 +110,18 @@ export async function start(
   });
   const warning = triggerWarning(reportConfig);
   if (warning !== undefined) logger.error(`warning: ${warning}`);
+  // The short night-shift log beside the run log; without NW_NIGHT_ID also the current night's.
+  const nightShift = startNightShiftLog({
+    db: app.db,
+    runsDir: config.runsDir,
+    folders: () =>
+      config.nightId === undefined
+        ? [logNight, nightId(Date.now(), reportConfig.night)]
+        : [logNight],
+    rules: reportConfig.night,
+    logger,
+  });
+  nightShift.sync();
 
   const exit = hooks.exit ?? ((code: number) => process.exit(code));
   const done = app.nightWatch.run(config.pollMs, controller.signal).then(
@@ -142,6 +155,8 @@ export async function start(
       await fixer.done;
       await watcherStopped;
       recordStop(app.db, app.lease.owner, logger, Date.now());
+      nightShift.stop();
+      nightShift.sync();
       app.close();
       await new Promise<void>((resolve) =>
         server.close(() => {

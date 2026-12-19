@@ -146,6 +146,30 @@ export function timelineTable(s: NightSummary): string {
   return `| Time (${s.time_zone}) | Incident | Who | Verdict | Action | Result |\n|---|---|---|---|---|---|\n${rows.join("\n")}${more}`;
 }
 
+/** Lines shown at the top of the report; a longer log shows its start and end. */
+export const MAX_SHIFT_LOG_LINES = 80;
+
+/**
+ * The night-shift log (`night-shift.log`, one line per moment) as a text block. Its lines are
+ * already masked and plain; backticks are removed anyway so nothing can close the block.
+ */
+export function nightShiftSection(lines: readonly string[], timeZone: string): string {
+  const half = MAX_SHIFT_LOG_LINES / 2;
+  const shown =
+    lines.length <= MAX_SHIFT_LOG_LINES
+      ? lines
+      : [
+          ...lines.slice(0, half),
+          `…  ${String(lines.length - MAX_SHIFT_LOG_LINES)} more lines in night-shift.log`,
+          ...lines.slice(-half),
+        ];
+  const body =
+    shown.length === 0
+      ? "(no moments recorded yet)"
+      : shown.map((l) => l.replaceAll("`", "'")).join("\n");
+  return `## Night-shift log (${timeZone})\n\n\`\`\`text\n${body}\n\`\`\``;
+}
+
 export interface Writer {
   readonly kind: "agent" | "template";
   /** Why the template was used, when it was. */
@@ -161,7 +185,12 @@ export function allowedLinks(s: NightSummary): Set<string> {
  * The whole morning report as markdown. Addresses are masked once more on the way out, the
  * headline is one plain line, and the agent's words keep no links but the summary's own.
  */
-export function renderMarkdown(s: NightSummary, text: ReportText, writer: Writer): string {
+export function renderMarkdown(
+  s: NightSummary,
+  text: ReportText,
+  writer: Writer,
+  shiftLog: readonly string[] = [],
+): string {
   const links = allowedLinks(s);
   const sections = SECTION_TITLES.flatMap((title) =>
     text.sections
@@ -175,6 +204,7 @@ export function renderMarkdown(s: NightSummary, text: ReportText, writer: Writer
   const body = [
     "# Good morning. Here's last night.",
     `_Night ${s.night_id} (${s.window.local_start} to ${s.window.local_end} ${s.time_zone})._`,
+    nightShiftSection(shiftLog, s.time_zone),
     `**${safeHeadline(text.headline)}**`,
     ...sections,
     `## Timeline\n\n${timelineTable(s)}`,

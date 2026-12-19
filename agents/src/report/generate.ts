@@ -10,7 +10,8 @@ import {
   type DeliveryOutcome,
   type RenderedReport,
 } from "./delivery.js";
-import { nightWindow, type NightRules } from "./night.js";
+import { readNightShiftLines, syncNightShiftLog } from "../night-shift/writer.js";
+import { nightWindow, type NightRules, type NightWindow } from "./night.js";
 import { readNightRecords } from "./records.js";
 import { writeReportText } from "./reporter-agent.js";
 import { buildNightSummary, type NightSummary } from "./summary.js";
@@ -58,6 +59,27 @@ export function reportPaths(runsDir: string, nightId: string) {
   return { dir, reportPath: join(dir, REPORT_FILE), summaryPath: join(dir, SUMMARY_FILE) };
 }
 
+/** A night-shift line about the report itself (`HH:MM  report  ...`). */
+const REPORT_LINE = /^\d{2}:\d{2} {2}report\s/;
+
+/**
+ * The night-shift log for the top of the report: brought up to date first (best effort: a busy or
+ * failed sync still shows what the file already holds). The report's own lines (written, sent)
+ * are left out, so writing the report again gives the same text.
+ */
+export function nightShiftLines(db: Db, dir: string, window: NightWindow): string[] {
+  try {
+    syncNightShiftLog(db, {
+      dir,
+      window: { startMs: window.startMs, endMs: window.endMs },
+      timeZone: window.rules.timeZone,
+    });
+  } catch {
+    // The file as it is.
+  }
+  return readNightShiftLines(dir).filter((line) => !REPORT_LINE.test(line));
+}
+
 const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
 
 async function deliverAll(
@@ -92,9 +114,9 @@ export async function generateMorningReport(options: GenerateOptions): Promise<G
     now,
     signal: options.signal,
   });
-  const markdown = renderMarkdown(summary, text, writer);
   const { dir, reportPath, summaryPath } = reportPaths(options.runsDir, options.nightId);
   mkdirSync(dir, { recursive: true });
+  const markdown = renderMarkdown(summary, text, writer, nightShiftLines(options.db, dir, window));
   writeAtomic(summaryPath, `${JSON.stringify(summary, null, 2)}\n`);
   writeAtomic(reportPath, markdown);
   const hash = sha256(markdown);

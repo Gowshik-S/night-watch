@@ -57,6 +57,15 @@ describe("generateMorningReport", () => {
     const second = await generateMorningReport(options);
     expect(readFileSync(first.reportPath, "utf8")).toBe(markdown);
     expect(second.markdown).toBe(first.markdown);
+    // The night-shift log comes first, before the headline, and keeps out the report's own lines.
+    const shift = markdown.indexOf("## Night-shift log (UTC)");
+    expect(shift).toBeGreaterThan(0);
+    expect(shift).toBeLessThan(markdown.indexOf("**"));
+    expect(markdown).toContain("02:00  sentinel     flood from 1 visitor");
+    expect(markdown).not.toContain("morning report written");
+    expect(readFileSync(join(runsDir, FIXTURE_NIGHT, "night-shift.log"), "utf8")).toContain(
+      "report       morning report sent (test)",
+    );
     expect(channel.sends).toBe(1);
     expect(second.deliveries).toEqual([{ channel: "test", status: "already_sent", detail: "ok" }]);
     expect(JSON.parse(readFileSync(first.summaryPath, "utf8"))).toMatchObject({

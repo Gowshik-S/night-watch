@@ -114,3 +114,27 @@ export function parseSummaryResponse(value: unknown): SummaryResponse | null {
   const parsed = summaryResponseSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 }
+
+/** `/api/night-shift/:nightId`: the agents' night-shift log (log is null until it is written). */
+const nightShiftResponseSchema = z.object({
+  night_id: z.string(),
+  log: z
+    .object({ lines: z.array(z.string().max(500)).max(1000), truncated: z.boolean() })
+    .nullable(),
+});
+
+export interface NightShiftResponse {
+  readonly nightId: string;
+  readonly lines: readonly string[];
+  readonly truncated: boolean;
+}
+
+export function parseNightShiftResponse(value: unknown): NightShiftResponse | null {
+  const parsed = nightShiftResponseSchema.safeParse(value);
+  if (!parsed.success) return null;
+  return {
+    nightId: parsed.data.night_id,
+    lines: parsed.data.log?.lines ?? [],
+    truncated: parsed.data.log?.truncated ?? false,
+  };
+}

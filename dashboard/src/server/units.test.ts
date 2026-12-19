@@ -9,9 +9,48 @@ import type { WireEvent } from "../state/types.js";
 import { readDashboardConfig } from "./config.js";
 import { enrich, fillMissing, incidentDetails, parseData, toWireEvent } from "./enrich.js";
 import { MAX_SUMMARY_BYTES, SUMMARY_FILE, readMorningSummary } from "./morning.js";
+import {
+  MAX_SHIFT_BYTES,
+  MAX_SHIFT_LINES,
+  NIGHT_SHIFT_FILE,
+  readNightShift,
+  shiftLines,
+} from "./night-shift.js";
 import { EventReader, toEventRow, toTrafficRow } from "./reader.js";
 import { frame, startCursor, streamEvents } from "./sse.js";
 import { resolveStatic } from "./static.js";
+
+describe("night-shift log reader", () => {
+  it("drops a partial first line after a cut read and keeps the newest lines", () => {
+    expect(shiftLines("ial line\n02:14  a  b\n", true)).toEqual({
+      lines: ["02:14  a  b"],
+      truncated: true,
+    });
+    const many = Array.from({ length: MAX_SHIFT_LINES + 5 }, (_, i) => `l${String(i)}`).join("\n");
+    const log = shiftLines(many, false);
+    expect(log.lines).toHaveLength(MAX_SHIFT_LINES);
+    expect(log.lines.at(-1)).toBe(`l${String(MAX_SHIFT_LINES + 4)}`);
+    expect(log.truncated).toBe(true);
+  });
+
+  it("reads only a night's own file, and only its tail", () => {
+    const runsDir = mkdtempSync(join(tmpdir(), "nw-shift-"));
+    try {
+      mkdirSync(join(runsDir, "2026-12-17"));
+      const line = "02:14  sentinel     flood from 1 visitor, 41 req/s\n";
+      const big = line.repeat(Math.ceil(MAX_SHIFT_BYTES / line.length) + 10);
+      writeFileSync(join(runsDir, "2026-12-17", NIGHT_SHIFT_FILE), big);
+      const log = readNightShift(runsDir, "2026-12-17");
+      expect(log?.truncated).toBe(true);
+      expect(log?.lines.every((l) => l === line.trim())).toBe(true);
+      expect(readNightShift(runsDir, "2026-12-18")).toBeNull();
+      expect(readNightShift(runsDir, "../x")).toBeNull();
+      expect(readNightShift(null, "2026-12-17")).toBeNull();
+    } finally {
+      rmSync(runsDir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("config", () => {
   it("defaults to loopback and the shared data path", () => {

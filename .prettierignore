@@ -3,5 +3,7 @@ dist/
 coverage/
 .reference/
 package-lock.json
+# Generated run output (logs, night-shift state, reports), kept exactly as the agents wrote it.
+runs/
 # Hand-written planning docs, kept exactly as authored.
 docs/
