@@ -15,7 +15,10 @@ import {
   redactUrl,
   safeHeadline,
   safeText,
+  replaceUrls,
   stripLinks,
+  unlinkMarkdown,
+  urlStart,
 } from "./privacy.js";
 
 const UTC = DEFAULT_NIGHT_RULES;
@@ -51,6 +54,55 @@ describe("masking", () => {
     expect(safeHeadline("A calm night\n# [win](https://evil.example) **now**")).toBe(
       "A calm night win now",
     );
+  });
+
+  it("unlinks markdown exactly as the old link pattern did", () => {
+    // The pattern unlinkMarkdown replaced (super-linear on input such as "[[[["), as the reference.
+    const reference = (text: string) => text.replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, "$1");
+    const samples = [
+      "see [this](https://x) and ![alt](img.png) done",
+      "[a[b](c) [](x) [y]() !![z](w) ![q](",
+      "[a\n[b](c) [d](e\nf) [g] (h) [i]j(k)",
+      "no links [here] or (there) ] [ ) (",
+      "[one](1)[two](2)![three](3)",
+      "[x](y))) [[nested](n)] [open](unclosed",
+      "",
+    ];
+    for (const sample of samples) expect(unlinkMarkdown(sample), sample).toBe(reference(sample));
+    expect(unlinkMarkdown("![alt](x) and [text](y)")).toBe("alt and text");
+  });
+
+  it("finds bare URLs exactly as the old URL pattern did", () => {
+    // The pattern replaceUrls replaced (super-linear on input such as "a.a.a."), as the reference.
+    const reference = (text: string) =>
+      text.replace(/\b(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+/gi, (url) => `<${url}>`);
+    const samples = [
+      "go https://x.example/a?b=1 now",
+      "WWW.Example.com and www. and www.x\tftp://h",
+      '(https://in-parens) "http://quoted" x:https://after-colon',
+      "_http://x 1http://y a+b.c-d://e git+ssh://h ://none http://",
+      "a.b://c xwww.y .www.z é-http://u http://a\u00a0b",
+      "line\nhttps://one\r\nwww.two\u2028three://x",
+      "Ahttp://z h://y-www.q mailto:me www",
+      "",
+    ];
+    for (const sample of samples)
+      expect(
+        replaceUrls(sample, (url) => `<${url}>`),
+        sample,
+      ).toBe(reference(sample));
+    expect(urlStart("(https://x)")).toBe(1);
+    expect(urlStart("plain")).toBe(-1);
+  });
+
+  it("strips links from 50,000 characters of adversarial text in under 50 ms", () => {
+    for (const unit of ["[", "![", "[](", "[a](", "[a]", "[\n](", "a."]) {
+      const text = unit.repeat(Math.ceil(50_000 / unit.length)).slice(0, 50_000);
+      const started = performance.now();
+      unlinkMarkdown(text);
+      stripLinks(text);
+      expect(performance.now() - started, JSON.stringify(unit)).toBeLessThan(50);
+    }
   });
 
   it("never shows a webhook token", () => {

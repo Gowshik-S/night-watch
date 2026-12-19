@@ -31,7 +31,9 @@ export const DECOY_PATHS: readonly string[] = DECOYS.map((decoy) => decoy.path);
 export function normaliseDecoyPath(path: string): string {
   const bare = path.split(/[?#]/, 1)[0] ?? "";
   const collapsed = bare.toLowerCase().replace(/\/{2,}/g, "/");
-  const trimmed = collapsed.length > 1 ? collapsed.replace(/\/+$/, "") : collapsed;
+  // With repeated slashes collapsed, at most one trailing slash is left to drop.
+  const trimmed =
+    collapsed.length > 1 && collapsed.endsWith("/") ? collapsed.slice(0, -1) : collapsed;
   return trimmed === "" ? "/" : trimmed;
 }
 

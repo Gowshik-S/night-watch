@@ -29,19 +29,87 @@ export function preview(text: string, max = MAX_PREVIEW_CHARS): string {
   return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
 }
 
-/** URLs, with or without a scheme (`https://x`, `www.x`), up to the next space. */
-const URL_PATTERN = /\b(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+/gi;
-/** A markdown link or image: `[text](target)` or `![alt](target)`. */
-const MD_LINK = /!?\[([^\]\n]*)\]\([^)\n]*\)/g;
+const WORD_CHAR = /^\w$/;
+const SCHEME_CHAR = /^[A-Za-z0-9+.-]$/;
+const LETTER = /^[A-Za-z]$/;
+
+/**
+ * Where the first URL in `word` (text without whitespace) starts, or -1. A URL starts at a letter
+ * that begins a word and is followed by `scheme://` or `www.` plus at least one more character;
+ * it runs to the end of the word. Linear time: the scan goes right to left and keeps where the
+ * scheme characters after each position end, instead of re-reading them for every start.
+ */
+export function urlStart(word: string): number {
+  let start = -1;
+  let schemeEnd = word.length;
+  for (let at = word.length - 1; at >= 0; at -= 1) {
+    if (!SCHEME_CHAR.test(word[at + 1] ?? "")) schemeEnd = at + 1;
+    const wordStart = at === 0 || !WORD_CHAR.test(word[at - 1] ?? "");
+    if (!wordStart || !LETTER.test(word[at] ?? "")) continue;
+    const scheme = word.startsWith("://", schemeEnd) && schemeEnd + 3 < word.length;
+    const www = word.slice(at, at + 4).toLowerCase() === "www." && at + 4 < word.length;
+    if (scheme || www) start = at;
+  }
+  return start;
+}
+
+/**
+ * Replaces every URL, with or without a scheme (`https://x`, `www.x`), up to the next whitespace,
+ * with what `replace` returns for it.
+ */
+export function replaceUrls(text: string, replace: (url: string) => string): string {
+  return text
+    .split(/(\s+)/)
+    .map((part) => {
+      const at = urlStart(part);
+      return at === -1 ? part : part.slice(0, at) + replace(part.slice(at));
+    })
+    .join("");
+}
+
+/** The first index at or after `from` holding `a` or `b`, or -1. Stops at the first one found. */
+function firstOf(text: string, from: number, a: string, b: string): number {
+  for (let i = from; i < text.length; i += 1) if (text[i] === a || text[i] === b) return i;
+  return -1;
+}
+
+/**
+ * Replaces every markdown link or image, `[text](target)` or `![alt](target)` (text and target on
+ * one line, the text without `]`, the target without `)`), with its text. One pass, linear time:
+ * when a `[` cannot start a link, no `[` before the `]`, `)` or line end that stopped it can
+ * either, so the scan jumps past that point instead of retrying.
+ */
+export function unlinkMarkdown(text: string): string {
+  let out = "";
+  let copied = 0;
+  let open = text.indexOf("[");
+  while (open !== -1) {
+    const close = firstOf(text, open + 1, "]", "\n");
+    if (close === -1) break;
+    if (text[close] !== "]" || text[close + 1] !== "(") {
+      open = text.indexOf("[", close + 1);
+      continue;
+    }
+    const end = firstOf(text, close + 2, ")", "\n");
+    if (end === -1) break;
+    if (text[end] === "\n") {
+      open = text.indexOf("[", end + 1);
+      continue;
+    }
+    const start = open > copied && text[open - 1] === "!" ? open - 1 : open;
+    out += text.slice(copied, start) + text.slice(open + 1, close);
+    copied = end + 1;
+    open = text.indexOf("[", copied);
+  }
+  return out + text.slice(copied);
+}
 
 /**
  * Removes links from free text: markdown links keep only their words, and bare URLs become
  * "(link removed)", except the exact links in `allowed` (the summary's pull request links).
  */
 export function stripLinks(text: string, allowed: ReadonlySet<string> = new Set()): string {
-  return text
-    .replace(MD_LINK, "$1")
-    .replace(URL_PATTERN, (url) => (allowed.has(url) ? url : "(link removed)"));
+  return replaceUrls(unlinkMarkdown(text), (url) => (allowed.has(url) ? url : "(link removed)"));
 }
 
 /** A headline that is safe anywhere: one line, no links or markup, at most `max` characters. */

@@ -18,6 +18,19 @@ describe("decoy paths", () => {
     expect(normaliseDecoyPath("/.ENV?x=1#y")).toBe("/.env");
     expect(normaliseDecoyPath("/")).toBe("/");
     expect(normaliseDecoyPath("")).toBe("/");
+    expect(normaliseDecoyPath("//")).toBe("/");
+    expect(normaliseDecoyPath("/a///b////")).toBe("/a/b");
+    expect(normaliseDecoyPath("/.git/?x=/")).toBe("/.git");
+  });
+
+  it("normalises 50,000 characters of adversarial path in under 50 ms", () => {
+    for (const unit of ["/", "/a", "a/", "//x"]) {
+      const path = unit.repeat(Math.ceil(50_000 / unit.length)).slice(0, 50_000);
+      const started = performance.now();
+      normaliseDecoyPath(`${path}x`);
+      normaliseDecoyPath(path);
+      expect(performance.now() - started, unit).toBeLessThan(50);
+    }
   });
 
   it("matches variants and paths inside a decoy, but not look-alikes", () => {
