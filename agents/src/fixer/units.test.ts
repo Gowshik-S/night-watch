@@ -556,7 +556,11 @@ describe("built shop launcher", () => {
 describe("fixer wiring", () => {
   it("explains why it cannot run, and runs when it can", async () => {
     const { db } = testDb();
-    const base = { db, logger: silentLogger, env: {} };
+    // Test only: a folder of stand-in `gh` and `tirion` programs, the one extra PATH entry.
+    const fakeBin = tempDir("nw-fake-bin-");
+    for (const name of ["gh", "tirion"])
+      writeFileSync(join(fakeBin, name), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const base = { db, logger: silentLogger, env: { PATH: fakeBin } };
     const repo = tempDir();
     const config = readFixerConfig({ NW_FIXER_ENABLED: "true", NW_REPO_DIR: repo });
     expect(createFixerService({ ...base, config }).reason).toMatch(/not a git checkout/);
@@ -573,7 +577,7 @@ describe("fixer wiring", () => {
 
     const messages: string[] = [];
     const fixer = startFixer({
-      env: { NW_FIXER_ENABLED: "true", NW_REPO_DIR: repo },
+      env: { NW_FIXER_ENABLED: "true", NW_REPO_DIR: repo, PATH: fakeBin },
       db,
       logger: { ...silentLogger, info: (m) => messages.push(m) },
       pollMs: 1000,

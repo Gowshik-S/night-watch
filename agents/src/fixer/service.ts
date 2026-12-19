@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Db } from "../db/database.js";
 import { instanceId } from "../db/instance.js";
 import type { Logger } from "../loop.js";
+import { resolveToolchain, type Toolchain } from "./binaries.js";
 import { branchFor, githubRepoFromUrl, worktreeFor, type FixerConfig } from "./config.js";
 import { nodeExec, type Exec } from "./exec.js";
 import type { FixerDeps } from "./fixer.js";
@@ -161,7 +162,7 @@ export function createFixerService(wiring: FixerWiring): {
   service?: FixerService;
   reason?: string;
 } {
-  const { config, env } = wiring;
+  const { config } = wiring;
   if (!config.enabled)
     return {
       reason:
@@ -171,7 +172,12 @@ export function createFixerService(wiring: FixerWiring): {
   if (!existsSync(join(config.repoDir, ".git")))
     return { reason: `${config.repoDir} is not a git checkout` };
   if (!existsSync(rushFile)) return { reason: `the student rush recording ${rushFile} is missing` };
-  const remoteUrl = readRemoteUrl(config, env);
+  const tools = resolveToolchain(wiring.env);
+  if ("missing" in tools)
+    return { reason: `the ${tools.missing} program was not found in a trusted directory` };
+  // Every child gets the fixed PATH, never the inherited one.
+  const env: NodeJS.ProcessEnv = { ...wiring.env, PATH: tools.path };
+  const remoteUrl = readRemoteUrl(config, env, tools);
   if (remoteUrl === undefined)
     return { reason: `git remote ${config.gitRemote} is not set up in ${config.repoDir}` };
   const githubRepo = config.githubRepo ?? githubRepoFromUrl(remoteUrl);
@@ -185,10 +191,10 @@ export function createFixerService(wiring: FixerWiring): {
     db: wiring.db,
     config,
     exec,
-    git: new Git(exec, env),
-    github: new GitHub(exec, githubRepo, env),
+    git: new Git(exec, env, tools.git),
+    github: new GitHub(exec, githubRepo, env, tools.gh),
     remoteUrl,
-    tirion: { command: "tirion", env },
+    tirion: { command: tools.tirion, env },
     judge: {
       exec,
       checks: DEFAULT_CHECKS,
@@ -213,9 +219,13 @@ export function createFixerService(wiring: FixerWiring): {
  * The remote's URL, read once at start-up (with hooks off and a scrubbed environment): every push
  * goes to exactly this URL, whatever a later change to git's settings says.
  */
-function readRemoteUrl(config: FixerConfig, env: NodeJS.ProcessEnv): string | undefined {
+function readRemoteUrl(
+  config: FixerConfig,
+  env: NodeJS.ProcessEnv,
+  tools: Pick<Toolchain, "git">,
+): string | undefined {
   try {
-    const url = execFileSync("git", [...SAFE_GIT_ARGS, "remote", "get-url", config.gitRemote], {
+    const url = execFileSync(tools.git, [...SAFE_GIT_ARGS, "remote", "get-url", config.gitRemote], {
       cwd: config.repoDir,
       env: gitEnv(env),
       encoding: "utf8",

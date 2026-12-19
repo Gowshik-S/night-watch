@@ -7,6 +7,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import type { OmegaDurableTaskJournalStore } from "@future-agi/omega-core";
 import type { Analysis } from "@night-watch/shared";
+import { fixedPath, requireBinary } from "../fixer/binaries.js";
 import type { FixerConfig } from "../fixer/config.js";
 import { nodeExec, recordingExec, type Exec, type ExecRecord } from "../fixer/exec.js";
 import type { FixerDeps } from "../fixer/fixer.js";
@@ -301,14 +302,24 @@ export const fakeShopLauncher: ShopLauncher = async (worktree) => {
   };
 };
 
+/** The real git, resolved once from trusted directories (never looked up in PATH per call). */
+const GIT = requireBinary("git");
+
+/**
+ * The PATH the tests' child processes get: the fixed system directories plus the directories of
+ * the running Node.js and of git (the fake Tirion is a Node script; its tamper mode runs git).
+ */
+export const TEST_PATH = fixedPath([process.execPath, GIT]);
+
 /** The repository the fake `gh` pretends to be. */
 export const GITHUB_REPO = "night-watch-test/demo";
 
 /** The commit `branch` points at in the fixture's remote, or "" when it has none. */
 export function remoteSha(fixture: GitFixture, branch: string): string {
   try {
-    return execFileSync("git", ["rev-parse", `refs/heads/${branch}`], {
+    return execFileSync(GIT, ["rev-parse", `refs/heads/${branch}`], {
       cwd: fixture.remote,
+      env: { PATH: TEST_PATH },
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
@@ -388,7 +399,7 @@ export function fixerHarness(
   const exec = fakeExec(github, records);
   const logs: string[] = [];
   const env = {
-    PATH: process.env.PATH ?? "",
+    PATH: TEST_PATH,
     HOME: process.env.HOME ?? "",
     TIRION_FAKE_MODE: options.mode ?? "good",
     TIRION_FAKE_VORTEX: options.vortex ?? "ready",
