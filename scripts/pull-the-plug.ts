@@ -4,13 +4,15 @@
  * starts them again and prints the lines that show the incident picked up where it stopped.
  *
  * Everything runs on this machine with fake data; no API key is needed (rule-based decisions).
- * The night's run log is kept in runs/pull-the-plug/night-watch.log.
+ * The night's run log is kept in runs/pull-the-plug/night-watch.log, and the short night-shift log
+ * beside it (night-shift.log, started over for each demo's fresh database).
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readConfig, startShop } from "../demo-shop/src/index.js";
 import { nightLogPath } from "../agents/src/lifecycle.js";
+import { NIGHT_SHIFT_FILE, readNightShiftLines } from "../agents/src/night-shift/writer.js";
 import { pullThePlug, readLog, spawnAgents, waitForLog } from "../agents/src/testing/child.js";
 import { runTraffic } from "../traffic/src/index.js";
 
@@ -47,6 +49,8 @@ async function main(): Promise<void> {
     NW_LOG_DIR: logDir,
     NW_RUNS_DIR: RUNS,
     NW_NIGHT_ID: NIGHT,
+    // The night-shift log's HH:MM use your NW_TIMEZONE (UTC when it is not set).
+    NW_TIMEZONE: process.env.NW_TIMEZONE ?? "UTC",
     NW_THRESHOLDS_FILE: thresholds,
     NW_POLL_MS: "250",
     DEMO_SHOP_INTERNAL_URL: shop.internalUrl ?? "",
@@ -88,6 +92,9 @@ async function main(): Promise<void> {
     say(`what the run log says (${logPath}):`);
     for (const text of readLog(logPath).slice(from).split("\n"))
       if (MARKERS.test(text)) process.stdout.write(`${text}\n`);
+    const shiftDir = join(RUNS, NIGHT);
+    say(`the night-shift log (${join(shiftDir, NIGHT_SHIFT_FILE)}):`);
+    for (const text of readNightShiftLines(shiftDir)) process.stdout.write(`${text}\n`);
   } finally {
     await shop.close();
     rmSync(dir, { recursive: true, force: true });
