@@ -192,7 +192,7 @@ describe("tirion", () => {
 });
 
 describe("quality gate from PR checks", () => {
-  const sonar = "SonarCloud Code Analysis";
+  const sonar = "SonarQube quality gate";
   it("reads the SonarQube check", () => {
     expect(gateFromChecks([{ name: sonar, bucket: "pass", state: "SUCCESS" }], sonar)?.state).toBe(
       "passed",
@@ -201,6 +201,14 @@ describe("quality gate from PR checks", () => {
       "failed",
     );
     expect(gateFromChecks([{ name: sonar, bucket: "pending" }], sonar)).toBeUndefined();
+  });
+  it("never counts a skipped gate job as passed", () => {
+    const gate = gateFromChecks([{ name: sonar, bucket: "skipping", state: "SKIPPED" }], sonar);
+    expect(gate?.state).toBe("not configured");
+    expect(gate?.detail).toContain("skipped");
+  });
+  it("defaults to CI's gate job", () => {
+    expect(readFixerConfig({ NW_FIXER_ENABLED: "true" }).sonarCheck).toBe(sonar);
   });
   it("says not configured when every check finished without it", () => {
     expect(gateFromChecks([{ name: "build", bucket: "pass" }], sonar)?.state).toBe(

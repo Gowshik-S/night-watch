@@ -175,7 +175,7 @@ export interface FakePr {
 export class FakeGitHub {
   readonly prs: FakePr[] = [];
   checks: { name: string; state: string; bucket: string }[] = [
-    { name: "SonarCloud Code Analysis", state: "SUCCESS", bucket: "pass" },
+    { name: "SonarQube quality gate", state: "SUCCESS", bucket: "pass" },
   ];
   /** The commit a branch points at on the remote (what GitHub would show as the PR's head). */
   shaOf: (branch: string) => string = () => "";
@@ -333,7 +333,7 @@ export function fixerConfig(
     prBase: "main",
     repoDir: fixture.repo,
     fixesDir: fixture.fixesDir,
-    sonarCheck: "SonarCloud Code Analysis",
+    sonarCheck: "SonarQube quality gate",
     gateWaitSeconds: 60,
     gatePollSeconds: 1,
     checkTimeoutSeconds: 60,

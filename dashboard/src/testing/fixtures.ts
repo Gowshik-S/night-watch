@@ -152,7 +152,7 @@ export function nightStory(): WireEvent[] {
       fix_id: 1,
       status: "passed",
       configured: true,
-      detail: "SonarCloud Code Analysis: success https://sonarcloud.example/gate",
+      detail: "SonarQube quality gate: success https://sonarcloud.example/gate",
       url: "https://sonarcloud.example/gate",
     }),
     ev(

@@ -13,15 +13,10 @@ concurrency:
 
 jobs:
   check:
-    name: Lint, typecheck, test, SonarQube
+    name: Lint, typecheck, test, build
     runs-on: ubuntu-24.04
-    env:
-      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
       - uses: actions/checkout@v5.0.0
-        with:
-          # Full history so SonarQube can tell new code from old.
-          fetch-depth: 0
       - uses: actions/setup-node@v5.0.0
         with:
           node-version: 22.18.0
@@ -32,18 +27,60 @@ jobs:
       - run: npm run format:check
       - run: npm test
       - run: npm run build
+
+  # Says whether SONAR_TOKEN is available (a job's `if` cannot read secrets). It is not set on a
+  # fork's pull request or in a repository without SonarQube Cloud: the gate job is then skipped.
+  sonar-config:
+    name: SonarQube config
+    runs-on: ubuntu-24.04
+    outputs:
+      enabled: ${{ steps.token.outputs.enabled }}
+    steps:
+      - id: token
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -n "$SONAR_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::SONAR_TOKEN is not set, so the SonarQube Cloud scan and quality gate were skipped."
+          fi
+
+  # The check named "SonarQube quality gate" passes only when the scan ran and SonarQube Cloud's
+  # quality gate passed (on a pull request, the gate of the pull request's new code). The Fixer's
+  # Judge reads exactly this check on its pull requests (NW_SONAR_CHECK). A skipped job (no token)
+  # is reported as skipped, never as passed.
+  sonarqube:
+    name: SonarQube quality gate
+    needs: sonar-config
+    if: needs.sonar-config.outputs.enabled == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5.0.0
+        with:
+          # Full history so SonarQube can tell new code from old.
+          fetch-depth: 0
+      - uses: actions/setup-node@v5.0.0
+        with:
+          node-version: 22.18.0
+          cache: npm
+      - run: npm ci
+      # Coverage for SonarQube (coverage/lcov.info, see sonar-project.properties).
+      - run: npm test
       - name: SonarQube Cloud scan
-        if: env.SONAR_TOKEN != ''
         uses: SonarSource/sonarqube-scan-action@v5.0.0
         env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: https://sonarcloud.io
         with:
+          # Waits for the quality gate and fails this job when it fails (or is not computed within
+          # 300 s).
           args: >
             -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
             -Dsonar.projectKey=${{ vars.SONAR_PROJECT_KEY }}
-      - name: SonarQube Cloud scan skipped
-        if: env.SONAR_TOKEN == ''
-        run: echo "::notice::SONAR_TOKEN is not set, so the SonarQube Cloud scan was skipped."
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
 
   secrets:
     name: gitleaks

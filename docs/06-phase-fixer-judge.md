@@ -65,6 +65,15 @@ The shop's protections that do exist (global caps on concurrent uploads and pass
 - The replays use new random visitor ids, documentation-range addresses and browser user agents on every Judge run (attack and rush), never constants or the recording's ids, which Tirion can read.
 - The quality gate is read from the checks of the pull request (by number) named `NW_SONAR_CHECK`; without one it is recorded as "not configured". Nothing calls a merge.
 
+### The quality gate check
+
+The Judge expects a pull-request check named exactly **`SonarQube quality gate`** (the default of `NW_SONAR_CHECK`, matched without regard to case). It is the `sonarqube` job in `.github/workflows/ci.yml`, which runs on every push and every `pull_request` event, so the Fixer's pull requests get a result:
+
+- It scans with `-Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300`, so the job (and the check) fails when SonarQube Cloud's quality gate fails or is not computed within 300 seconds. On a pull request the gate is the one for the pull request's new code.
+- Without `SONAR_TOKEN` (a fork's pull request, or a repository without SonarQube Cloud) the job is skipped and the check shows as skipped. The Judge records a skipped check as "not configured", never as passed.
+- The check is read with `gh pr checks <number> --json name,state,bucket,link`: `pass` is passed; `fail`, `cancel` and similar are failed; `skipping` is not configured; anything else is still pending.
+- If the SonarQube Cloud GitHub app also posts its own check (`SonarCloud Code Analysis`), `NW_SONAR_CHECK` can name that one instead.
+
 ### Remaining risk
 
 Tirion runs as your user with full filesystem access: `LocalSandbox` limits its environment and working folder, not what it can read or write. It could read files outside the worktree (your `.env`, SSH keys, other checkouts) or change them. The checks above catch changes to git's settings, to files outside `demo-shop/` in the fix, and to its dependencies, but not everything a determined program could do. For night runs, keep `.env` outside the repository (`NW_ENV_FILE=/path/to/night.env npm run night`; `scripts/night.sh` warns when it is inside), give the machine's GitHub token only the rights to push branches and open pull requests, and review every pull request before merging.

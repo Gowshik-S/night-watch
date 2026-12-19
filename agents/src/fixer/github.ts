@@ -59,9 +59,14 @@ const checkList = z.array(
 );
 export type PrCheck = z.infer<typeof checkList>[number];
 
+/** What `gh pr checks` reports for a check that did not run (a skipped job, a neutral result). */
+const SKIPPED = ["skipping", "skipped", "neutral"];
+
 /**
- * What the PR checks say about the quality gate: the check named `sonarCheck` decides it. When
- * every check has finished and none is the SonarQube one, SonarQube is not configured.
+ * What the PR checks say about the quality gate: the check named `sonarCheck` (by default CI's
+ * "SonarQube quality gate" job, which fails when the gate fails) decides it. When every check has
+ * finished and none is the SonarQube one, or the SonarQube one was skipped (no SONAR_TOKEN),
+ * SonarQube is not configured: never a pass.
  */
 export function gateFromChecks(
   checks: readonly PrCheck[],
@@ -74,6 +79,8 @@ export function gateFromChecks(
     if (bucket === "pass" || bucket === "success") return { state: "passed", detail };
     if (["fail", "failure", "error", "cancel", "cancelled", "action_required"].includes(bucket))
       return { state: "failed", detail };
+    if (SKIPPED.includes(bucket))
+      return { state: "not configured", detail: `${detail} (the check was skipped)` };
     return undefined;
   }
   const finished =

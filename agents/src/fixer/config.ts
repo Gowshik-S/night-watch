@@ -31,7 +31,8 @@ const envSchema = z.object({
   NW_PR_BASE: z.string().regex(REF_NAME).default("main"),
   NW_REPO_DIR: z.string().min(1).optional(),
   NW_FIXES_DIR: z.string().min(1).optional(),
-  NW_SONAR_CHECK: z.string().min(1).default("SonarCloud Code Analysis"),
+  // CI's gate job (.github/workflows/ci.yml): it fails when SonarQube Cloud's quality gate fails.
+  NW_SONAR_CHECK: z.string().min(1).default("SonarQube quality gate"),
   NW_JUDGE_GATE_WAIT_SECONDS: intFrom(1800, 0, 6 * 3600),
   NW_JUDGE_GATE_POLL_SECONDS: intFrom(30, 1, 600),
   NW_JUDGE_CHECK_TIMEOUT_SECONDS: intFrom(900, 10, 4 * 3600),

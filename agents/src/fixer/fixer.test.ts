@@ -656,7 +656,7 @@ describe("Fixer and Judge", () => {
     const fixture = await gitFixture();
     await passwordGuessingIncident(db);
     const github = new FakeGitHub();
-    github.checks = [{ name: "SonarCloud Code Analysis", state: "FAILURE", bucket: "fail" }];
+    github.checks = [{ name: "SonarQube quality gate", state: "FAILURE", bucket: "fail" }];
     const h = fixerHarness(db, fixture, { github });
     await new FixerService(h.deps).drain();
     const [fix] = listFixes(db);
@@ -676,7 +676,7 @@ describe("Fixer and Judge", () => {
     const fixture = await gitFixture();
     await passwordGuessingIncident(db);
     const github = new FakeGitHub();
-    github.checks = [{ name: "SonarCloud Code Analysis", state: "PENDING", bucket: "pending" }];
+    github.checks = [{ name: "SonarQube quality gate", state: "PENDING", bucket: "pending" }];
     const stop = new AbortController();
     const first = fixerHarness(db, fixture, { github, drain: stop.signal });
     const sleep = (): Promise<void> => {
@@ -688,7 +688,7 @@ describe("Fixer and Judge", () => {
     expect(fix).toMatchObject({ status: "pr_open", qualityGate: null });
     expect(first.logs).toContain("quality gate wait stopped at shutdown; it resumes after restart");
 
-    github.checks = [{ name: "SonarCloud Code Analysis", state: "SUCCESS", bucket: "pass" }];
+    github.checks = [{ name: "SonarQube quality gate", state: "SUCCESS", bucket: "pass" }];
     const service = new FixerService(fixerHarness(db, fixture, { github }).deps);
     await service.drain();
     await service.drain();
