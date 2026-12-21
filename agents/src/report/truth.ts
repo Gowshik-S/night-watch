@@ -3,7 +3,7 @@ import { join } from "node:path";
 import {
   trafficTruthLineSchema,
   type ExpectedVerdict,
-  type TrafficPattern,
+  type TruthPattern,
 } from "@night-watch/shared";
 
 /**
@@ -14,7 +14,8 @@ export const TRUTH_FILE = "traffic-truth.jsonl";
 
 export interface Wave {
   readonly waveId: string;
-  readonly pattern: TrafficPattern;
+  /** A web traffic pattern or an SSH drill (`ssh-guessing`, `ssh-intruder`). */
+  readonly pattern: TruthPattern;
   readonly expected: ExpectedVerdict;
   readonly address: string;
   readonly startMs: number;

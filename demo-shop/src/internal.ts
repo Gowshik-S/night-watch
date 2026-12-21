@@ -1,8 +1,8 @@
-import { createHash, timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from "fastify";
 import {
   identifierSchema,
   limitRequestSchema,
+  tokenMatches,
   type ActionStateResponse,
   type LimitListResponse,
 } from "@night-watch/shared";
@@ -25,17 +25,8 @@ export interface InternalAppDeps {
 const visitorParams = z.strictObject({ visitorId: identifierSchema });
 const actionParams = z.strictObject({ actionId: identifierSchema });
 
-function digest(value: string): Buffer {
-  return createHash("sha256").update(value, "utf8").digest();
-}
-
-/** Compares a bearer token with the expected one in constant time (both are hashed first). */
-export function tokenMatches(authorization: string | undefined, expected: string): boolean {
-  const prefix = "Bearer ";
-  const given =
-    authorization?.startsWith(prefix) === true ? authorization.slice(prefix.length) : "";
-  return timingSafeEqual(digest(given), digest(expected)) && given !== "";
-}
+/** Re-exported from shared, where the ssh-trap's control API uses it too. */
+export { tokenMatches } from "@night-watch/shared";
 
 /**
  * The internal-only limits API the Responder calls. It listens on its own port, never published
