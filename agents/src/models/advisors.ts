@@ -15,13 +15,14 @@ import {
   ruleBasedProposal,
 } from "../commander/commander.js";
 import type { PolicyThresholds } from "../config/thresholds.js";
-import type { DecisionSource } from "../db/decisions.js";
+import { applyEvidenceFloor } from "../analyst/floor.js";
+import type { AnalysisSource, DecisionSource } from "../db/decisions.js";
 import type { ModelBudget } from "./budget.js";
 
 /** An agent's answer and where it came from; `note` says why the rules answered instead. */
-export interface Advice<T> {
+export interface Advice<T, S extends AnalysisSource = DecisionSource> {
   readonly value: T;
-  readonly source: DecisionSource;
+  readonly source: S;
   readonly note: string | undefined;
 }
 
@@ -123,10 +124,27 @@ export class Advisors {
           });
   }
 
-  analyse(incidentId: number, incident: AnalystIncident): Promise<Advice<Analysis>> {
-    return this.ask(ANALYST_ID, incidentId, analystInput(incident), analysisSchema, () =>
-      ruleBasedAnalysis(incident),
+  /**
+   * The Analyst's verdict. The rule-based analysis is always worked out alongside the model's: on
+   * a clear-cut measured flood or password guessing, its confidence is a floor the model's answer
+   * can't go below (`model+rules_floor`, with a note; see analyst/floor.ts).
+   */
+  async analyse(
+    incidentId: number,
+    incident: AnalystIncident,
+  ): Promise<Advice<Analysis, AnalysisSource>> {
+    const advice = await this.ask(
+      ANALYST_ID,
+      incidentId,
+      analystInput(incident),
+      analysisSchema,
+      () => ruleBasedAnalysis(incident),
     );
+    if (advice.source !== "model") return advice;
+    const floor = applyEvidenceFloor(advice.value, incident, this.options.policy.clearCutFloodRps);
+    return floor.floored
+      ? { value: floor.analysis, source: "model+rules_floor", note: floor.note }
+      : advice;
   }
 
   propose(

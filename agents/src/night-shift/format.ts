@@ -19,6 +19,8 @@ export interface ShiftDecision {
   readonly verdict: string;
   readonly confidence: number;
   readonly attackType: string | null;
+  /** `model`, `rules` or `model+rules_floor` (the rules' confidence was the floor). */
+  readonly analysisSource?: string | undefined;
   readonly finalAction: string;
   readonly finalDurationSeconds: number;
 }
@@ -160,7 +162,8 @@ function incidentOpened(e: ShiftEvent): Moment {
 }
 
 function verdictWords(d: ShiftDecision): string {
-  const sure = ` (${String(Math.round(d.confidence * 100))}% sure)`;
+  const floor = d.analysisSource === "model+rules_floor" ? ", the measured numbers set it" : "";
+  const sure = ` (${String(Math.round(d.confidence * 100))}% sure${floor})`;
   if (d.verdict === "attack")
     return `attack${d.attackType === null ? "" : `: ${ATTACK_WORDS[d.attackType] ?? "other attack"}`}${sure}`;
   if (d.verdict === "real_rush") return `real rush, not an attack${sure}`;

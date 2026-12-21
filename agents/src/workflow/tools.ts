@@ -1,7 +1,7 @@
 import { tool, type ToolDefinition } from "@future-agi/omega-core";
 import { analysisSchema } from "@night-watch/shared";
 import { z } from "zod";
-import { DECISION_SOURCES } from "../db/decisions.js";
+import { ANALYSIS_SOURCES } from "../db/decisions.js";
 import { pause } from "../log.js";
 import { analyseStep, decideStep, respondStep, type StepDeps } from "./steps.js";
 
@@ -13,7 +13,7 @@ const analysedSchema = z.strictObject({
   incident_id: z.int().positive(),
   revision: z.int().positive(),
   analysis: analysisSchema,
-  source: z.enum(DECISION_SOURCES),
+  source: z.enum(ANALYSIS_SOURCES),
   note: z.string().nullable(),
 });
 

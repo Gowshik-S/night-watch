@@ -34,6 +34,13 @@ const sentinelSchema = z.strictObject({
   closeAfterMs: z.int().min(1_000),
   /** A watched incident is analysed again at most this often, and only with new evidence. */
   reanalyseAfterMs: z.int().min(0),
+  /**
+   * An incident whose numbers grew materially since its last decision (rate doubled, became a
+   * clear-cut flood, a new attack signal) is decided again without waiting for `reanalyseAfterMs`,
+   * but such early re-decisions happen at most this often (log time), so a long wave is not
+   * re-decided on every tick.
+   */
+  escalationCooldownMs: z.int().min(0),
   /** How many visitor IDs an address incident keeps (the busiest ones). */
   maxVisitorIds: z.int().min(1).max(500),
   /** traffic_windows buckets older than this (log time) are deleted. Events are kept all night. */
@@ -62,6 +69,12 @@ const policySchema = z.strictObject({
   decoyTrapMinConfidence: z.number().min(0).max(1),
   /** How long a fix request slows the attacker when the Commander gave no duration. */
   fixSlowDownSeconds: z.int().min(1),
+  /**
+   * Requests per second from one visitor that, on few paths with no shop journey, make a clear-cut
+   * flood: the rule-based confidence is then a floor the model's verdict can't go below. Default:
+   * `CLEAR_CUT_FLOOD_FACTOR` (3) times `sentinel.visitorRps`.
+   */
+  clearCutFloodRps: z.number().positive(),
 });
 
 /** The SSH watch (docs/12-phase-ssh-watch.md): detection at the decoy and the blocks it leads to. */
@@ -131,6 +144,9 @@ export const thresholdsSchema = z
   })
   .refine((t) => t.policy.maxDurationSeconds >= t.policy.minDurationSeconds, {
     message: "policy.maxDurationSeconds must be at least policy.minDurationSeconds",
+  })
+  .refine((t) => t.policy.clearCutFloodRps >= t.sentinel.visitorRps, {
+    message: "policy.clearCutFloodRps must be at least sentinel.visitorRps",
   });
 
 export type Thresholds = z.infer<typeof thresholdsSchema>;
@@ -166,6 +182,7 @@ export const DEFAULT_THRESHOLDS: Thresholds = thresholdsSchema.parse({
     journeyMaxRequests: 30,
     closeAfterMs: 120_000,
     reanalyseAfterMs: 60_000,
+    escalationCooldownMs: 60_000,
     maxVisitorIds: 50,
     windowRetentionMs: 6 * 60 * 60 * 1000,
   },
@@ -180,6 +197,7 @@ export const DEFAULT_THRESHOLDS: Thresholds = thresholdsSchema.parse({
     decoyTrapMinHits: 2,
     decoyTrapMinConfidence: 0.8,
     fixSlowDownSeconds: 300,
+    clearCutFloodRps: 9,
   },
   ssh: DEFAULT_SSH_THRESHOLDS,
 });
@@ -189,13 +207,32 @@ type DeepPartial<T> = {
 };
 export type ThresholdOverrides = DeepPartial<Thresholds>;
 
+/** Unless set, a clear-cut flood is this many times `sentinel.visitorRps`. */
+export const CLEAR_CUT_FLOOD_FACTOR = 3;
+
+type Section = Readonly<Record<string, unknown>> | undefined;
+
+/**
+ * The defaults with some values replaced, validated. `policy.clearCutFloodRps` follows a replaced
+ * `sentinel.visitorRps` (`CLEAR_CUT_FLOOD_FACTOR` times it) unless it is set too.
+ */
+function merged(sentinel: Section, policy: Section, ssh: Section): Thresholds {
+  const s = { ...DEFAULT_THRESHOLDS.sentinel, ...sentinel };
+  const visitorRps = typeof s.visitorRps === "number" ? s.visitorRps : Number.NaN;
+  return thresholdsSchema.parse({
+    sentinel: s,
+    policy: {
+      ...DEFAULT_THRESHOLDS.policy,
+      clearCutFloodRps: CLEAR_CUT_FLOOD_FACTOR * visitorRps,
+      ...policy,
+    },
+    ssh: { ...DEFAULT_THRESHOLDS.ssh, ...ssh },
+  });
+}
+
 /** The defaults with some values replaced, validated again. */
 export function withThresholds(overrides: ThresholdOverrides = {}): Thresholds {
-  return thresholdsSchema.parse({
-    sentinel: { ...DEFAULT_THRESHOLDS.sentinel, ...overrides.sentinel },
-    policy: { ...DEFAULT_THRESHOLDS.policy, ...overrides.policy },
-    ssh: { ...DEFAULT_THRESHOLDS.ssh, ...overrides.ssh },
-  });
+  return merged(overrides.sentinel, overrides.policy, overrides.ssh);
 }
 
 /** Loads overrides from a JSON file (`NW_THRESHOLDS_FILE`), or the defaults when there is none. */
@@ -209,9 +246,5 @@ export function loadThresholds(file: string | undefined): Thresholds {
       ssh: z.record(z.string(), z.unknown()).optional(),
     })
     .parse(raw);
-  return thresholdsSchema.parse({
-    sentinel: { ...DEFAULT_THRESHOLDS.sentinel, ...overrides.sentinel },
-    policy: { ...DEFAULT_THRESHOLDS.policy, ...overrides.policy },
-    ssh: { ...DEFAULT_THRESHOLDS.ssh, ...overrides.ssh },
-  });
+  return merged(overrides.sentinel, overrides.policy, overrides.ssh);
 }

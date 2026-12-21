@@ -32,6 +32,7 @@ const decisionRow = z.object({
   verdict: z.string(),
   confidence: z.number(),
   attack_type: z.string().nullable(),
+  analysis_source: z.string(),
   final_action: z.string(),
   final_duration_seconds: z.number(),
 });
@@ -71,7 +72,8 @@ function decisionOf(db: Db, data: Record<string, unknown>): ShiftDecision | unde
   const row = decisionRow.safeParse(
     db
       .prepare(
-        "SELECT verdict, confidence, attack_type, final_action, final_duration_seconds FROM decisions WHERE id = ?",
+        `SELECT verdict, confidence, attack_type, analysis_source, final_action, final_duration_seconds
+           FROM decisions WHERE id = ?`,
       )
       .get(id),
   );
@@ -80,6 +82,7 @@ function decisionOf(db: Db, data: Record<string, unknown>): ShiftDecision | unde
     verdict: row.data.verdict,
     confidence: row.data.confidence,
     attackType: row.data.attack_type,
+    analysisSource: row.data.analysis_source,
     finalAction: row.data.final_action,
     finalDurationSeconds: row.data.final_duration_seconds,
   };

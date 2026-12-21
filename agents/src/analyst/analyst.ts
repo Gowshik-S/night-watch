@@ -16,6 +16,9 @@ requests follow the normal journey (shops, login, upload, order). journey_stages
 those four stages appear. decoy_hits are requests for pages no real customer asks for, and
 decoy_key_uses are requests carrying a fake key that only appears inside those pages.
 failed_logins are wrong passwords. user_agent says whether requests came from browsers or scripts.
+A browser user agent is easy to fake: any script can send one. It must not by itself lower your
+confidence when the rate and path pattern are clearly automated (one visitor, many requests per
+second, one or a few paths, no shop journey).
 
 Rules of thumb: many visitors on normal journeys from browsers is a real rush. One script hitting one
 page very fast is a flood. Decoy pages or many missing pages is a scan. Many failed logins is password

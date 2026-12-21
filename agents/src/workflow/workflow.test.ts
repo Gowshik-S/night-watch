@@ -78,6 +78,8 @@ const flood: Analysis = {
   evidence: "150 requests in 10 s.",
 };
 const slow: Proposal = { action: "slow_down", duration_seconds: 300, reason: "Slow the script." };
+/** The live dry run: one visitor, 220 requests in 10 s on /shops, browser user agent, no journey. */
+const drill = signals({ requests: 220, rps: 22, user_agent: "browser" });
 
 describe("incident workflow", () => {
   it("runs analyse, decide and respond, one checkpoint per step", async () => {
@@ -239,6 +241,115 @@ describe("incident workflow", () => {
     expect(requireIncident(db, incidentId).status).toBe("fix_requested");
     // The guesser is slowed down while the fix is made.
     expect(listActions(db).map((a) => [a.kind, a.status])).toEqual([["slow_down", "done"]]);
+    db.close();
+  });
+
+  it("slows a clear-cut flood the model was only moderately sure of (the live dry run)", async () => {
+    const { db } = testDb();
+    const incidentId = seedIncident(db, { subject: "v-drill", signals: drill });
+    const moderate: Analysis = {
+      verdict: "attack",
+      confidence: 0.6,
+      attack_type: "flood",
+      evidence: "User agent says browser, could be spoofed, so confidence is moderate.",
+    };
+    const { stepDeps, shop } = deps(db, moderate, slow);
+    await createIncidentRunner({ deps: stepDeps }).run(incidentId);
+    const [decision] = listDecisions(db);
+    expect(decision).toMatchObject({
+      finalAction: "slow_down",
+      analysisSource: "model+rules_floor",
+      analysis: { verdict: "attack", confidence: 0.75, attack_type: "flood" },
+    });
+    expect(decision?.policyRules).not.toContain("low_confidence_never_blocks");
+    expect(decision?.notes).toContain("the rules' 75% is the floor");
+    expect(shop.puts).toHaveLength(1);
+    expect(listEvents(db, { type: "decision_recorded" })[0]?.data).toMatchObject({
+      analysis_source: "model+rules_floor",
+    });
+    db.close();
+  });
+
+  it("slows the same flood when no model is available", async () => {
+    const { db } = testDb();
+    const incidentId = seedIncident(db, { subject: "v-drill", signals: drill });
+    const { stepDeps, shop } = deps(db, flood, slow);
+    const advisors = new Advisors({
+      provider: undefined,
+      budget: new ModelBudget(db, { perIncident: 100, perHour: 100 }),
+      policy,
+    });
+    await createIncidentRunner({ deps: { ...stepDeps, advisors } }).run(incidentId);
+    expect(listDecisions(db)[0]).toMatchObject({
+      finalAction: "slow_down",
+      analysisSource: "rules",
+      analysis: { confidence: 0.75, attack_type: "flood" },
+    });
+    expect(shop.puts).toHaveLength(1);
+    db.close();
+  });
+
+  it("never limits a student rush, even when the model calls it an attack", async () => {
+    const { db } = testDb();
+    const students = Array.from({ length: 30 }, (_, i) => ({
+      id: `s-${String(i)}`,
+      requests: 12,
+      journey: true,
+      decoy_hits: 0,
+      decoy_key_uses: 0,
+    }));
+    const incidentId = seedIncident(db, {
+      subjectKind: "address",
+      subject: "198.51.100.20",
+      address: "198.51.100.20",
+      triggers: ["busy_address", "many_visitors"],
+      visitorIds: students.map((s) => s.id),
+      visitorProfiles: students,
+      signals: signals({
+        requests: 360,
+        rps: 36,
+        visitors: 30,
+        journey_visitors: 30,
+        browse_share: 1,
+        top_visitor_share: 0.04,
+        journey_stages: 4,
+        top_path_share: 0.4,
+        distinct_paths: 12,
+        user_agent: "browser",
+      }),
+    });
+    const { stepDeps, shop } = deps(db, flood, slow);
+    await createIncidentRunner({ deps: stepDeps }).run(incidentId);
+    const [decision] = listDecisions(db);
+    expect(decision).toMatchObject({ finalAction: "watch", analysisSource: "model" });
+    expect(decision?.notes).not.toContain("floor");
+    expect(shop.puts).toHaveLength(0);
+    db.close();
+  });
+
+  it("decides a growing incident again, says why, and keeps one decision per revision", async () => {
+    const { db } = testDb();
+    const before = signals({ requests: 70, rps: 7, user_agent: "browser" });
+    const incidentId = seedIncident(db, { subject: "v-grow", signals: before });
+    const { stepDeps } = deps(db, flood, slow);
+    const runner = createIncidentRunner({ deps: stepDeps });
+    await runner.run(incidentId);
+    expect(requireIncident(db, incidentId)).toMatchObject({
+      decidedSnapshot: { triggers: ["high_rate"], signals: before },
+      escalationDecidedMs: null,
+    });
+    seedIncident(db, { subject: "v-grow", signals: drill, seenMs: 9_000 });
+    await runner.run(incidentId);
+    await runner.run(incidentId);
+    const decisions = listDecisions(db, incidentId);
+    expect(decisions.map((d) => d.incidentRevision)).toEqual([1, 2]);
+    expect(decisions[1]?.notes).toContain(
+      "sentinel: decided again because the incident grew: rate doubled (7 to 22 requests/s)",
+    );
+    expect(requireIncident(db, incidentId)).toMatchObject({
+      decidedRevision: 2,
+      escalationDecidedMs: 9_000,
+    });
     db.close();
   });
 

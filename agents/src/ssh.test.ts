@@ -43,7 +43,14 @@ import {
   toObservations,
   type SshObservation,
 } from "./sentinel/ssh.js";
-import { cleanTempDirs, seedIncident, signals, tempDir, testDb } from "./testing/support.js";
+import {
+  cleanTempDirs,
+  seedIncident,
+  seedIncidentRow,
+  signals,
+  tempDir,
+  testDb,
+} from "./testing/support.js";
 
 afterAll(cleanTempDirs);
 
@@ -618,7 +625,7 @@ describe("migration 12", () => {
       path,
       MIGRATIONS.filter((m) => m.version < 12),
     );
-    const incidentId = seedIncident(old);
+    const incidentId = seedIncidentRow(old);
     const decision = recordDecision(
       old,
       {

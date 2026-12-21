@@ -156,6 +156,22 @@ export function seedIncident(db: Db, overrides: Partial<Evidence> = {}): number 
   ).id;
 }
 
+/**
+ * Opens an incident with plain SQL and only the columns every schema version since phase 5 has, for
+ * migration tests on an older database (the current `upsertIncident` reads newer columns).
+ */
+export function seedIncidentRow(db: Db, subject = "v-old"): number {
+  const result = db
+    .prepare(
+      `INSERT INTO incidents (subject_kind, subject, address, status, revision, triggers, signals,
+         visitor_ids, visitor_profiles, evidence, first_seen_ms, last_seen_ms, opened_at, updated_at)
+       VALUES ('visitor', ?, '203.0.113.9', 'open', 1, '["high_rate"]', ?, '[]', '[]', 'x', 1000,
+         1000, 'x', 'x')`,
+    )
+    .run(subject, JSON.stringify(signals()));
+  return Number(result.lastInsertRowid);
+}
+
 export interface ScriptedAnswers {
   readonly analyse: (input: Record<string, unknown>) => Analysis | string;
   readonly propose: (input: Record<string, unknown>) => Proposal | string;

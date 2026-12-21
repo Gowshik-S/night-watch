@@ -1,4 +1,5 @@
 import { createProviderFromModel, type ModelProvider } from "@future-agi/omega-core";
+import { escalationReason } from "./analyst/escalation.js";
 import type { AgentsConfig, CrashPoint } from "./config/env.js";
 import { loadThresholds, type Thresholds } from "./config/thresholds.js";
 import { openDatabase, type Db } from "./db/database.js";
@@ -209,6 +210,11 @@ export function createNightWatchApp(options: NightWatchAppOptions): NightWatchAp
     unfinishedWorkflows: () => incidents.unfinished(),
     concurrency: config.concurrency,
     reanalyseAfterMs: thresholds.sentinel.reanalyseAfterMs,
+    escalation: {
+      cooldownMs: thresholds.sentinel.escalationCooldownMs,
+      escalated: (incident) =>
+        escalationReason(incident, thresholds.policy.clearCutFloodRps) !== undefined,
+    },
     now,
     logger,
     trapReader,

@@ -6,6 +6,7 @@ import { MIGRATION_009_TRAP_RETENTION } from "./migration-009-trap-retention.js"
 import { MIGRATION_010_DECOY_KEY_PREFIX } from "./migration-010-decoy-key-prefix.js";
 import { MIGRATION_011_INSTANCE } from "./migration-011-instance.js";
 import { MIGRATION_012_SSH } from "./migration-012-ssh.js";
+import { MIGRATION_013_ESCALATION } from "./migration-013-escalation.js";
 
 /**
  * Schema migrations, versioned in code and applied in order at start-up (see docs/data-model.md).
@@ -271,4 +272,6 @@ export const MIGRATIONS: readonly Migration[] = [
   MIGRATION_011_INSTANCE,
   // The SSH watch.
   MIGRATION_012_SSH,
+  // Clear-cut floods keep the rules' confidence; growing incidents are decided again.
+  MIGRATION_013_ESCALATION,
 ];

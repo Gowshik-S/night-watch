@@ -12,12 +12,18 @@ import { appendEvent } from "./events.js";
 
 export const DECISION_SOURCES = ["model", "rules"] as const;
 export type DecisionSource = (typeof DECISION_SOURCES)[number];
+/**
+ * Where a verdict came from: the model, the rules, or the model with its confidence raised to the
+ * rules' on a clear-cut measured pattern (see analyst/floor.ts).
+ */
+export const ANALYSIS_SOURCES = [...DECISION_SOURCES, "model+rules_floor"] as const;
+export type AnalysisSource = (typeof ANALYSIS_SOURCES)[number];
 
 export interface NewDecision {
   readonly incidentId: number;
   readonly incidentRevision: number;
   readonly analysis: Analysis;
-  readonly analysisSource: DecisionSource;
+  readonly analysisSource: AnalysisSource;
   readonly proposal: Proposal;
   readonly proposalSource: DecisionSource;
   readonly finalAction: CommanderAction;
@@ -48,7 +54,7 @@ const decisionRow = z.object({
   confidence: z.number(),
   attack_type: z.enum(ATTACK_TYPES).nullable(),
   analysis_evidence: z.string(),
-  analysis_source: z.enum(DECISION_SOURCES),
+  analysis_source: z.enum(ANALYSIS_SOURCES),
   proposed_action: z.enum(COMMANDER_ACTIONS),
   proposed_duration_seconds: z.number(),
   proposal_reason: z.string(),
@@ -172,6 +178,7 @@ export function recordDecision(
         data: {
           decision_id: id,
           verdict: decision.analysis.verdict,
+          analysis_source: decision.analysisSource,
           final_action: decision.finalAction,
           policy_rules: decision.policyRules,
           targets: decision.targets.length,

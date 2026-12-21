@@ -208,12 +208,21 @@ function fallbacks(records: NightRecords): Mistake[] {
       reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
     }
   }
-  return [...reasons].map(([reason, n]) => ({
+  const items: Mistake[] = [...reasons].map(([reason, n]) => ({
     kind: "model_fallback" as const,
     incident_id: null,
     text: `${String(n)} agent answer(s) came from the rule-based fallback instead of the model: ${reason}.`,
     count: n,
   }));
+  const floored = records.decisions.filter((d) => d.analysisSource === "model+rules_floor").length;
+  if (floored > 0)
+    items.push({
+      kind: "model_fallback",
+      incident_id: null,
+      text: `${String(floored)} model verdict(s) were less sure than the measured numbers of a clear-cut attack, so the rule-based confidence was used as the floor.`,
+      count: floored,
+    });
+  return items;
 }
 
 /** Mistakes the agents can see in their own records, with or without truth data. */

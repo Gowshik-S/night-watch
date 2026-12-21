@@ -1,7 +1,7 @@
 import type { Db } from "./db/database.js";
 import { unappliedDecisions } from "./db/decisions.js";
 import { appendEvent } from "./db/events.js";
-import { pendingIncidents, setIncidentStatus } from "./db/incidents.js";
+import { pendingIncidents, setIncidentStatus, type EscalationRule } from "./db/incidents.js";
 import type { DecoyKeyRotator } from "./responder/decoy-rotator.js";
 import type { Responder } from "./responder/responder.js";
 import type { PollResult, Sentinel } from "./sentinel/sentinel.js";
@@ -24,6 +24,8 @@ export interface NightWatchDeps {
   /** Most incident jobs (workflows, or resumed decisions) running at once. */
   readonly concurrency: number;
   readonly reanalyseAfterMs: number;
+  /** Decides an incident that grew materially again early, at most once per cooldown. */
+  readonly escalation?: EscalationRule;
   /** A workflow that fails this many times leaves its incident for the morning report. */
   readonly maxAttempts?: number;
   readonly now?: () => number;
@@ -115,7 +117,12 @@ export class NightWatch {
     const resumed = this.resumeDecisions();
     const started: number[] = [];
     const unfinished = new Set(this.deps.unfinishedWorkflows?.() ?? []);
-    for (const incident of pendingIncidents(this.deps.db, this.deps.reanalyseAfterMs)) {
+    const pending = pendingIncidents(
+      this.deps.db,
+      this.deps.reanalyseAfterMs,
+      this.deps.escalation,
+    );
+    for (const incident of pending) {
       if (this.running.size >= this.deps.concurrency) break;
       // An unfinished workflow is resumed, never replaced by a fresh one.
       if (this.running.has(incident.id) || unfinished.has(incident.id)) continue;

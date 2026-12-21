@@ -24,6 +24,24 @@ export const OPEN_STATUSES: readonly IncidentStatus[] = INCIDENT_STATUSES.filter
   (s) => s !== "closed",
 );
 
+/** What the latest decision saw: the incident's triggers and signals at that time. */
+export const decidedSnapshotSchema = z.strictObject({
+  triggers: z.array(z.enum(TRIGGERS)),
+  signals: incidentSignalsSchema,
+});
+export type DecidedSnapshot = z.infer<typeof decidedSnapshotSchema>;
+
+/** The stored snapshot, or null when there is none or it no longer parses (no early re-decide). */
+function parseSnapshot(text: string | null): DecidedSnapshot | null {
+  if (text === null) return null;
+  try {
+    const parsed = decidedSnapshotSchema.safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface Incident {
   readonly id: number;
   readonly subjectKind: SubjectKind;
@@ -43,6 +61,10 @@ export interface Incident {
   readonly firstSeenMs: number;
   readonly lastSeenMs: number;
   readonly lastDecidedMs: number | null;
+  /** What the latest decision saw (null before the first one). */
+  readonly decidedSnapshot: DecidedSnapshot | null;
+  /** Log time of the latest decision made while the incident had escalated (null: none yet). */
+  readonly escalationDecidedMs: number | null;
 }
 
 const incidentRow = z.object({
@@ -62,6 +84,8 @@ const incidentRow = z.object({
   first_seen_ms: z.number(),
   last_seen_ms: z.number(),
   last_decided_ms: z.number().nullable(),
+  decided_snapshot: z.string().nullable(),
+  escalation_decided_ms: z.number().nullable(),
 });
 
 function toIncident(raw: unknown): Incident {
@@ -83,12 +107,14 @@ function toIncident(raw: unknown): Incident {
     firstSeenMs: row.first_seen_ms,
     lastSeenMs: row.last_seen_ms,
     lastDecidedMs: row.last_decided_ms,
+    decidedSnapshot: parseSnapshot(row.decided_snapshot),
+    escalationDecidedMs: row.escalation_decided_ms,
   };
 }
 
 const SELECT = `SELECT id, subject_kind, subject, address, status, revision, decided_revision, triggers,
   signals, visitor_ids, visitor_profiles, new_visitors_revision, evidence, first_seen_ms, last_seen_ms,
-  last_decided_ms FROM incidents`;
+  last_decided_ms, decided_snapshot, escalation_decided_ms FROM incidents`;
 const OPEN_SQL = OPEN_STATUSES.map((s) => `'${s}'`).join(", ");
 
 export function getIncident(db: Db, id: number): Incident | undefined {
@@ -250,17 +276,39 @@ export function setIncidentStatus(
   });
 }
 
-/** Records which revision of the incident a decision covered. */
+/** What a decision saw, kept with the incident to tell a later escalation. */
+export interface DecidedState {
+  readonly snapshot: { readonly triggers: readonly Trigger[]; readonly signals: IncidentSignals };
+  /** The incident had escalated since the decision before: starts the escalation cooldown. */
+  readonly escalated: boolean;
+}
+
+/**
+ * Records which revision of the incident a decision covered and, when given, what it saw (and
+ * whether it was made on an escalation, at log time `logMs`).
+ */
 export function markDecided(
   db: Db,
   id: number,
   revision: number,
   logMs: number,
   nowMs: number,
+  state?: DecidedState,
 ): void {
   db.prepare(
-    "UPDATE incidents SET decided_revision = max(decided_revision, ?), last_decided_ms = ?, updated_at = ? WHERE id = ?",
-  ).run(revision, logMs, new Date(nowMs).toISOString(), id);
+    `UPDATE incidents SET decided_revision = max(decided_revision, ?), last_decided_ms = ?,
+       decided_snapshot = coalesce(?, decided_snapshot),
+       escalation_decided_ms = CASE WHEN ? THEN ? ELSE escalation_decided_ms END,
+       updated_at = ? WHERE id = ?`,
+  ).run(
+    revision,
+    logMs,
+    state === undefined ? null : JSON.stringify(state.snapshot),
+    state?.escalated === true ? 1 : 0,
+    logMs,
+    new Date(nowMs).toISOString(),
+    id,
+  );
 }
 
 /**
@@ -287,17 +335,46 @@ export function closeQuietIncidents(db: Db, beforeMs: number, nowMs: number): nu
  * closed (watching, acted, escalated, fix_requested) that got new evidence, once `reanalyseAfterMs`
  * of log time has passed since the last decision. While an attack goes on, no status is a dead end.
  * An address incident whose evidence brought visitor IDs it had not seen (bots rotating their IDs)
- * is decided again without waiting.
+ * is decided again without waiting. With `escalation`, so is one whose numbers grew materially since
+ * its last decision (`escalation.escalated`), at most once per `escalation.cooldownMs` of log time.
  */
-export function pendingIncidents(db: Db, reanalyseAfterMs: number): Incident[] {
+export function pendingIncidents(
+  db: Db,
+  reanalyseAfterMs: number,
+  escalation?: EscalationRule,
+): Incident[] {
   return db
     .prepare(
       `${SELECT} WHERE (status = 'open' AND decided_revision = 0)
-         OR (status IN (${OPEN_SQL}) AND decided_revision > 0 AND revision > decided_revision
-             AND (last_seen_ms - coalesce(last_decided_ms, 0) >= ?
-                  OR (subject_kind = 'address' AND new_visitors_revision > decided_revision)))
+         OR (status IN (${OPEN_SQL}) AND decided_revision > 0 AND revision > decided_revision)
        ORDER BY id`,
     )
-    .all(reanalyseAfterMs)
-    .map(toIncident);
+    .all()
+    .map(toIncident)
+    .filter((incident) => dueForDecision(incident, reanalyseAfterMs, escalation));
+}
+
+/** When a decided incident with new evidence is decided again early, because it grew. */
+export interface EscalationRule {
+  readonly cooldownMs: number;
+  /** Whether the incident grew materially since the decision its snapshot holds. */
+  readonly escalated: (incident: Incident) => boolean;
+}
+
+/**
+ * Whether an incident `pendingIncidents` read needs a decision now (see there). Pure. Expects an
+ * open incident never decided, or one with evidence newer than its last decision.
+ */
+export function dueForDecision(
+  incident: Incident,
+  reanalyseAfterMs: number,
+  escalation?: EscalationRule,
+): boolean {
+  if (incident.decidedRevision === 0) return true;
+  if (incident.lastSeenMs - (incident.lastDecidedMs ?? 0) >= reanalyseAfterMs) return true;
+  if (incident.subjectKind === "address" && incident.newVisitorsRevision > incident.decidedRevision)
+    return true;
+  if (escalation?.escalated(incident) !== true) return false;
+  const last = incident.escalationDecidedMs;
+  return last === null || incident.lastSeenMs - last >= escalation.cooldownMs;
 }

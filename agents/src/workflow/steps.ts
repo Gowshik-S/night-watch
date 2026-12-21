@@ -1,4 +1,5 @@
 import type { AddressRanges, Analysis } from "@night-watch/shared";
+import { escalationReason } from "../analyst/escalation.js";
 import { applyPolicy } from "../commander/policy.js";
 import type { SshPolicyContext } from "../commander/ssh-policy.js";
 import type { PolicyThresholds, SshThresholds } from "../config/thresholds.js";
@@ -9,8 +10,8 @@ import {
   decisionKey,
   findDecisionByKey,
   recordDecision,
+  type AnalysisSource,
   type Decision,
-  type DecisionSource,
 } from "../db/decisions.js";
 import { appendEvent } from "../db/events.js";
 import { markDecided, requireIncident } from "../db/incidents.js";
@@ -33,7 +34,7 @@ export interface Analysed {
   readonly incident_id: number;
   readonly revision: number;
   readonly analysis: Analysis;
-  readonly source: DecisionSource;
+  readonly source: AnalysisSource;
   readonly note: string | null;
 }
 
@@ -54,6 +55,8 @@ export async function analyseStep(deps: StepDeps, incidentId: number): Promise<A
  * Decide: the Commander's proposal, then `applyPolicy`, recorded as one decision per incident
  * revision together with its targets (who it applies to, fixed now). If that decision already
  * exists (a re-run after a crash), it is returned unchanged and the Commander is not asked again.
+ * The incident keeps what the decision saw; a decision made after the incident grew materially
+ * (see analyst/escalation.ts) says so in its notes and starts the escalation cooldown.
  */
 export async function decideStep(deps: StepDeps, analysed: Analysed): Promise<Decision> {
   const existing = findDecisionByKey(deps.db, decisionKey(analysed.incident_id, analysed.revision));
@@ -68,9 +71,12 @@ export async function decideStep(deps: StepDeps, analysed: Analysed): Promise<De
         }
       : undefined;
   const final = applyPolicy(incident, analysed.analysis, proposal.value, deps.policy, ssh);
-  const notes = [analysed.note, proposal.note].filter(
-    (n): n is string => n !== null && n !== undefined,
-  );
+  const grew = escalationReason(incident, deps.policy.clearCutFloodRps);
+  const notes = [
+    grew === undefined ? null : `sentinel: decided again because the incident grew: ${grew}`,
+    analysed.note,
+    proposal.note,
+  ].filter((n): n is string => n !== null && n !== undefined);
   const nowMs = deps.now();
   return inTransaction(deps.db, () => {
     const { decision, created } = recordDecision(
@@ -92,7 +98,10 @@ export async function decideStep(deps: StepDeps, analysed: Analysed): Promise<De
       nowMs,
     );
     if (created) {
-      markDecided(deps.db, incident.id, analysed.revision, incident.lastSeenMs, nowMs);
+      markDecided(deps.db, incident.id, analysed.revision, incident.lastSeenMs, nowMs, {
+        snapshot: { triggers: incident.triggers, signals: incident.signals },
+        escalated: grew !== undefined,
+      });
       if (final.fix !== undefined)
         appendEvent(
           deps.db,
