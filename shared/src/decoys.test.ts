@@ -10,6 +10,7 @@ import {
   newDecoyKey,
   normaliseDecoyPath,
 } from "./decoys.js";
+import { measureScaling } from "./timing.js";
 
 describe("decoy paths", () => {
   it("normalises case, repeated and trailing slashes, and drops the query", () => {
@@ -23,13 +24,20 @@ describe("decoy paths", () => {
     expect(normaliseDecoyPath("/.git/?x=/")).toBe("/.git");
   });
 
-  it("normalises 50,000 characters of adversarial path in under 50 ms", () => {
+  it("normalises 50,000 characters of adversarial path in linear time", () => {
+    // Linear, not a fixed time limit: 4x the input may take up to 8x the time (a quadratic
+    // regression takes 16x), so a slow shared CI runner can't fail it; 1 s is only a backstop.
     for (const unit of ["/", "/a", "a/", "//x"]) {
-      const path = unit.repeat(Math.ceil(50_000 / unit.length)).slice(0, 50_000);
-      const started = performance.now();
-      normaliseDecoyPath(`${path}x`);
-      normaliseDecoyPath(path);
-      expect(performance.now() - started, unit).toBeLessThan(50);
+      const { ratio, scaledMs } = measureScaling(
+        (size) => unit.repeat(Math.ceil(size / unit.length)).slice(0, size),
+        (path) => {
+          normaliseDecoyPath(`${path}x`);
+          normaliseDecoyPath(path);
+        },
+        50_000,
+      );
+      expect(ratio, unit).toBeLessThan(8);
+      expect(scaledMs, unit).toBeLessThan(1_000);
     }
   });
 

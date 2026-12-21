@@ -66,7 +66,9 @@ function linesOf(result: WaveResult | undefined, lines: readonly RequestLogLine[
 describe("demo shop + traffic generator", () => {
   it("shows a student rush and a bot flood differently in the request log", async () => {
     // Each wave stops at its deadline or when it is done; the checks below hold either way,
-    // because they compare the log with what the generator says it really sent.
+    // because they compare the log with what the generator says it really sent. At the deadline
+    // no new request starts and requests already in flight finish (they are not cut), so every
+    // request the shop logged was also counted by the generator.
     const [rush] = await runTraffic(options("student-rush", 6_000, 21));
     const [flood] = await runTraffic(options("bot-flood", 2_000, 22));
     expect(["completed", "deadline"]).toContain(rush?.stopped);
@@ -78,9 +80,18 @@ describe("demo shop + traffic generator", () => {
     const rushLines = linesOf(rush, lines);
     const floodLines = linesOf(flood, lines);
 
-    // Every request the generator got an answer for is in the log, exactly once.
+    // Nothing was cut mid-flight or failed, so the counts are exact: every request the generator
+    // got an answer for is in the log exactly once, with the same status.
+    expect([rush?.cut, rush?.failed, flood?.cut, flood?.failed]).toEqual([0, 0, 0, 0]);
     expect(rushLines).toHaveLength(rush?.sent ?? -1);
     expect(floodLines).toHaveLength(flood?.sent ?? -1);
+    const statusCounts = (ls: RequestLogLine[]) =>
+      ls.reduce<Record<string, number>>((counts, l) => {
+        counts[String(l.status)] = (counts[String(l.status)] ?? 0) + 1;
+        return counts;
+      }, {});
+    expect(statusCounts(rushLines)).toEqual(rush?.statuses);
+    expect(statusCounts(floodLines)).toEqual(flood?.statuses);
 
     // Rush: several visitors behind one shared address, browsers on shop journeys, all succeeding.
     const rushVisitors = new Set(rushLines.map((l) => l.visitor_id));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_NIGHT_RULES, type NightRules } from "@night-watch/shared";
+import { DEFAULT_NIGHT_RULES, measureScaling, type NightRules } from "@night-watch/shared";
 import {
   clock,
   isNightId,
@@ -95,13 +95,20 @@ describe("masking", () => {
     expect(urlStart("plain")).toBe(-1);
   });
 
-  it("strips links from 50,000 characters of adversarial text in under 50 ms", () => {
+  it("strips links from 50,000 characters of adversarial text in linear time", () => {
+    // Linear, not a fixed time limit: 4x the input may take up to 8x the time (a quadratic
+    // regression takes 16x), so a slow shared CI runner can't fail it; 1 s is only a backstop.
     for (const unit of ["[", "![", "[](", "[a](", "[a]", "[\n](", "a."]) {
-      const text = unit.repeat(Math.ceil(50_000 / unit.length)).slice(0, 50_000);
-      const started = performance.now();
-      unlinkMarkdown(text);
-      stripLinks(text);
-      expect(performance.now() - started, JSON.stringify(unit)).toBeLessThan(50);
+      const { ratio, scaledMs } = measureScaling(
+        (size) => unit.repeat(Math.ceil(size / unit.length)).slice(0, size),
+        (text) => {
+          unlinkMarkdown(text);
+          stripLinks(text);
+        },
+        50_000,
+      );
+      expect(ratio, JSON.stringify(unit)).toBeLessThan(8);
+      expect(scaledMs, JSON.stringify(unit)).toBeLessThan(1_000);
     }
   });
 

@@ -28,7 +28,8 @@ export function describeWave(result: WaveResult): string {
   const statuses = Object.entries(result.statuses)
     .map(([status, count]) => `${status}x${String(count)}`)
     .join(" ");
-  return `${result.truth.wave_id}: sent ${String(result.sent)}, failed ${String(result.failed)}, ${result.stopped}${statuses === "" ? "" : ` [${statuses}]`}`;
+  const cut = result.cut > 0 ? `, cut ${String(result.cut)}` : "";
+  return `${result.truth.wave_id}: sent ${String(result.sent)}, failed ${String(result.failed)}${cut}, ${result.stopped}${statuses === "" ? "" : ` [${statuses}]`}`;
 }
 
 /**

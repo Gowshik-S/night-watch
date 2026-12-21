@@ -10,6 +10,7 @@ export {
   type HealthStatus,
 } from "./health.js";
 export { isMainModule, runIfMain, runService } from "./service.js";
+export { measureScaling, type Scaling, type ScalingOptions } from "./timing.js";
 export { IDENTIFIER_PATTERN, identifierSchema, isoTimestampSchema } from "./schemas/common.js";
 export {
   BOOT_ID_PATTERN,

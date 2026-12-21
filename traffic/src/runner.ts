@@ -15,9 +15,17 @@ export interface RunContext {
   readonly limiter: RateLimiter;
   readonly concurrency: Semaphore;
   readonly budget: RequestBudget;
-  /** Aborts on SIGINT/SIGTERM. */
+  /** Aborts on SIGINT/SIGTERM; requests in flight are cut at once. */
   readonly signal: AbortSignal;
+  /**
+   * How long requests in flight may still finish after a wave stops at its deadline or budget
+   * (default `DRAIN_MS`); whatever is still open then is cut.
+   */
+  readonly drainMs?: number;
 }
+
+/** Default time requests in flight get to finish after a wave stops. */
+export const DRAIN_MS = 5_000;
 
 /** Which run and wave this is, for the truth lines. */
 export interface WaveIdentity {
@@ -34,6 +42,11 @@ export interface WaveResult {
   readonly sent: number;
   /** Requests that failed without a response (connection refused and similar). */
   readonly failed: number;
+  /**
+   * Requests cut while in flight (run aborted, or still open when the drain time ran out). The
+   * target may or may not have answered and logged them, so they are counted on their own.
+   */
+  readonly cut: number;
   readonly statuses: Readonly<Record<string, number>>;
   readonly stopped: StopReason;
 }
@@ -41,6 +54,7 @@ export interface WaveResult {
 interface Stats {
   sent: number;
   failed: number;
+  cut: number;
   budgetHit: boolean;
   readonly statuses: Record<string, number>;
   /** Visitors with at least one request that reached the network. */
@@ -75,37 +89,55 @@ export function buildInit(
   };
 }
 
+/** The wave's two stop signals. */
+interface WaveSignals {
+  /** Stops starting new requests: the deadline, the budget or the run's signal. */
+  readonly stop: AbortSignal;
+  /** Cuts requests in flight: the run's signal, or the drain time running out after `stop`. */
+  readonly cut: AbortSignal;
+}
+
+/**
+ * Sends one request and counts it exactly once: `sent` once its whole response is read, `failed`
+ * when it fails without one, `cut` when `signals.cut` stopped it mid-flight. Stopping the wave
+ * does not cut a request already sent, so every request the target answered is counted as sent.
+ */
 async function send(
   visitor: VisitorPlan,
   request: PlannedRequest,
   ctx: RunContext,
-  signal: AbortSignal,
+  signals: WaveSignals,
   stats: Stats,
 ) {
+  // Nothing new goes out once the wave has stopped.
+  signals.stop.throwIfAborted();
+  stats.active.add(visitor.visitorId);
   try {
     const response = await ctx.fetch(
       new URL(request.path, ctx.target),
-      buildInit(visitor, request, signal),
+      buildInit(visitor, request, signals.cut),
     );
     await response.arrayBuffer();
     stats.sent += 1;
-    stats.active.add(visitor.visitorId);
     const key = String(response.status);
     stats.statuses[key] = (stats.statuses[key] ?? 0) + 1;
   } catch (error) {
-    if (signal.aborted) throw error;
+    if (signals.cut.aborted) {
+      stats.cut += 1;
+      throw error;
+    }
     stats.failed += 1;
-    stats.active.add(visitor.visitorId);
   }
 }
 
 async function runVisitor(
   visitor: VisitorPlan,
   ctx: RunContext,
-  signal: AbortSignal,
+  signals: WaveSignals,
   stats: Stats,
   stopWave: () => void,
 ): Promise<void> {
+  const signal = signals.stop;
   try {
     await sleep(visitor.startMs, signal);
     for (const request of visitor.requests) {
@@ -117,7 +149,7 @@ async function runVisitor(
       }
       await ctx.concurrency.run(async () => {
         await ctx.limiter.acquire(signal);
-        await send(visitor, request, ctx, signal, stats);
+        await send(visitor, request, ctx, signals, stats);
       });
     }
   } catch (error) {
@@ -145,6 +177,8 @@ export function startedLine(
 /**
  * Sends one wave: every visitor runs its journey in parallel, within the global rate limit,
  * concurrency cap and request budget. Stops at `durationMs`, on the budget, or on the run's signal.
+ * At the deadline or the budget no new request starts, and requests in flight get `drainMs` to
+ * finish, so the counts match what the target saw; the run's signal cuts them at once.
  * `onStarted` gets the wave's `started` line before the first request.
  */
 export async function runWave(
@@ -157,20 +191,38 @@ export async function runWave(
   const started = startedLine(identity, plan, new Date());
   onStarted?.(started);
   const wave = new AbortController();
+  const cut = new AbortController();
+  let drain: NodeJS.Timeout | undefined;
   const stopWave = (): void => {
     wave.abort();
+    drain ??= setTimeout(() => {
+      cut.abort();
+    }, ctx.drainMs ?? DRAIN_MS);
+  };
+  const abortRun = (): void => {
+    wave.abort();
+    cut.abort();
   };
   const deadline = setTimeout(stopWave, durationMs);
-  ctx.signal.addEventListener("abort", stopWave, { once: true });
-  if (ctx.signal.aborted) stopWave();
-  const stats: Stats = { sent: 0, failed: 0, budgetHit: false, statuses: {}, active: new Set() };
+  ctx.signal.addEventListener("abort", abortRun, { once: true });
+  if (ctx.signal.aborted) abortRun();
+  const stats: Stats = {
+    sent: 0,
+    failed: 0,
+    cut: 0,
+    budgetHit: false,
+    statuses: {},
+    active: new Set(),
+  };
+  const signals: WaveSignals = { stop: wave.signal, cut: cut.signal };
   try {
     await Promise.all(
-      plan.visitors.map((visitor) => runVisitor(visitor, ctx, wave.signal, stats, stopWave)),
+      plan.visitors.map((visitor) => runVisitor(visitor, ctx, signals, stats, stopWave)),
     );
   } finally {
     clearTimeout(deadline);
-    ctx.signal.removeEventListener("abort", stopWave);
+    clearTimeout(drain);
+    ctx.signal.removeEventListener("abort", abortRun);
   }
   // Only visitors that really sent something, in plan order.
   const visitorIds = [
@@ -187,6 +239,7 @@ export async function runWave(
     },
     sent: stats.sent,
     failed: stats.failed,
+    cut: stats.cut,
     statuses: stats.statuses,
     stopped: stopReason(ctx.signal.aborted, stats.budgetHit, wave.signal.aborted),
   };

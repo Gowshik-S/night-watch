@@ -222,6 +222,70 @@ describe("runWave", () => {
     expect(result.stopped).toBe("deadline");
   });
 
+  it("lets a request in flight at the deadline finish and counts it as sent", async () => {
+    const calls: string[] = [];
+    const slow: FetchLike = (url, init) => {
+      calls.push(url.pathname);
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          resolve(new Response("{}"));
+        }, 120);
+        init.signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          reject(new Error("aborted"));
+        });
+      });
+    };
+    const result = await runWave(
+      ID,
+      wave([visitor([get("/a"), get("/b")])]),
+      40,
+      context(slow, { drainMs: 5_000 }),
+    );
+    // `/a` was answered after the deadline: it is sent, and `/b` never starts.
+    expect(calls).toEqual(["/a"]);
+    expect(result).toMatchObject({ sent: 1, failed: 0, cut: 0, stopped: "deadline" });
+    expect(result.truth).toMatchObject({ sent: 1, failed: 0, visitor_ids: ["v-1"] });
+  });
+
+  it("cuts a request still open when the drain time runs out", async () => {
+    const hanging: FetchLike = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => {
+          reject(new Error("aborted"));
+        });
+      });
+    const started = Date.now();
+    const result = await runWave(
+      ID,
+      wave([visitor([get("/a")])]),
+      30,
+      context(hanging, { drainMs: 30 }),
+    );
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(result).toMatchObject({ sent: 0, failed: 0, cut: 1, stopped: "deadline" });
+    // The target may have seen the cut request, so its visitor is listed.
+    expect(result.truth.visitor_ids).toEqual(["v-1"]);
+  });
+
+  it("cuts requests in flight at once when the run is aborted", async () => {
+    const stop = new AbortController();
+    const hanging: FetchLike = (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => {
+          reject(new Error("aborted"));
+        });
+        stop.abort();
+      });
+    const result = await runWave(
+      ID,
+      wave([visitor([get("/a")])]),
+      5_000,
+      context(hanging, { signal: stop.signal, drainMs: 60_000 }),
+    );
+    expect(result).toMatchObject({ sent: 0, failed: 0, cut: 1, stopped: "aborted" });
+  });
+
   it("stops when the run is aborted, even before it starts", async () => {
     const stop = new AbortController();
     stop.abort();

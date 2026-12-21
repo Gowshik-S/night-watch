@@ -147,7 +147,9 @@ describe("cli", () => {
     expect(await running).toBe(0);
     expect(io.errors).toContain("stopping: aborting requests in flight...");
     expect(readFileSync(join(dir, TRUTH_FILE), "utf8")).toContain('"event":"ended"');
-    expect(io.lines.some((l) => /bot-flood: sent \d+, failed 0, aborted/.test(l))).toBe(true);
+    expect(io.lines.some((l) => /bot-flood: sent \d+, failed 0, (cut \d+, )?aborted/.test(l))).toBe(
+      true,
+    );
     expect(server.count()).toBeLessThan(20);
     expect(process.listenerCount("SIGUSR2")).toBe(listeners);
   });
@@ -169,9 +171,31 @@ describe("cli", () => {
       },
       sent: 0,
       failed: 2,
+      cut: 0,
       statuses: {},
       stopped: "completed",
     });
     expect(text).toBe("w: sent 0, failed 2, completed");
+    const cut = describeWave({
+      truth: {
+        event: "ended",
+        run_id: "run-1",
+        wave_id: "w",
+        pattern: "quiet",
+        started_at: "2026-01-01T00:00:00.000Z",
+        ended_at: "2026-01-01T00:00:01.000Z",
+        visitor_ids: ["v-1"],
+        address: "mixed",
+        expected_verdict: "normal",
+        sent: 3,
+        failed: 0,
+      },
+      sent: 3,
+      failed: 0,
+      cut: 1,
+      statuses: { "200": 3 },
+      stopped: "aborted",
+    });
+    expect(cut).toBe("w: sent 3, failed 0, cut 1, aborted [200x3]");
   });
 });
