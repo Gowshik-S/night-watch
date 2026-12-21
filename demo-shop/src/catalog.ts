@@ -9,7 +9,7 @@ export interface Shop {
   readonly color_surcharge_cents: number;
 }
 
-/** CampusKart's fake partner print shops. Names and places are made up. */
+/** The QuillPrint test copy's fake print points on campus. Names and places are made up. */
 export const SHOPS: readonly Shop[] = [
   {
     id: "shop-lantern",

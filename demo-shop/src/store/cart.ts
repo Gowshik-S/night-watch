@@ -2,7 +2,7 @@ import { z } from "zod";
 import { findProduct, type Product } from "./products.js";
 
 /** The cart lives only in this cookie: product IDs and quantities, nothing about the visitor. */
-export const CART_COOKIE = "ck_cart";
+export const CART_COOKIE = "qp_cart";
 export const MAX_QTY = 10;
 export const MAX_LINES = 20;
 /** One week. */

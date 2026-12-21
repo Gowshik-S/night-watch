@@ -1,23 +1,18 @@
 import { html, type SafeHtml } from "./html.js";
 
-export const ABOUT_BODY = html`<h1>About CampusKart</h1>
+export const ABOUT_BODY = html`<h1>About this test copy</h1>
   <p>
-    CampusKart is a small online store for college students: stationery, notebooks, calculators, lab
-    gear, bags and printing packs, delivered to a campus desk.
-  </p>
-  <p>
-    It is also a test store. It runs as the demo website for Night Watch, a set of software agents
-    that guard a website overnight: they tell attacks from real rushes of students, slow down or
-    trap attackers and write a morning report.
-  </p>
-  <p>
-    Products, prices, stock and orders here are not real. Nothing is sold, charged or delivered.
+    This site is a test copy of QuillPrint, a zero-touch printing service for college students, used
+    to show Night Watch guarding a live server: Night Watch is a set of software agents that tell
+    attacks from real rushes of students, slow down or trap attackers and write a morning report.
+    The real QuillPrint is not hosted here, and none of its code, data or customers are used: every
+    product, price and order on this site is made up, and nothing is printed, charged or delivered.
   </p>`;
 
 export const CONTACT_BODY = html`<h1>Contact</h1>
   <p>
-    CampusKart is a test store, so there is no support desk, phone line or inbox to write to, and no
-    order needs support: test orders are never charged or delivered.
+    This is a test copy of QuillPrint, so there is no support desk, phone line or inbox to write to,
+    and no order needs support: test orders are never charged or delivered.
   </p>
   <p>
     If you reached this site by accident, you can simply close the page. Please do not send personal
@@ -26,9 +21,9 @@ export const CONTACT_BODY = html`<h1>Contact</h1>
 
 export const PRIVACY_BODY = html`<h1>Privacy</h1>
   <p>
-    CampusKart is a test store run by Night Watch. We ask you not to enter real personal or payment
-    details, and the store never asks for them: there is no payment form, and sign-up needs only a
-    made-up username and password.
+    This is a test copy of QuillPrint run by Night Watch. We ask you not to enter real personal or
+    payment details, and the site never asks for them: there is no payment form, and sign-up needs
+    only a made-up username and password.
   </p>
   <h2>What is recorded</h2>
   <ul>
@@ -54,11 +49,11 @@ export const PRIVACY_BODY = html`<h1>Privacy</h1>
   </p>`;
 
 export const TERMS_BODY = html`<h1>Terms</h1>
-  <p>CampusKart is a test store run by Night Watch. By using it you accept that:</p>
+  <p>This is a test copy of QuillPrint run by Night Watch. By using it you accept that:</p>
   <ul>
     <li>
-      No product is for sale. Prices, stock and orders are not real, nothing is charged and nothing
-      is delivered.
+      No product or service is for sale. Prices and orders are not real, nothing is charged and
+      nothing is printed or delivered.
     </li>
     <li>
       The site may slow down, block or redirect visitors whose traffic looks like an attack, and may

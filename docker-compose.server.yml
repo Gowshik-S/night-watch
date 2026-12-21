@@ -2,7 +2,7 @@
 # docker-compose.night.yml. The base file publishes everything on 127.0.0.1 only; this file is the
 # only one that publishes ports on 0.0.0.0, and only Caddy's 80 and 443.
 
-# --- Public web: Caddy in front of the demo shop (CampusKart) ---
+# --- Public web: Caddy in front of the demo shop (the QuillPrint test copy) ---
 services:
   demo-shop:
     environment:

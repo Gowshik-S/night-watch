@@ -18,6 +18,7 @@
 | Idea: attack or real rush, plus trap, Tirion fix and staged key rotation | Based on a real problem from running a print platform |
 | IAM role granting is **out** | Too close to my college project, and it doesn't suit overnight work |
 | QuillPrint code stays private | Business reasons. The public repo has a new demo shop instead |
+| The demo shop is a labelled QuillPrint test copy | Shows the real use case; new code and fake data only, with a "Test copy" badge and footer on every page |
 | AI recommends, plain code acts | A wrong AI answer can never cause damage by itself |
 | Omega is installed inside the project, not globally | The global install needs a folder that isn't writable; never use admin rights for it |
 | Live dashboard is **in**: 2D, read-only, local only, built fresh | Makes the video and the pipeline easy to follow; no buttons, so the 6-hour run stays untouched; 3D only as final polish |

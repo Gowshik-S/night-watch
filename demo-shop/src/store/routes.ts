@@ -3,6 +3,7 @@ import { SHOPS } from "../catalog.js";
 import { ASSETS } from "./assets.js";
 import { cartCookie, cartFormSchema, cartLines, parseCart, updateCart } from "./cart.js";
 import type { SafeHtml } from "./html.js";
+import { STORE_NAME } from "./layout.js";
 import { newOrderId, parseOrderId, simulatedStatus } from "./orders.js";
 import {
   ABOUT_BODY,
@@ -104,7 +105,7 @@ function track(request: FastifyRequest, reply: FastifyReply): FastifyReply {
 }
 
 /**
- * CampusKart's HTML pages, served next to the JSON API the traffic patterns and agents use. Form
+ * The QuillPrint test copy's HTML pages, served next to the JSON API the traffic patterns and agents use. Form
  * bodies are parsed as plain fields (never logged); there is no payment step and no field that asks
  * for card, bank or identity details.
  */
@@ -115,7 +116,7 @@ export function registerStoreRoutes(app: FastifyInstance, deps: StoreDeps = {}):
   });
 
   app.get("/", (request, reply) =>
-    sendPage(request, reply, "CampusKart", homeBody(featuredProducts())),
+    sendPage(request, reply, STORE_NAME, homeBody(featuredProducts())),
   );
   app.get("/catalogue", catalogue);
   app.get("/product/:id", product);

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# `npm run server-night`: like `npm run night`, but on a public server. The demo shop (CampusKart,
-# in public mode), the trap and Caddy (HTTPS on ports 80 and 443) run in Docker; the agents run on
+# `npm run server-night`: like `npm run night`, but on a public server. The demo shop (the
+# QuillPrint test copy, in public mode), the trap and Caddy (HTTPS on ports 80 and 443) run in Docker; the agents run on
 # this machine with the Fixer on. Stop the agents with Ctrl-C, then stop everything with:
 #   docker compose -f docker-compose.yml -f docker-compose.night.yml -f docker-compose.server.yml down
 set -euo pipefail
@@ -52,7 +52,7 @@ if ! command -v tirion > /dev/null; then
   echo "server-night: tirion is not on PATH: fix attempts will fail and be recorded for the morning report" >&2
 fi
 
-echo "server-night: CampusKart is live at https://${NW_PUBLIC_HOST:-shop.gowshik.in}" >&2
+echo "server-night: the QuillPrint test copy is live at https://${NW_PUBLIC_HOST:-shop.gowshik.in}" >&2
 echo "server-night: stop everything with: ${COMPOSE[*]} down" >&2
 npm run build --workspace @night-watch/shared --workspace @night-watch/demo-shop --workspace @night-watch/agents
 exec node agents/dist/main.js

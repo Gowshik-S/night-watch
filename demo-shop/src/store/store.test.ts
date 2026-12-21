@@ -52,12 +52,12 @@ const form = (fields: Record<string, string>) => new URLSearchParams(fields).toS
 const PAGES = [
   "/",
   "/catalogue",
-  "/catalogue?category=calculators",
-  "/catalogue?q=lab+coat",
+  "/catalogue?category=binding",
+  "/catalogue?q=lab+record",
   `/product/${PRODUCTS[0]?.id ?? ""}`,
   "/cart",
   "/track",
-  "/track?order=CK-ABCDEFGH",
+  "/track?order=QP-ABCDEFGH",
   "/signin",
   "/signup",
   "/print",
@@ -71,7 +71,7 @@ const PAGES = [
 const SENSITIVE_FIELD =
   /name="[^"]*(card|cvv|cvc|expiry|iban|ifsc|bank|account|upi|aadhaar|pan|passport|email|phone|mobile|address)[^"]*"|type="(email|tel)"/i;
 
-describe("CampusKart pages", () => {
+describe("QuillPrint test copy pages", () => {
   it("serves every page as HTML with the footer notice, a page CSP and nothing external", async () => {
     const { app } = await setup();
     for (const url of PAGES) {
@@ -81,7 +81,10 @@ describe("CampusKart pages", () => {
       expect(res.headers["content-security-policy"], url).toBe(PAGE_CSP);
       expect(res.headers["cache-control"], url).toBe("no-store");
       expect(res.body, url).toContain(FOOTER_NOTICE);
-      expect(res.body, url).toContain("CampusKart");
+      expect(res.body, url).toContain(
+        '<span>QuillPrint</span><span class="test-badge">Test copy</span>',
+      );
+      expect(res.body, url).toMatch(/<title>QuillPrint \(test copy\)( \| [^<]+)?<\/title>/);
       // No CDN, font, tracker or other site: no absolute or protocol-relative URL at all.
       expect(res.body, url).not.toMatch(/https?:|(src|href|action)="\/\//i);
       expect(res.body, url).not.toMatch(SENSITIVE_FIELD);
@@ -132,14 +135,25 @@ describe("CampusKart pages", () => {
     expect(js.body).toContain('"/upload"');
   });
 
+  it("titles pages with the test copy label first", async () => {
+    const { app } = await setup();
+    const home = await app.inject({ method: "GET", url: "/", headers: BROWSER });
+    expect(home.body).toContain("<title>QuillPrint (test copy)</title>");
+    expect(home.body).toContain("Collect on campus");
+    const about = await app.inject({ method: "GET", url: "/about", headers: BROWSER });
+    expect(about.body).toContain("<title>QuillPrint (test copy) | About</title>");
+    expect(about.body).toContain("The real QuillPrint is not hosted here");
+  });
+
   it("filters the catalogue by search words and category", async () => {
     const { app } = await setup();
-    const coats = await app.inject({ method: "GET", url: "/catalogue?q=LAB+coat" });
-    expect(coats.body).toContain("Cotton lab coat");
-    expect(coats.body).not.toContain("Campus backpack");
-    const bags = await app.inject({ method: "GET", url: "/catalogue?category=bags&q=" });
-    expect(bags.body).toContain("Campus backpack");
-    expect(bags.body).not.toContain("Cotton lab coat");
+    const records = await app.inject({ method: "GET", url: "/catalogue?q=LAB+record" });
+    expect(records.body).toContain("Lab record printing");
+    expect(records.body).not.toContain("Spiral binding");
+    const binding = await app.inject({ method: "GET", url: "/catalogue?category=binding&q=" });
+    expect(binding.body).toContain("Spiral binding");
+    expect(binding.body).toContain("Soft binding for project reports");
+    expect(binding.body).not.toContain("Lab record printing");
     const none = await app.inject({ method: "GET", url: "/catalogue?q=zzzz" });
     expect(none.body).toContain("No products match");
     const escaped = await app.inject({
@@ -169,16 +183,20 @@ describe("cart and test checkout", () => {
 
   it("adds, updates and removes items, then places a test order with no payment step", async () => {
     const { app } = await setup();
-    let cookie = await addToCart(app, "", { action: "add", product: "gel-pens-10" });
-    cookie = await addToCart(app, cookie, { action: "add", product: "lab-coat-cotton", qty: "2" });
-    expect(cookie).toBe(`${CART_COOKIE}=gel-pens-10:1~lab-coat-cotton:2`);
-    cookie = await addToCart(app, cookie, { action: "update", product: "gel-pens-10", qty: "3" });
-    cookie = await addToCart(app, cookie, { action: "remove", product: "lab-coat-cotton" });
-    expect(cookie).toBe(`${CART_COOKIE}=gel-pens-10:3`);
+    let cookie = await addToCart(app, "", { action: "add", product: "spiral-binding" });
+    cookie = await addToCart(app, cookie, { action: "add", product: "colour-page", qty: "2" });
+    expect(cookie).toBe(`${CART_COOKIE}=spiral-binding:1~colour-page:2`);
+    cookie = await addToCart(app, cookie, {
+      action: "update",
+      product: "spiral-binding",
+      qty: "3",
+    });
+    cookie = await addToCart(app, cookie, { action: "remove", product: "colour-page" });
+    expect(cookie).toBe(`${CART_COOKIE}=spiral-binding:3`);
 
     const cart = await app.inject({ method: "GET", url: "/cart", headers: { ...BROWSER, cookie } });
-    expect(cart.body).toContain("Smooth gel pens");
-    expect(cart.body).toContain("₹447");
+    expect(cart.body).toContain("Spiral binding");
+    expect(cart.body).toContain("₹120");
     expect(cart.body).toContain("Place test order");
     expect(cart.body).toContain('<span class="badge">3</span>');
 
@@ -191,7 +209,7 @@ describe("cart and test checkout", () => {
     expect(order.statusCode).toBe(200);
     expect(order.body).toContain("Test order placed");
     expect(order.body).not.toMatch(SENSITIVE_FIELD);
-    const id = /CK-[A-Z0-9]{8}/.exec(order.body)?.[0] ?? "";
+    const id = /QP-[A-Z0-9]{8}/.exec(order.body)?.[0] ?? "";
     expect(id).toMatch(ORDER_ID_PATTERN);
     expect(String(order.headers["set-cookie"])).toContain("Max-Age=0");
 
@@ -210,7 +228,7 @@ describe("cart and test checkout", () => {
   it("explains a malformed order number", async () => {
     const { app } = await setup();
     const res = await app.inject({ method: "GET", url: "/track?order=12345" });
-    expect(res.body).toContain("does not look like a CampusKart order number");
+    expect(res.body).toContain("does not look like an order number from this test copy");
   });
 
   it("marks the cart cookie Secure in public mode", async () => {
@@ -219,7 +237,7 @@ describe("cart and test checkout", () => {
       method: "POST",
       url: "/cart",
       headers: FORM,
-      payload: form({ action: "add", product: "gel-pens-10" }),
+      payload: form({ action: "add", product: "spiral-binding" }),
     });
     expect(String(res.headers["set-cookie"])).toContain("; Secure");
   });

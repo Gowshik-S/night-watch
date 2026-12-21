@@ -1,10 +1,12 @@
 import { html, trusted, type SafeHtml } from "./html.js";
 
-export const STORE_NAME = "CampusKart";
+export const STORE_NAME = "QuillPrint";
+/** The start of every page title: the site is a test copy, never the real QuillPrint. */
+export const SITE_TITLE = `${STORE_NAME} (test copy)`;
 
 /** Shown on every page: real people may find this site. */
 export const FOOTER_NOTICE =
-  "CampusKart is a test store run by Night Watch. Products, prices and orders are not real; please do not enter real personal or payment details.";
+  "This is a test copy of QuillPrint run by Night Watch. Products, prices and orders are not real; please do not enter real personal or payment details.";
 
 export interface PageOptions {
   readonly title: string;
@@ -14,15 +16,18 @@ export interface PageOptions {
   readonly description?: string;
 }
 
+/** A plain page glyph drawn for this test copy (not a QuillPrint logo). */
 const LOGO = trusted(
-  '<svg class="logo" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1f6feb"/><path d="M8 10h3l2.5 10h9L25 13H13" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="14.5" cy="24" r="1.8" fill="#fff"/><circle cx="21.5" cy="24" r="1.8" fill="#fff"/></svg>',
+  '<svg class="logo" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1f6feb"/><path d="M10 6h8l5 5v15H10z" fill="#fff"/><path d="M13 15h7M13 19h7M13 23h4" stroke="#1f6feb" stroke-width="1.8" stroke-linecap="round"/></svg>',
 );
 
 function header(cartCount: number): SafeHtml {
   const count = cartCount > 0 ? html`<span class="badge">${cartCount}</span>` : "";
   return html`<header class="site-header">
     <div class="wrap header-row">
-      <a class="brand" href="/">${LOGO}<span>${STORE_NAME}</span></a>
+      <a class="brand" href="/"
+        >${LOGO}<span>${STORE_NAME}</span><span class="test-badge">Test copy</span></a
+      >
       <form class="search" action="/catalogue" method="get" role="search">
         <label class="visually-hidden" for="q">Search products</label>
         <input
@@ -30,7 +35,7 @@ function header(cartCount: number): SafeHtml {
           name="q"
           type="search"
           maxlength="64"
-          placeholder="Search notebooks, lab coats..."
+          placeholder="Search binding, lab records..."
         />
         <button type="submit">Search</button>
       </form>
@@ -59,9 +64,10 @@ const FOOTER = html`<footer class="site-footer">
 
 /** A whole page: head, header, the page body and the footer notice. */
 export function page(options: PageOptions): string {
-  const title = options.title === STORE_NAME ? STORE_NAME : `${options.title} | ${STORE_NAME}`;
+  const title = options.title === STORE_NAME ? SITE_TITLE : `${SITE_TITLE} | ${options.title}`;
   const description =
-    options.description ?? "CampusKart: stationery, lab gear and printing for college students.";
+    options.description ??
+    "QuillPrint (test copy): upload a document, choose print options and collect on campus.";
   return html`<!doctype html>
     <html lang="en-IN">
       <head>

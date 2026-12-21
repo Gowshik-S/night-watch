@@ -1,5 +1,5 @@
 /**
- * CampusKart, the demo store the agents guard: server-rendered pages and a JSON API on fake data, a
+ * The QuillPrint test copy, the demo store the agents guard: server-rendered pages and a JSON API on fake data, a
  * JSON request log, an internal limits API and a public mode for running behind Caddy.
  */
 export const SERVICE_NAME = "demo-shop";

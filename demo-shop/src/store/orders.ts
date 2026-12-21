@@ -2,20 +2,20 @@ import { createHash, randomInt } from "node:crypto";
 
 /** Letters and digits that can't be mistaken for each other (no 0/O, 1/I). */
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-export const ORDER_ID_PATTERN = /^CK-[A-HJ-NP-Z2-9]{8}$/;
+export const ORDER_ID_PATTERN = /^QP-[A-HJ-NP-Z2-9]{8}$/;
 
 export const TEST_STATUSES = [
   "Order received",
-  "Packed at the campus store",
-  "Out for campus delivery",
-  "Ready at the campus desk",
+  "Printing",
+  "Ready to collect on campus",
+  "Collected",
 ] as const;
 
-/** A new test order ID such as `CK-7KQ2M9XA`. Nothing is stored: test orders are not real. */
+/** A new test order ID such as `QP-7KQ2M9XA`. Nothing is stored: test orders are not real. */
 export function newOrderId(pick: (max: number) => number = randomInt): string {
   let id = "";
   for (let i = 0; i < 8; i += 1) id += ALPHABET[pick(ALPHABET.length)] ?? "A";
-  return `CK-${id}`;
+  return `QP-${id}`;
 }
 
 /** The order ID typed into "track order", normalised, or undefined when it is not one. Pure. */

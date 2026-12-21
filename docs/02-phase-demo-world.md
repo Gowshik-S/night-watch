@@ -29,6 +29,8 @@ It writes one log line per request as JSON: time, visitor ID (a fake IP), path, 
 
 It uses fake data only. No real customers, payments or messages.
 
+Its browser pages present it as a clearly labelled test copy of QuillPrint: a "Test copy" badge on every page, page titles starting with "QuillPrint (test copy)", a footer notice, and a made-up print catalogue (pages, binding, lab records, ID photos, stationery) in INR. The real QuillPrint is never hosted there.
+
 ### traffic/
 
 A traffic script with named patterns:

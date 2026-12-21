@@ -47,15 +47,26 @@ function categoryCard(category: Category): SafeHtml {
 
 export function homeBody(featured: readonly Product[]): SafeHtml {
   return html`<section class="hero">
-      <h1>Everything for the semester, in one cart</h1>
+      <h1>Print without the queue</h1>
       <p>
-        Notebooks, lab coats, calculators, bags and printing packs at student prices, delivered to
-        your campus desk.
+        Notes, assignments, lab records and project reports, printed for college students at student
+        prices. This is a test copy: nothing is printed or charged.
       </p>
       <p>
-        <a class="button" href="/catalogue">Browse the catalogue</a>
-        <a class="button secondary" href="/print">Print your notes</a>
+        <a class="button" href="/print">Upload a document</a>
+        <a class="button secondary" href="/catalogue">See prices</a>
       </p>
+    </section>
+    <section>
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><strong>Upload</strong> your document as a PDF.</li>
+        <li>
+          <strong>Choose options</strong>: black-and-white or colour, copies, paper size and
+          binding.
+        </li>
+        <li><strong>Collect on campus</strong> at the print point you picked.</li>
+      </ol>
     </section>
     <section>
       <h2>Shop by category</h2>
@@ -128,7 +139,10 @@ export function productBody(product: Product): SafeHtml {
           /></label>
           <button type="submit">Add to cart</button>
         </form>
-        <p class="muted">Free campus delivery on test orders. Stock and delivery are simulated.</p>
+        <p class="muted">
+          Collect on campus. For a whole document, use <a href="/print">Print</a> and the pages are
+          counted for you. Test orders are simulated.
+        </p>
       </div>
     </div>`;
 }
@@ -206,7 +220,7 @@ export function orderPlacedBody(orderId: string, lines: readonly CartLine[]): Sa
     <p>Your test order number is <strong class="order-id">${orderId}</strong>.</p>
     <p>
       Total ${formatInr(cartTotalPaise(lines))} for ${lines.length} product(s). Nothing was charged
-      and nothing will be delivered: CampusKart is a test store.
+      and nothing will be printed: this is a test copy of QuillPrint.
     </p>
     <p>
       <a class="button" href="${trackHref}">Track this order</a>
@@ -229,13 +243,14 @@ export function trackBody(view: TrackView): SafeHtml {
     </div>`;
   else if (view.input !== "")
     result = html`<p class="error">
-      That does not look like a CampusKart order number (CK- followed by 8 letters or digits).
+      That does not look like an order number from this test copy (QP- followed by 8 letters or
+      digits).
     </p>`;
   return html`<h1>Track your order</h1>
     <form action="/track" method="get" class="stack narrow">
       <label
         >Order number
-        <input name="order" maxlength="32" placeholder="CK-XXXXXXXX" value="${view.input}" required
+        <input name="order" maxlength="32" placeholder="QP-XXXXXXXX" value="${view.input}" required
       /></label>
       <button type="submit">Track</button>
     </form>
@@ -251,15 +266,15 @@ function shopOption(shop: Shop): SafeHtml {
 export function printBody(shops: readonly Shop[]): SafeHtml {
   return html`<h1>Print your notes</h1>
     <p>
-      Upload a PDF, pick a partner print shop near campus and collect your copies. Test orders only:
-      nothing is printed.
+      Upload a PDF, choose your options and a print point on campus, then collect your copies. Test
+      orders only: nothing is printed.
     </p>
     <form id="print-form" class="stack narrow">
       <label
         >PDF file <input id="print-file" type="file" accept="application/pdf" required
       /></label>
       <label
-        >Print shop
+        >Print point
         <select id="print-shop">
           ${shops.map(shopOption)}
         </select></label

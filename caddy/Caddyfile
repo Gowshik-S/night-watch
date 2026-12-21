@@ -1,4 +1,4 @@
-# CampusKart on the public server: automatic HTTPS for NW_PUBLIC_HOST, then the demo shop.
+# The QuillPrint test copy on the public server: automatic HTTPS for NW_PUBLIC_HOST, then the demo shop.
 # Used only by the `caddy` service in docker-compose.server.yml. The shop runs with
 # NW_PUBLIC_MODE=true and trusts X-Forwarded-For only from this proxy's fixed compose address.
 {

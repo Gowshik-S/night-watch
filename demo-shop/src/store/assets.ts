@@ -21,6 +21,7 @@ img,svg{max-width:100%}
 .nav{display:flex;flex-wrap:wrap;gap:4px 16px}
 .nav a{color:var(--ink);text-decoration:none;font-weight:500}
 .nav a:hover{color:var(--blue)}
+.test-badge{padding:2px 8px;border-radius:999px;background:var(--warn-bg);color:var(--warn);border:1px solid #f0d58c;font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
 .badge{display:inline-block;min-width:1.4em;padding:0 6px;border-radius:999px;background:var(--blue);color:#fff;font-size:.8rem;text-align:center}
 input,select,button{font:inherit}
 input,select{padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
@@ -44,12 +45,11 @@ h2{font-size:1.3rem;margin:32px 0 12px}
 .card form{margin-top:auto}
 .tile{display:flex;align-items:center;justify-content:center;height:120px;border-radius:10px;font-size:3rem}
 .tile.big{height:260px;font-size:6rem}
+.tile-printing{background:#e3f1ff}
+.tile-binding{background:#ece8ff}
+.tile-college-work{background:#e4f7ec}
+.tile-photos{background:#ffe6e1}
 .tile-stationery{background:#fff1d6}
-.tile-notebooks{background:#e3f1ff}
-.tile-calculators{background:#ece8ff}
-.tile-lab-gear{background:#e4f7ec}
-.tile-bags{background:#ffe6e1}
-.tile-printing{background:#eef0f3}
 .price{font-weight:700;margin:4px 0 8px}
 .price.big{font-size:1.5rem}
 .product{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}
@@ -76,7 +76,7 @@ table.cart input[type=number]{width:4.5em}
 @media (max-width:640px){.product{grid-template-columns:1fr}.tile.big{height:180px}.hero h1{font-size:1.6rem}table.cart th:nth-child(2),table.cart td:nth-child(2){display:none}}
 `;
 
-const FAVICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1f6feb"/><path d="M8 10h3l2.5 10h9L25 13H13" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="14.5" cy="24" r="1.8" fill="#fff"/><circle cx="21.5" cy="24" r="1.8" fill="#fff"/></svg>
+const FAVICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1f6feb"/><path d="M10 6h8l5 5v15H10z" fill="#fff"/><path d="M13 15h7M13 19h7M13 23h4" stroke="#1f6feb" stroke-width="1.8" stroke-linecap="round"/></svg>
 `;
 
 /** Uploads the PDF to /upload, then places a test print order with /orders. No external calls. */
