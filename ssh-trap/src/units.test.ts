@@ -4,7 +4,16 @@ import { AddressRanges, sshActionResponseSchema, sshLogLineSchema } from "@night
 import { afterAll, describe, expect, it } from "vitest";
 import { DEFAULT_IDENT, identSoftware, parseWeakPairs, readSshTrapConfig } from "./config.js";
 import { buildControlApp } from "./control.js";
-import { ED25519_KEY_FILE, RSA_KEY_FILE, loadHostKeys } from "./host-keys.js";
+import {
+  ED25519_KEY_FILE,
+  MAX_KEY_ATTEMPTS,
+  RSA_KEY_FILE,
+  createReadableKey,
+  generateHostKey,
+  isReadableKey,
+  loadHostKeys,
+  type HostKeyKind,
+} from "./host-keys.js";
 import { FORGET_AFTER_MS, RestrictionStore, STATE_FILE } from "./restrictions.js";
 import { passwordHash, printable, sanitise } from "./sanitise.js";
 import { SshLog } from "./ssh-log.js";
@@ -14,6 +23,9 @@ afterAll(cleanTempDirs);
 
 const T0 = Date.parse("2026-12-22T01:00:00.000Z");
 const iso = (ms: number): string => new Date(ms).toISOString();
+/** Looks like an OpenSSH key but its body is truncated, so ssh2 can't parse it. */
+const BAD_KEY =
+  "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaA==\n-----END OPENSSH PRIVATE KEY-----\n";
 
 describe("config", () => {
   it("has safe defaults", () => {
@@ -96,11 +108,53 @@ describe("host keys", () => {
     expect(second.salt.equals(first.salt)).toBe(true);
   });
 
-  it("refuses a key file it can't read", () => {
+  it("replaces a key file it can't read with a fresh one, mode 0600, and reports it", () => {
     const dir = tempDir();
-    loadHostKeys(dir);
-    writeFileSync(join(dir, RSA_KEY_FILE), "not a key");
-    expect(() => loadHostKeys(dir)).toThrow(/can't be read/);
+    const first = loadHostKeys(dir);
+    expect(first.replaced).toEqual([]);
+    writeFileSync(join(dir, RSA_KEY_FILE), "not a key", { mode: 0o644 });
+    const second = loadHostKeys(dir);
+    expect(second.replaced).toEqual([RSA_KEY_FILE]);
+    expect(second.created).toBe(false);
+    expect(second.keys[0]).toBe(first.keys[0]);
+    const onDisk = readFileSync(join(dir, RSA_KEY_FILE), "utf8");
+    expect(onDisk).toBe(second.keys[1]);
+    expect(isReadableKey(onDisk)).toBe(true);
+    expect(statSync(join(dir, RSA_KEY_FILE)).mode & 0o777).toBe(0o600);
+    const third = loadHostKeys(dir);
+    expect(third.replaced).toEqual([]);
+    expect(third.keys).toEqual(second.keys);
+  });
+
+  it("only writes a key that parses, generating again when one doesn't", () => {
+    const dir = tempDir();
+    const calls: HostKeyKind[] = [];
+    const generate = (kind: HostKeyKind): string => {
+      calls.push(kind);
+      return calls.filter((k) => k === kind).length === 1 ? BAD_KEY : generateHostKey(kind);
+    };
+    const loaded = loadHostKeys(dir, { generate });
+    expect(calls).toEqual(["ed25519", "ed25519", "rsa", "rsa"]);
+    expect(loaded.created).toBe(true);
+    for (const [i, file] of [ED25519_KEY_FILE, RSA_KEY_FILE].entries()) {
+      const onDisk = readFileSync(join(dir, file), "utf8");
+      expect(onDisk).toBe(loaded.keys[i]);
+      expect(isReadableKey(onDisk)).toBe(true);
+    }
+  });
+
+  it("gives up after a bounded number of tries and writes no key", () => {
+    let calls = 0;
+    const generate = (): string => {
+      calls++;
+      return BAD_KEY;
+    };
+    expect(() => createReadableKey("ed25519", generate, 3)).toThrow(/after 3 tries/);
+    expect(calls).toBe(3);
+    const dir = tempDir();
+    expect(() => loadHostKeys(dir, { generate })).toThrow(/no readable ed25519 host key/);
+    expect(calls).toBe(3 + MAX_KEY_ATTEMPTS);
+    expect(existsSync(join(dir, ED25519_KEY_FILE))).toBe(false);
   });
 });
 

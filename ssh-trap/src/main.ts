@@ -45,11 +45,15 @@ export async function start(
   const config = readSshTrapConfig(env);
   const bootId = options.bootId ?? randomBytes(8).toString("hex");
   const now = options.now ?? Date.now;
+  const warn = options.warn ?? ((line: string) => void process.stderr.write(`${line}\n`));
   const keys = loadHostKeys(config.keyDir);
+  for (const file of keys.replaced)
+    warn(
+      `ssh-trap: host key ${file} in ${config.keyDir} couldn't be read; replaced it with a new key`,
+    );
   const log = new SshLog(config.logDir, bootId, config.logMaxBytes, config.logMaxFiles);
   const restrictions = new RestrictionStore(config.stateDir, now);
   const gateway = options.gateway ?? readDefaultGateway();
-  const warn = options.warn ?? ((line: string) => void process.stderr.write(`${line}\n`));
   const decoy = new DecoyServer({
     ...config,
     hostKeys: keys.keys,

@@ -21,7 +21,16 @@ export {
   listDir,
   resolvePath,
 } from "./fake-fs.js";
-export { loadHostKeys, type HostKeys } from "./host-keys.js";
+export {
+  createReadableKey,
+  generateHostKey,
+  isReadableKey,
+  loadHostKeys,
+  type HostKeyKind,
+  type HostKeys,
+  type KeyGenerator,
+  type LoadHostKeysOptions,
+} from "./host-keys.js";
 export { LineEditor, type EditorEvent } from "./line-editor.js";
 export { parseLine, stripRedirects, tokenize } from "./parse.js";
 export { RestrictionStore } from "./restrictions.js";
