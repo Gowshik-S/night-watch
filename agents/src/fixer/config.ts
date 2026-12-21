@@ -7,6 +7,9 @@ const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@-]*$/;
 /** A git remote or branch name we are willing to pass to git. */
 const REF_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 
+/** Each test's and hook's limit in the Judge's tests check (NW_JUDGE_TEST_TIMEOUT_MS). */
+export const DEFAULT_TEST_TIMEOUT_MS = 60_000;
+
 const intFrom = (fallback: number, min: number, max: number) =>
   z.coerce.number().int().min(min).max(max).default(fallback);
 
@@ -36,6 +39,7 @@ const envSchema = z.object({
   NW_JUDGE_GATE_WAIT_SECONDS: intFrom(1800, 0, 6 * 3600),
   NW_JUDGE_GATE_POLL_SECONDS: intFrom(30, 1, 600),
   NW_JUDGE_CHECK_TIMEOUT_SECONDS: intFrom(900, 10, 4 * 3600),
+  NW_JUDGE_TEST_TIMEOUT_MS: intFrom(DEFAULT_TEST_TIMEOUT_MS, 1000, 3600 * 1000),
 });
 
 export interface FixerConfig {
@@ -62,6 +66,8 @@ export interface FixerConfig {
   readonly gateWaitSeconds: number;
   readonly gatePollSeconds: number;
   readonly checkTimeoutSeconds: number;
+  /** Each test's and hook's limit in the Judge's tests check. */
+  readonly testTimeoutMs: number;
 }
 
 /** The night's window for the run cap. */
@@ -90,6 +96,7 @@ export function readFixerConfig(env: NodeJS.ProcessEnv, cwd = process.cwd()): Fi
     gateWaitSeconds: parsed.NW_JUDGE_GATE_WAIT_SECONDS,
     gatePollSeconds: parsed.NW_JUDGE_GATE_POLL_SECONDS,
     checkTimeoutSeconds: parsed.NW_JUDGE_CHECK_TIMEOUT_SECONDS,
+    testTimeoutMs: parsed.NW_JUDGE_TEST_TIMEOUT_MS,
   };
 }
 

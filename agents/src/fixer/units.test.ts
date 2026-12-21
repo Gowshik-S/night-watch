@@ -17,9 +17,11 @@ import { nodeExec, tail, type Exec } from "./exec.js";
 import { gateFromChecks } from "./github.js";
 import {
   checkEnv,
+  checkOutput,
   cloneNodeModules,
   errorDetail,
   judge,
+  judgeChecks,
   outOfScope,
   scopeCheck,
   type JudgeDeps,
@@ -62,6 +64,7 @@ describe("fixer config", () => {
       prBase: "main",
       repoDir: "/repo/night-watch",
       fixesDir: "/repo/night-watch-fixes",
+      testTimeoutMs: 60_000,
     });
     expect(config.requireVortex).toBe(true);
     expect(branchFor("ab12cd34", 7)).toBe("fix/nw-ab12cd34-incident-7");
@@ -103,6 +106,8 @@ describe("fixer config", () => {
         "/r",
       ),
     ).toMatchObject({ enabled: true, maxRunsPerNight: 2, retries: 1 });
+    expect(readFixerConfig({ NW_JUDGE_TEST_TIMEOUT_MS: "120000" }).testTimeoutMs).toBe(120_000);
+    expect(() => readFixerConfig({ NW_JUDGE_TEST_TIMEOUT_MS: "10" })).toThrow();
     expect(() => readFixerConfig({ NW_FIXER_MODEL: "x; rm -rf /" })).toThrow();
     expect(() => readFixerConfig({ NW_GIT_REMOTE: "--upload-pack=x" })).toThrow();
   });
@@ -364,6 +369,57 @@ describe("judge helpers", () => {
     });
   });
 
+  it("runs the whole repo's lint, typecheck and build but only the fix scope's tests", () => {
+    const checks = judgeChecks(45_000);
+    expect(checks.map((c) => [c.name, c.command, ...c.args].join(" "))).toEqual([
+      "lint npm run lint",
+      "typecheck npm run typecheck",
+      "tests npx vitest run demo-shop --testTimeout=45000 --hookTimeout=45000",
+      "build npm run build",
+    ]);
+    expect(judgeChecks()[2]?.args).toContain("--testTimeout=60000");
+    expect(judgeChecks()[2]?.args).not.toContain("--coverage");
+  });
+
+  it("keeps Vitest's failed tests and summary, not just Node's warnings", () => {
+    const stdout = [
+      " \u001b[31m❯\u001b[39m demo-shop/src/index.test.ts (3 tests | 1 failed) 5012ms",
+      "   × starts and stops the shop 5004ms",
+      "   ✓ serves the catalog 20ms",
+      ...Array.from({ length: 300 }, (_, i) => `   log line ${String(i)}`),
+      " FAIL  demo-shop/src/index.test.ts > starts and stops the shop",
+      "Error: Test timed out in 5000ms.",
+      "Error: Test timed out in 5000ms.",
+      " Test Files  1 failed | 9 passed (10)",
+      "      Tests  1 failed | 99 passed (100)",
+      "   Duration  14.2s",
+    ].join("\n");
+    const warning =
+      "(node:1) ExperimentalWarning: Type Stripping is an experimental feature\n" +
+      "(Use `node --trace-warnings ...` to show where the warning was created)\n";
+    const stderr = warning.repeat(200) + "npm error code 1";
+    const output = checkOutput(stdout, stderr);
+    expect(output.length).toBeLessThanOrEqual(6010);
+    expect(output).not.toContain("ExperimentalWarning");
+    expect(output).not.toContain("\u001b");
+    expect(output).toMatch(/^ ❯ demo-shop\/src\/index.test.ts \(3 tests \| 1 failed\)/);
+    expect(output).toContain("× starts and stops the shop");
+    expect(output).toContain("FAIL  demo-shop/src/index.test.ts > starts and stops the shop");
+    expect(output).toContain("Tests  1 failed | 99 passed (100)");
+    const head = output.split("\n\n")[0] ?? "";
+    expect(head.match(/Test timed out/g)?.length).toBe(1);
+    expect(head).not.toContain("serves the catalog");
+    expect(output).toMatch(/npm error code 1$/);
+    // Other output keeps its end, as before.
+    expect(checkOutput("", "x".repeat(7000))).toBe(`...${"x".repeat(6000)}`);
+    expect(checkOutput("src/a.ts:1 error", "")).toBe("src/a.ts:1 error");
+    // Many failures fill at most half; the end of the output keeps the rest.
+    const many = Array.from({ length: 500 }, (_, i) => ` FAIL  demo-shop/t${String(i)}.test.ts`);
+    const capped = checkOutput(many.join("\n"), "tail end");
+    expect(capped.length).toBeLessThanOrEqual(6010);
+    expect(capped).toMatch(/tail end$/);
+  });
+
   it("refuses no change, strays and ignored files in the scope check", () => {
     expect(scopeCheck([]).passed).toBe(false);
     expect(scopeCheck(["demo-shop/a.ts", "agents/b.ts"]).summary).toMatch(/outside.*agents\/b.ts/);
@@ -480,6 +536,50 @@ describe("judge replay failures", () => {
       /^a replay request failed or timed out: fetch failed: .*ECONNREFUSED/,
     );
     expect(closed).toBe(1);
+  });
+
+  it("stops at failed tests and keeps their names, not Node's warnings", async () => {
+    const checkout = tempDir();
+    mkdirSync(join(checkout, "node_modules"));
+    const ran: string[] = [];
+    const exec: Exec = (command, args) => {
+      ran.push([command, ...args].join(" "));
+      const failing = args.includes("vitest");
+      return Promise.resolve({
+        exitCode: failing ? 1 : 0,
+        stdout: failing ? " FAIL  demo-shop/src/a.test.ts > locks out\n      Tests  1 failed" : "",
+        stderr: "(node:1) ExperimentalWarning: x\n".repeat(500),
+        timedOut: false,
+      });
+    };
+    const verdict = await judge(
+      {
+        exec,
+        checks: judgeChecks(1000),
+        launchShop: () => Promise.reject(new Error("not reached")),
+        checkTimeoutMs: 5000,
+        env: { PATH: process.env.PATH ?? "" },
+      },
+      {
+        repoDir: checkout,
+        checkout,
+        spot: WEAK_SPOTS.login_lockout,
+        signals: signals({ failed_logins: 20, login_attempts: 20 }),
+        rush: [],
+        changedFiles: ["demo-shop/src/routes.ts"],
+      },
+    );
+    expect(ran).toEqual([
+      "npm run lint",
+      "npm run typecheck",
+      "npx vitest run demo-shop --testTimeout=1000 --hookTimeout=1000",
+    ]);
+    expect(verdict.passed).toBe(false);
+    expect(verdict.failure).toMatch(
+      /^tests failed: exit 1\n FAIL {2}demo-shop\/src\/a.test.ts > locks out/,
+    );
+    expect(verdict.failure).toContain("Tests  1 failed");
+    expect(verdict.failure).not.toContain("ExperimentalWarning");
   });
 });
 

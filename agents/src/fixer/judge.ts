@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { RequestLogLine } from "@night-watch/shared";
 import type { IncidentSignals } from "../sentinel/signals.js";
+import { DEFAULT_TEST_TIMEOUT_MS } from "./config.js";
 import { tail, type Exec } from "./exec.js";
 import { attackPlan, attackStopped, Replayer, rushPassed, rushPlan } from "./replay.js";
 import type { ShopLauncher } from "./shop-launcher.js";
@@ -14,16 +15,61 @@ export interface JudgeCheck {
   readonly args: readonly string[];
 }
 
-/** The project's own checks, in order. `build` also builds the demo shop the replays start. */
-export const DEFAULT_CHECKS: readonly JudgeCheck[] = [
-  { name: "lint", command: "npm", args: ["run", "lint"] },
-  { name: "typecheck", command: "npm", args: ["run", "typecheck"] },
-  { name: "tests", command: "npm", args: ["test"] },
-  { name: "build", command: "npm", args: ["run", "build"] },
-];
+/** The only folder a fix may change, without and with its trailing slash. */
+const FIX_SCOPE_DIR = "demo-shop";
+export const FIX_SCOPE = `${FIX_SCOPE_DIR}/`;
 
-/** The only folder a fix may change. */
-export const FIX_SCOPE = "demo-shop/";
+/**
+ * The project's own checks, in order. `build` also builds the demo shop the replays start. Lint,
+ * typecheck and build cover the whole repository. The tests check runs only the tests of the fix
+ * scope (a fix may only change `demo-shop/`), without coverage and with `testTimeoutMs` per test and
+ * hook, so it passes on a small, busy server where Vitest's 5 s default does not. The full suite
+ * still runs in CI on the pull request, and the Judge already waits for the "SonarQube quality
+ * gate" check, whose CI job runs the full `npm test` first, so a fix that breaks anything else
+ * still never passes. Pure.
+ */
+export function judgeChecks(testTimeoutMs = DEFAULT_TEST_TIMEOUT_MS): JudgeCheck[] {
+  const limit = String(testTimeoutMs);
+  return [
+    { name: "lint", command: "npm", args: ["run", "lint"] },
+    { name: "typecheck", command: "npm", args: ["run", "typecheck"] },
+    {
+      name: "tests",
+      command: "npx",
+      args: ["vitest", "run", FIX_SCOPE_DIR, `--testTimeout=${limit}`, `--hookTimeout=${limit}`],
+    },
+    { name: "build", command: "npm", args: ["run", "build"] },
+  ];
+}
+
+/** How much of a failed check's output the verdict keeps. */
+const OUTPUT_MAX = 6000;
+// eslint-disable-next-line no-control-regex -- terminal colour codes are what it removes
+const ANSI = /\u001b\[[0-9;]*m/g;
+/** Vitest's lines worth keeping: failed files and tests, error headlines and the summary. */
+const KEY_LINE =
+  /^\s*(?:FAIL\s|×|✗|❯.*\bfailed\b|Test Files\s|Tests\s|Errors\s|Duration\s|\w*Error:)/;
+/** Node's warnings, which fill stderr and say nothing about the failure. */
+const NOISE_LINE = /ExperimentalWarning|--trace-warnings/;
+
+/**
+ * A failed check's output for the verdict: the key lines of stdout (for Vitest the names of the
+ * failed tests, their errors and the summary, each once) first, then the end of stdout and stderr
+ * without Node's warnings, about `max` characters in all. Pure.
+ */
+export function checkOutput(stdout: string, stderr: string, max = OUTPUT_MAX): string {
+  const lines = stdout.replaceAll(ANSI, "").split("\n");
+  const key = [...new Set(lines.filter((line) => KEY_LINE.test(line)).map((l) => l.trimEnd()))];
+  let head = key.join("\n");
+  const half = Math.floor(max / 2);
+  if (head.length > half) head = `${head.slice(0, half)}...`;
+  const quiet = stderr
+    .split("\n")
+    .filter((line) => !NOISE_LINE.test(line))
+    .join("\n");
+  const rest = tail(`${stdout.replaceAll(ANSI, "")}\n${quiet}`.trim(), max - head.length);
+  return head === "" ? rest : `${head}\n\n${rest}`;
+}
 
 export interface CheckResult {
   readonly name: string;
@@ -274,10 +320,7 @@ export async function judge(deps: JudgeDeps, input: JudgeInput): Promise<JudgeVe
       if (run.timedOut) summary = "timed out";
       else if (run.cancelled === true) summary = "the Judge ran out of time";
       if (!passed)
-        return fail(
-          { name: check.name, passed, summary },
-          tail(`${run.stdout}\n${run.stderr}`, 6000),
-        );
+        return fail({ name: check.name, passed, summary }, checkOutput(run.stdout, run.stderr));
       results.push({ name: check.name, passed, summary });
     }
 

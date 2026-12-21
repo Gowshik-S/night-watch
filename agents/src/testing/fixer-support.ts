@@ -348,6 +348,7 @@ export function fixerConfig(
     gateWaitSeconds: 60,
     gatePollSeconds: 1,
     checkTimeoutSeconds: 60,
+    testTimeoutMs: 60_000,
     ...overrides,
   };
 }

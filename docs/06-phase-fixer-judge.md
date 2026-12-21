@@ -29,7 +29,7 @@ For an unattended machine, Vortex reads `TIRION_VORTEX_TOKEN`, `TIRION_VORTEX_CL
 
 Accepts the fix only if all of these pass:
 
-1. The project's tests pass.
+1. The project's checks pass: lint, typecheck and build for the whole repository, and the tests of the fix scope (`npx vitest run demo-shop --testTimeout=<T> --hookTimeout=<T>`, no coverage, T from `NW_JUDGE_TEST_TIMEOUT_MS`, default 60000). A fix may only change `demo-shop/`, and on a small, busy server (2 vCPU running the whole stack) the full suite's process-starting tests outrun Vitest's 5 s default, so every fix would be rejected. The full suite still runs in CI on the pull request, and the Judge already waits for the "SonarQube quality gate" check, whose CI job runs the full `npm test` first, so a fix that breaks anything else still never passes. A failed check keeps Vitest's failed test names, error lines and summary first, then the end of the output without Node's warnings (about 6000 characters).
 2. The traffic that caused the incident, replayed against the fixed code, is now stopped.
 3. A recorded student rush, replayed against the fixed code, still gets through.
 4. The SonarQube quality gate passes on the branch.

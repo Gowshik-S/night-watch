@@ -10,7 +10,7 @@ import { nodeExec, type Exec } from "./exec.js";
 import type { FixerDeps } from "./fixer.js";
 import { Git, gitEnv, SAFE_GIT_ARGS } from "./git.js";
 import { GitHub } from "./github.js";
-import { checkEnv, DEFAULT_CHECKS } from "./judge.js";
+import { checkEnv, judgeChecks } from "./judge.js";
 import { readRecording } from "./replay.js";
 import { builtShopLauncher } from "./shop-launcher.js";
 import {
@@ -197,7 +197,7 @@ export function createFixerService(wiring: FixerWiring): {
     tirion: { command: tools.tirion, env },
     judge: {
       exec,
-      checks: DEFAULT_CHECKS,
+      checks: judgeChecks(config.testTimeoutMs),
       launchShop: builtShopLauncher(),
       checkTimeoutMs: config.checkTimeoutSeconds * 1000,
       env: checkEnv(env),
