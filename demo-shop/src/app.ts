@@ -9,6 +9,7 @@ import { bodyCarrier, decoyLogFields, keyCarriers, type DecoyKeyStore } from "./
 import { registerDecoyRoutes } from "./decoy-routes.js";
 import { harden } from "./http.js";
 import type { LimitStore } from "./limits.js";
+import type { PublicMode } from "./public-mode.js";
 import type { UnsequencedLine } from "./request-log.js";
 import { registerRoutes, type RouteDeps } from "./routes.js";
 import type { TrapProxy } from "./trap-proxy.js";
@@ -39,6 +40,11 @@ export interface ShopAppDeps extends RouteDeps {
   readonly decoyKeys?: DecoyKeyStore;
   /** Phase 5: where trapped visitors' requests go; without it, a trap acts as slow_down. */
   readonly trap?: TrapProxy | undefined;
+  /**
+   * Public mode: client headers from the internet are ignored and visitors are identified by their
+   * (pseudonymous) address. Without it, the demo trusts X-Visitor-Id and X-Address-Group.
+   */
+  readonly publicMode?: PublicMode | undefined;
 }
 
 interface RequestContext {
@@ -107,10 +113,18 @@ export function buildShopApp(deps: ShopAppDeps): FastifyInstance {
   app.addHook("onRequest", async (request, reply) => {
     const { remoteAddress, localAddress } = request.socket;
     if (isLocalHealthCheck(request.method, request.url, remoteAddress, localAddress)) return;
+    const userAgentClass = classifyUserAgent(request.headers["user-agent"]);
+    const identity = deps.publicMode?.identify(
+      remoteAddress,
+      request.headers["x-forwarded-for"],
+      userAgentClass,
+    );
     const context: RequestContext = {
-      visitorId: visitorIdFrom(request.headers["x-visitor-id"], connections.idFor(request.socket)),
-      address: addressFrom(request.headers["x-address-group"]),
-      userAgentClass: classifyUserAgent(request.headers["user-agent"]),
+      visitorId:
+        identity?.visitorId ??
+        visitorIdFrom(request.headers["x-visitor-id"], connections.idFor(request.socket)),
+      address: identity?.address ?? addressFrom(request.headers["x-address-group"]),
+      userAgentClass,
       limited: false,
       resBytes: 0,
       decoyKeyId: deps.decoyKeys?.match(keyCarriers(request.headers, request.url)),

@@ -5,6 +5,7 @@ import {
   readPort,
 } from "@night-watch/shared";
 import { z } from "zod";
+import { DEFAULT_TRUSTED_PROXIES, parseAddressList } from "./public-mode.js";
 import {
   DEFAULT_TRAP_MAX_IN_FLIGHT,
   DEFAULT_TRAP_MAX_IN_FLIGHT_PER_VISITOR,
@@ -49,6 +50,15 @@ export interface ShopConfig {
   readonly trapMaxInFlightPerVisitor: number;
   /** On shutdown, how long requests in flight may finish before their connections are closed. */
   readonly closeGraceMs: number;
+  /**
+   * Public mode (on a real server behind Caddy): no client header is trusted from the internet.
+   * Only trusted proxies may set X-Forwarded-For; drill headers work only from private addresses.
+   */
+  readonly publicMode: boolean;
+  /** Comma-separated addresses or CIDR ranges of the reverse proxy (public mode only). */
+  readonly trustedProxies: string;
+  /** Secret that keys the pseudonymous public visitor IDs; random per start when unset. */
+  readonly publicIdSalt: string | undefined;
 }
 
 const intFrom = (fallback: number, min: number, max: number) =>
@@ -78,7 +88,22 @@ const envSchema = z.object({
   NW_TRAP_PROXY_MAX_IN_FLIGHT: intFrom(DEFAULT_TRAP_MAX_IN_FLIGHT, 1, 1000),
   NW_TRAP_PROXY_MAX_IN_FLIGHT_PER_VISITOR: intFrom(DEFAULT_TRAP_MAX_IN_FLIGHT_PER_VISITOR, 1, 100),
   NW_SHUTDOWN_GRACE_MS: intFrom(DEFAULT_CLOSE_GRACE_MS, 0, 60_000),
+  NW_PUBLIC_MODE: z.enum(["true", "false"]).default("false"),
+  NW_TRUSTED_PROXIES: z
+    .string()
+    .default(DEFAULT_TRUSTED_PROXIES)
+    .refine(isAddressList, "comma-separated IP addresses or CIDR ranges"),
+  NW_PUBLIC_ID_SALT: z.string().min(16).max(256).optional(),
 });
+
+function isAddressList(value: string): boolean {
+  try {
+    parseAddressList(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /** Reads the demo shop's settings from environment variables. Empty values count as unset. */
 export function readConfig(env: NodeJS.ProcessEnv): ShopConfig {
@@ -111,5 +136,8 @@ export function readConfig(env: NodeJS.ProcessEnv): ShopConfig {
     trapMaxInFlight: parsed.NW_TRAP_PROXY_MAX_IN_FLIGHT,
     trapMaxInFlightPerVisitor: parsed.NW_TRAP_PROXY_MAX_IN_FLIGHT_PER_VISITOR,
     closeGraceMs: parsed.NW_SHUTDOWN_GRACE_MS,
+    publicMode: parsed.NW_PUBLIC_MODE === "true",
+    trustedProxies: parsed.NW_TRUSTED_PROXIES,
+    publicIdSalt: parsed.NW_PUBLIC_ID_SALT,
   };
 }

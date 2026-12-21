@@ -5,6 +5,7 @@ import type { ShopConfig } from "./config.js";
 import { DecoyKeyStore } from "./decoy-keys.js";
 import { buildInternalApp } from "./internal.js";
 import { LimitStore } from "./limits.js";
+import { PublicMode } from "./public-mode.js";
 import { RequestLogWriter, type LogFs } from "./request-log.js";
 import type { RouteDeps, ShopHealth } from "./routes.js";
 import { TrapProxy } from "./trap-proxy.js";
@@ -95,9 +96,13 @@ export async function startShop(
           maxInFlight: config.trapMaxInFlight,
           maxInFlightPerVisitor: config.trapMaxInFlightPerVisitor,
         });
+  const publicMode = config.publicMode
+    ? PublicMode.from(config.trustedProxies, config.publicIdSalt ?? randomBytes(32).toString("hex"))
+    : undefined;
   const shop = buildShopApp({
     decoyKeys,
     trap,
+    publicMode,
     limits,
     requestLog,
     bootId,
