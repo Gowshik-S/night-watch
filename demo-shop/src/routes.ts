@@ -12,6 +12,8 @@ import {
   type WorkCost,
 } from "./pdf.js";
 import { BusyError, TrySemaphore } from "./semaphore.js";
+import { loginForm, registerForm } from "./store/auth-forms.js";
+import { isFormRequest } from "./store/respond.js";
 import { credentialsSchema, type UserStore } from "./users.js";
 
 /** What `GET /health` reports besides `status`. */
@@ -66,13 +68,16 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
 
   app.get("/shops", () => ({ shops: SHOPS }));
 
+  // The sign-in and sign-up forms post here too, and get HTML pages with the same statuses.
   app.post("/auth/register", async (request, reply) => {
+    if (isFormRequest(request.headers)) return registerForm(request, reply, deps.users);
     const credentials = validate(credentialsSchema, request.body);
     if (!(await deps.users.register(credentials))) throw new HttpError(409, "username_taken");
     return reply.code(201).send({ username: credentials.username });
   });
 
-  app.post("/auth/login", async (request) => {
+  app.post("/auth/login", async (request, reply) => {
+    if (isFormRequest(request.headers)) return loginForm(request, reply, deps.users);
     const credentials = validate(credentialsSchema, request.body);
     if (!(await deps.users.verify(credentials))) throw new HttpError(401, "invalid_credentials");
     // A fake session token: nothing checks it, it only makes the journey look real.

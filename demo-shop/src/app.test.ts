@@ -126,7 +126,7 @@ describe("public routes", () => {
     expect(ok.statusCode).toBe(201);
     expect(ok.json()).toMatchObject({
       shop_id: "shop-lantern",
-      total_cents: 100,
+      total_cents: 3000,
       status: "received",
     });
     const missing = await app.inject({

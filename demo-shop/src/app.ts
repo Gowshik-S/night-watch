@@ -12,6 +12,9 @@ import type { LimitStore } from "./limits.js";
 import type { PublicMode } from "./public-mode.js";
 import type { UnsequencedLine } from "./request-log.js";
 import { registerRoutes, type RouteDeps } from "./routes.js";
+import { isCacheableAsset } from "./store/assets.js";
+import { wantsHtml } from "./store/respond.js";
+import { errorPage, notFoundPage, registerStoreRoutes } from "./store/routes.js";
 import type { TrapProxy } from "./trap-proxy.js";
 import {
   ConnectionIds,
@@ -181,8 +184,14 @@ export function buildShopApp(deps: ShopAppDeps): FastifyInstance {
     });
   });
 
-  harden(app);
+  harden(app, {
+    wantsHtml: (request) => wantsHtml(request.headers),
+    error: errorPage,
+    notFound: notFoundPage,
+    cacheable: isCacheableAsset,
+  });
   registerRoutes(app, deps);
+  registerStoreRoutes(app, { secureCookies: deps.publicMode !== undefined });
   if (deps.decoyKeys !== undefined) registerDecoyRoutes(app, deps.decoyKeys);
   return app;
 }

@@ -4,40 +4,40 @@ export interface Shop {
   readonly id: string;
   readonly name: string;
   readonly city: string;
-  /** Price per black-and-white page, in cents. */
+  /** Price per black-and-white page, in paise (the API's `cents` are the smallest INR unit). */
   readonly price_per_page_cents: number;
   readonly color_surcharge_cents: number;
 }
 
-/** Fake shops. Names and cities are made up. */
+/** CampusKart's fake partner print shops. Names and places are made up. */
 export const SHOPS: readonly Shop[] = [
   {
     id: "shop-lantern",
     name: "Lantern Prints",
-    city: "Ashford Vale",
-    price_per_page_cents: 5,
-    color_surcharge_cents: 10,
+    city: "North Gate",
+    price_per_page_cents: 150,
+    color_surcharge_cents: 850,
   },
   {
     id: "shop-inkwell",
     name: "Inkwell Corner",
-    city: "Brightmoor",
-    price_per_page_cents: 4,
-    color_surcharge_cents: 12,
+    city: "Library Road",
+    price_per_page_cents: 125,
+    color_surcharge_cents: 975,
   },
   {
     id: "shop-owl",
     name: "Night Owl Copies",
-    city: "Cobble Hill Town",
-    price_per_page_cents: 6,
-    color_surcharge_cents: 8,
+    city: "Hostel Block C",
+    price_per_page_cents: 175,
+    color_surcharge_cents: 725,
   },
   {
     id: "shop-paper",
     name: "Paper Moon Studio",
-    city: "Duskwater",
-    price_per_page_cents: 7,
-    color_surcharge_cents: 9,
+    city: "Main Market",
+    price_per_page_cents: 200,
+    color_surcharge_cents: 800,
   },
 ];
 

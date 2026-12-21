@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { z } from "zod";
 
 /** An error with a status and a stable code that is safe to show to the client. */
@@ -86,21 +86,58 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "cache-control": "no-store",
 };
 
-/** Security headers on every response, JSON errors without internals, and a JSON 404. */
-export function harden(app: FastifyInstance): void {
-  app.addHook("onSend", async (_request, reply, payload) => {
+/**
+ * HTML pages may load styles, scripts and images from this origin only (no CDNs, fonts or
+ * trackers), call only this origin, and post forms only to it.
+ */
+export const PAGE_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+export const ASSET_CACHE_CONTROL = "public, max-age=86400";
+
+/** HTML versions of errors and the 404, for browsers. */
+export interface HtmlPages {
+  /** True when this request should get HTML rather than JSON. */
+  wantsHtml(request: FastifyRequest): boolean;
+  error(request: FastifyRequest, status: number): string;
+  notFound(request: FastifyRequest): string;
+  /** True for a static file path that may be cached. */
+  cacheable(path: string): boolean;
+}
+
+const HTML = "text/html; charset=utf-8";
+
+function isHtml(type: unknown): boolean {
+  return typeof type === "string" && type.toLowerCase().startsWith("text/html");
+}
+
+/**
+ * Security headers on every response (a page CSP for HTML), errors without internals and a 404: JSON
+ * for API clients, HTML pages for browsers when `pages` is given.
+ */
+export function harden(app: FastifyInstance, pages?: HtmlPages): void {
+  app.addHook("onSend", async (request, reply, payload) => {
     reply.headers(SECURITY_HEADERS);
+    if (isHtml(reply.getHeader("content-type"))) reply.header("content-security-policy", PAGE_CSP);
+    const path = request.url.split("?", 1)[0] ?? "";
+    if (reply.statusCode === 200 && pages?.cacheable(path) === true)
+      reply.header("cache-control", ASSET_CACHE_CONTROL);
     return payload;
   });
   app.setErrorHandler(async (error, request, reply) => {
     const status = statusOf(error);
     if (status === 503) reply.header("retry-after", "1");
     else if (status >= 500) request.log.error({ err: error }, "request failed");
-    // Always JSON, even when a failing handler had already set another content type.
+    if (pages?.wantsHtml(request) === true)
+      return reply.code(status).type(HTML).send(pages.error(request, status));
+    // JSON, even when a failing handler had already set another content type.
     return reply
       .code(status)
       .type("application/json; charset=utf-8")
       .send(errorBody(error, status));
   });
-  app.setNotFoundHandler(async (_request, reply) => reply.code(404).send({ error: "not_found" }));
+  app.setNotFoundHandler(async (request, reply) => {
+    if (pages?.wantsHtml(request) === true)
+      return reply.code(404).type(HTML).send(pages.notFound(request));
+    return reply.code(404).send({ error: "not_found" });
+  });
 }
