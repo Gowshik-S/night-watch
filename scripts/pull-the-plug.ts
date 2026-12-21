@@ -75,6 +75,8 @@ async function main(): Promise<void> {
       concurrency: 20,
       truthDir: join(dir, "truth"),
       allowRemote: false,
+      sshDrill: undefined,
+      sshTarget: { host: "127.0.0.1", port: 2222 },
     });
     const line = await waitForLog(logPath, /step 2 of 4 \(decide\) started/, agents, { from });
     process.stdout.write(`${line}\n`);

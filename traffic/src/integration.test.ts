@@ -46,6 +46,8 @@ function options(
     concurrency: 20,
     truthDir,
     allowRemote: false,
+    sshDrill: undefined,
+    sshTarget: { host: "127.0.0.1", port: 2222 },
   };
 }
 

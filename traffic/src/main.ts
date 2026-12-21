@@ -1,6 +1,10 @@
 import { runIfMain } from "@night-watch/shared";
 import { USAGE, parseOptions } from "./options.js";
-import { decideBudget, prepareRun, runTraffic } from "./run.js";
+import { decideBudget, newRunId, prepareRun, runTraffic, waveId } from "./run.js";
+import { createRng, deriveSeed } from "./rng.js";
+import { runSshDrill, type DrillOptions } from "./ssh-drill.js";
+import { appendTruth } from "./truth.js";
+import type { TrafficOptions } from "./options.js";
 import type { FetchLike, WaveResult } from "./runner.js";
 import { createPinnedFetch, resolveTarget, type LookupAll } from "./target.js";
 
@@ -13,6 +17,38 @@ export interface CliIo {
 export interface CliDeps {
   readonly lookup?: LookupAll;
   readonly fetch?: FetchLike;
+  /** Pause between commands the SSH intruder types (tests shorten it). */
+  readonly typeDelayMs?: number;
+}
+
+/** Runs one SSH drill against the decoy SSH server and records it in the truth file. */
+export async function runDrill(
+  options: TrafficOptions,
+  io: CliIo,
+  deps: CliDeps = {},
+): Promise<number> {
+  const pattern = options.sshDrill;
+  if (pattern === undefined) return 2;
+  const runId = newRunId();
+  const drill: DrillOptions = {
+    target: options.sshTarget,
+    intensity: options.intensity,
+    rng: createRng(deriveSeed(options.seed, pattern)),
+    runId,
+    waveId: waveId(runId, 0, pattern),
+    ...(deps.typeDelayMs === undefined ? {} : { typeDelayMs: deps.typeDelayMs }),
+  };
+  io.out(
+    `traffic: ${pattern} -> ssh ${options.sshTarget.host}:${String(options.sshTarget.port)}, run ${runId}`,
+  );
+  const result = await runSshDrill(pattern, drill, (line) => {
+    appendTruth(options.truthDir, line);
+  });
+  appendTruth(options.truthDir, result.truth);
+  io.out(
+    `${result.truth.wave_id}: ${String(result.attempts)} login attempts, ${String(result.failed)} failed connections${result.loggedIn ? ", logged in" : ""}`,
+  );
+  return 0;
 }
 
 const consoleIo: CliIo = {
@@ -54,6 +90,7 @@ export async function main(
     return 2;
   }
   const { options } = parsed;
+  if (options.sshDrill !== undefined) return runDrill(options, io, deps);
   const resolved = await resolveTarget(options.target, options.allowRemote, deps.lookup);
   if (resolved.kind === "error") {
     io.err(`error: ${resolved.message}`);

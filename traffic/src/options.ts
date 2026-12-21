@@ -4,8 +4,13 @@ import {
   TRAFFIC_DEFAULT_MAX_RPS,
   TRAFFIC_HARD_MAX_RPS,
   TRAFFIC_PATTERNS,
+  TRUTH_PATTERNS,
+  isSshDrillPattern,
+  type SshDrillPattern,
+  type TrafficPattern,
 } from "@night-watch/shared";
 import { z } from "zod";
+import { DEFAULT_SSH_TARGET, parseSshTarget, type SshTarget } from "./ssh-drill.js";
 import { DEFAULT_TRUTH_DIR } from "./truth.js";
 
 export const DEFAULT_MAX_RPS = TRAFFIC_DEFAULT_MAX_RPS;
@@ -18,6 +23,9 @@ export const USAGE = `Usage: night-watch-traffic [options]
 
   --target <url>          Demo shop URL (default ${DEFAULT_TARGET})
   --pattern <name>        ${TRAFFIC_PATTERNS.join(" | ")}
+                          or an SSH drill against the decoy SSH server: ssh-guessing | ssh-intruder
+  --ssh-target <ip:port>  Decoy SSH server for the SSH drills (default ${DEFAULT_SSH_TARGET});
+                          loopback or private addresses only
   --schedule              Run a random sequence of patterns with gaps instead of one pattern
   --intensity <1-10>      How strong each wave is (default 3)
   --duration <seconds>    Wave length, or total length with --schedule (default 60)
@@ -39,8 +47,11 @@ wave's "ended" line is still written to the truth file.
 
 export interface TrafficOptions {
   readonly target: URL;
-  /** Undefined with `--schedule`. */
-  readonly pattern: (typeof TRAFFIC_PATTERNS)[number] | undefined;
+  /** Undefined with `--schedule` or an SSH drill. */
+  readonly pattern: TrafficPattern | undefined;
+  /** Set for `--pattern ssh-guessing` or `ssh-intruder`: a drill against the decoy SSH server. */
+  readonly sshDrill: SshDrillPattern | undefined;
+  readonly sshTarget: SshTarget;
   readonly schedule: boolean;
   readonly intensity: number;
   readonly durationMs: number;
@@ -60,7 +71,8 @@ const intArg = (min: number, max: number) => z.coerce.number().int().min(min).ma
 const rawSchema = z
   .strictObject({
     target: z.url({ protocol: /^https?$/ }).default(DEFAULT_TARGET),
-    pattern: z.enum(TRAFFIC_PATTERNS).optional(),
+    pattern: z.enum(TRUTH_PATTERNS).optional(),
+    "ssh-target": z.string().default(DEFAULT_SSH_TARGET),
     schedule: z.boolean().default(false),
     intensity: intArg(1, 10).default(3),
     duration: intArg(1, 24 * 60 * 60).default(60),
@@ -117,6 +129,7 @@ export function parseOptions(
         concurrency: { type: "string" },
         "truth-dir": { type: "string" },
         "allow-remote": { type: "boolean" },
+        "ssh-target": { type: "string" },
         help: { type: "boolean" },
       },
     }).values;
@@ -137,11 +150,17 @@ export function parseOptions(
       message: `the truth folder ${truthDir} is inside the request-log folder ${logDir}; the agents read that folder, so keep the truth elsewhere`,
     };
   }
+  const sshTarget = parseSshTarget(raw["ssh-target"]);
+  if ("error" in sshTarget) return { kind: "error", message: sshTarget.error };
+  const drill =
+    raw.pattern !== undefined && isSshDrillPattern(raw.pattern) ? raw.pattern : undefined;
   return {
     kind: "run",
     options: {
       target: new URL(raw.target),
-      pattern: raw.pattern,
+      pattern: drill === undefined ? (raw.pattern as TrafficPattern | undefined) : undefined,
+      sshDrill: drill,
+      sshTarget,
       schedule: raw.schedule,
       intensity: raw.intensity,
       durationMs: raw.duration * 1000,

@@ -378,6 +378,8 @@ describe("runTraffic", () => {
     concurrency: 5,
     truthDir,
     allowRemote: false,
+    sshDrill: undefined,
+    sshTarget: { host: "127.0.0.1", port: 2222 },
   });
 
   it("plans one wave for a pattern and a seeded sequence for a schedule", () => {
