@@ -160,9 +160,14 @@ export {
   nightLogBytes,
 } from "./capacity.js";
 export {
+  ACTION_KINDS,
   ATTACK_TYPES,
   BLOCKING_ACTIONS,
   COMMANDER_ACTIONS,
+  SSH_LIMIT_KINDS,
+  isSshLimit,
+  type ActionKind,
+  type SshLimitKind,
   MAX_EVIDENCE_CHARS,
   MAX_PROPOSED_DURATION_SECONDS,
   VERDICTS,

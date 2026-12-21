@@ -1,5 +1,9 @@
-import { createHash } from "node:crypto";
-import type { ActionState, CommanderAction, LimitKind } from "@night-watch/shared";
+import {
+  isSshLimit,
+  type ActionState,
+  type CommanderAction,
+  type LimitKind,
+} from "@night-watch/shared";
 import { limitKindOf } from "../commander/targets.js";
 import {
   activeActionCount,
@@ -21,24 +25,13 @@ import { requireIncident, setIncidentStatus, type IncidentStatus } from "../db/i
 import type { DecoyKeyRotator, RotateResult } from "./decoy-rotator.js";
 import type { LimitsClient } from "./limits-client.js";
 import { ShopWatcher, errorText, type ShopSync } from "./shop-sync.js";
+import type { SshResponder, SshSync } from "./ssh-responder.js";
 
 export type { ShopSync } from "./shop-sync.js";
 
-/**
- * Deterministic action ID from (incident, action, subject, decision sequence number): the same
- * decision always produces the same IDs, so applying it again is a no-op here and in the shop.
- */
-export function actionId(
-  incidentId: number,
-  action: CommanderAction,
-  subject: string,
-  decisionSeq: number,
-): string {
-  const digest = createHash("sha256")
-    .update(`${String(incidentId)}|${action}|${subject}|${String(decisionSeq)}`, "utf8")
-    .digest("hex");
-  return `nw-${digest.slice(0, 40)}`;
-}
+/** See action-id.ts; kept under this name for the shop limits. */
+export { actionIdFor as actionId } from "./action-id.js";
+import { actionIdFor as actionId } from "./action-id.js";
 
 const STATUS_AFTER: Record<CommanderAction, IncidentStatus> = {
   watch: "watching",
@@ -46,6 +39,7 @@ const STATUS_AFTER: Record<CommanderAction, IncidentStatus> = {
   trap: "acted",
   request_fix: "fix_requested",
   escalate: "escalated",
+  block: "acted",
 };
 
 /** Statuses that mean the visitor is (or was) limited as the decision wanted. */
@@ -74,6 +68,8 @@ export interface ResponderOptions {
    * most dangerous moment for a crash (the shop has the limit, Night Watch still says "starting").
    */
   readonly afterShopPut?: (() => void) | undefined;
+  /** The SSH watch: carries out `block` decisions on the decoy SSH server. */
+  readonly ssh?: SshResponder | undefined;
 }
 
 const NO_CLIENT = "internal limits API is not configured";
@@ -110,6 +106,7 @@ export class Responder {
    */
   async respond(decisionId: number): Promise<RespondResult> {
     const decision = requireDecision(this.db, decisionId);
+    if (decision.finalAction === "block") return this.respondSsh(decision);
     const limit = limitKindOf(decision.finalAction, decision.finalDurationSeconds);
     const results: RespondResult["actions"][number][] = [];
     for (const target of decision.targets) {
@@ -140,7 +137,7 @@ export class Responder {
    */
   async reconcile(): Promise<ActionRecord[]> {
     const starting = listActions(this.db, { status: "starting" }).filter(
-      (action) => !this.inFlight.has(action.actionId),
+      (action) => !isSshLimit(action.kind) && !this.inFlight.has(action.actionId),
     );
     const client = this.options.client;
     const settled: ActionRecord[] = [];
@@ -160,6 +157,7 @@ export class Responder {
       const latest = getAction(this.db, action.actionId) ?? action;
       if (latest.status !== "starting") settled.push(latest);
     }
+    if (this.options.ssh !== undefined) settled.push(...(await this.options.ssh.reconcile()));
     for (const decisionId of new Set(settled.map((a) => a.decisionId)))
       this.settleIncident(decisionId);
     return settled;
@@ -168,6 +166,44 @@ export class Responder {
   /** Re-applies still-valid limits when the demo shop restarted (see `ShopWatcher.sync`). */
   syncShop(): Promise<ShopSync> {
     return this.watcher.sync();
+  }
+
+  /** Puts lost blocks back when the ssh-trap restarted (see `SshResponder.sync`). */
+  async syncSsh(): Promise<SshSync | undefined> {
+    return this.options.ssh?.sync();
+  }
+
+  /** A `block` decision: blocks (and a lockdown) at the decoy SSH server. */
+  private async respondSsh(decision: Decision): Promise<RespondResult> {
+    const ssh = this.options.ssh;
+    let actions: ActionRecord[];
+    if (ssh === undefined) {
+      const nowMs = this.now();
+      actions = decision.targets.map(
+        (target) =>
+          recordAction(
+            this.db,
+            {
+              actionId: actionId(decision.incidentId, "ssh_block", target, decision.id),
+              decisionId: decision.id,
+              incidentId: decision.incidentId,
+              kind: target === "*" ? "ssh_lockdown" : "ssh_block",
+              target,
+              // Not applied: the incident is escalated (see settleIncident).
+              status: "recorded",
+              expiresAtMs: null,
+              error: "the SSH watch is not configured",
+            },
+            nowMs,
+          ).action,
+      );
+    } else actions = await ssh.apply(decision);
+    this.settleIncident(decision.id);
+    return {
+      decisionId: decision.id,
+      action: decision.finalAction,
+      actions: actions.map((a) => ({ actionId: a.actionId, target: a.target, status: a.status })),
+    };
   }
 
   /**
@@ -305,7 +341,9 @@ export class Responder {
     const actions = listActions(this.db, { decisionId });
     if (actions.length < decision.targets.length || actions.some((a) => a.status === "starting"))
       return;
-    const limiting = limitKindOf(decision.finalAction, decision.finalDurationSeconds) !== undefined;
+    const limiting =
+      decision.finalAction === "block" ||
+      limitKindOf(decision.finalAction, decision.finalDurationSeconds) !== undefined;
     const lost = limiting && !actions.some((a) => APPLIED.includes(a.status));
     const next: IncidentStatus = lost ? "escalated" : STATUS_AFTER[decision.finalAction];
     if (next === incident.status) return;

@@ -64,8 +64,65 @@ const policySchema = z.strictObject({
   fixSlowDownSeconds: z.int().min(1),
 });
 
+/** The SSH watch (docs/12-phase-ssh-watch.md): detection at the decoy and the blocks it leads to. */
+const sshSchema = z.strictObject({
+  /** Sliding window SSH activity per address is judged over. */
+  windowMs: z
+    .int()
+    .min(10_000)
+    .max(24 * 3_600_000),
+  /** Failed logins from one address in the window that make an `ssh_guessing` incident. */
+  guessingAttempts: z.int().min(1),
+  /** Connections without any login attempt from one address in the window: an `ssh_scan`. */
+  scanConnections: z.int().min(1),
+  /** How long an intruder (anyone who got in) is blocked, and a guesser. */
+  intrusionBlockSeconds: z.int().min(60),
+  guessingBlockSeconds: z.int().min(60),
+  /** A repeat offender's block is this many times longer per earlier block (up to the cap). */
+  repeatFactor: z.number().min(1).max(10),
+  /** How far back earlier blocks count, and the longest block ever (24 h at most: all expire). */
+  repeatLookbackMs: z.int().min(60_000),
+  maxBlockSeconds: z
+    .int()
+    .min(60)
+    .max(24 * 60 * 60),
+  /** This many intrusions (different addresses) within `lockdownWindowMs` start a lockdown. */
+  lockdownIntrusions: z.int().min(1),
+  lockdownWindowMs: z.int().min(10_000),
+  lockdownSeconds: z
+    .int()
+    .min(60)
+    .max(24 * 60 * 60),
+  /** Most usernames and commands an incident keeps (and the models see). */
+  maxUsernames: z.int().min(1).max(50),
+  maxCommands: z.int().min(1).max(50),
+  /** ssh_observations rows older than this (log time) are deleted. */
+  retentionMs: z.int().min(3_600_000),
+});
+
+export const DEFAULT_SSH_THRESHOLDS: z.infer<typeof sshSchema> = sshSchema.parse({
+  windowMs: 600_000,
+  guessingAttempts: 10,
+  scanConnections: 5,
+  intrusionBlockSeconds: 3_600,
+  guessingBlockSeconds: 1_800,
+  repeatFactor: 2,
+  repeatLookbackMs: 24 * 3_600_000,
+  maxBlockSeconds: 6 * 3_600,
+  lockdownIntrusions: 2,
+  lockdownWindowMs: 600_000,
+  lockdownSeconds: 600,
+  maxUsernames: 10,
+  maxCommands: 20,
+  retentionMs: 24 * 3_600_000,
+});
+
 export const thresholdsSchema = z
-  .strictObject({ sentinel: sentinelSchema, policy: policySchema })
+  .strictObject({
+    sentinel: sentinelSchema,
+    policy: policySchema,
+    ssh: sshSchema.default(DEFAULT_SSH_THRESHOLDS),
+  })
   .refine((t) => t.sentinel.windowMs >= t.sentinel.bucketMs, {
     message: "sentinel.windowMs must be at least sentinel.bucketMs",
   })
@@ -79,6 +136,7 @@ export const thresholdsSchema = z
 export type Thresholds = z.infer<typeof thresholdsSchema>;
 export type SentinelThresholds = Thresholds["sentinel"];
 export type PolicyThresholds = Thresholds["policy"];
+export type SshThresholds = Thresholds["ssh"];
 
 export const DEFAULT_THRESHOLDS: Thresholds = thresholdsSchema.parse({
   sentinel: {
@@ -123,6 +181,7 @@ export const DEFAULT_THRESHOLDS: Thresholds = thresholdsSchema.parse({
     decoyTrapMinConfidence: 0.8,
     fixSlowDownSeconds: 300,
   },
+  ssh: DEFAULT_SSH_THRESHOLDS,
 });
 
 type DeepPartial<T> = {
@@ -135,6 +194,7 @@ export function withThresholds(overrides: ThresholdOverrides = {}): Thresholds {
   return thresholdsSchema.parse({
     sentinel: { ...DEFAULT_THRESHOLDS.sentinel, ...overrides.sentinel },
     policy: { ...DEFAULT_THRESHOLDS.policy, ...overrides.policy },
+    ssh: { ...DEFAULT_THRESHOLDS.ssh, ...overrides.ssh },
   });
 }
 
@@ -146,10 +206,12 @@ export function loadThresholds(file: string | undefined): Thresholds {
     .strictObject({
       sentinel: z.record(z.string(), z.unknown()).optional(),
       policy: z.record(z.string(), z.unknown()).optional(),
+      ssh: z.record(z.string(), z.unknown()).optional(),
     })
     .parse(raw);
   return thresholdsSchema.parse({
     sentinel: { ...DEFAULT_THRESHOLDS.sentinel, ...overrides.sentinel },
     policy: { ...DEFAULT_THRESHOLDS.policy, ...overrides.policy },
+    ssh: { ...DEFAULT_THRESHOLDS.ssh, ...overrides.ssh },
   });
 }

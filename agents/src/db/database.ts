@@ -41,14 +41,22 @@ export function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): 
   const applied: number[] = [];
   for (const migration of [...migrations].sort((a, b) => a.version - b.version)) {
     if (migration.version <= current) continue;
-    inTransaction(db, () => {
-      db.exec(migration.sql);
-      db.prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)").run(
-        migration.version,
-        migration.name,
-        new Date().toISOString(),
-      );
-    });
+    const rebuild = migration.rebuildsTables === true;
+    // SQLite's way to rebuild a referenced table: foreign keys off (only possible outside a
+    // transaction), the rebuild in one transaction, a foreign_key_check before it commits.
+    if (rebuild) db.exec("PRAGMA foreign_keys = OFF");
+    try {
+      inTransaction(db, () => {
+        db.exec(migration.sql);
+        if (rebuild && db.prepare("PRAGMA foreign_key_check").all().length > 0)
+          throw new Error(`migration ${String(migration.version)} broke a foreign key`);
+        db.prepare(
+          "INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)",
+        ).run(migration.version, migration.name, new Date().toISOString());
+      });
+    } finally {
+      if (rebuild) db.exec("PRAGMA foreign_keys = ON");
+    }
     applied.push(migration.version);
   }
   return applied;

@@ -5,6 +5,7 @@ import { MIGRATION_008_REPORT } from "./migration-008-report.js";
 import { MIGRATION_009_TRAP_RETENTION } from "./migration-009-trap-retention.js";
 import { MIGRATION_010_DECOY_KEY_PREFIX } from "./migration-010-decoy-key-prefix.js";
 import { MIGRATION_011_INSTANCE } from "./migration-011-instance.js";
+import { MIGRATION_012_SSH } from "./migration-012-ssh.js";
 
 /**
  * Schema migrations, versioned in code and applied in order at start-up (see docs/data-model.md).
@@ -14,6 +15,11 @@ export interface Migration {
   readonly version: number;
   readonly name: string;
   readonly sql: string;
+  /**
+   * Rebuilds tables other tables reference: runs with foreign keys off and must pass
+   * `PRAGMA foreign_key_check` before it commits (see `migrate`).
+   */
+  readonly rebuildsTables?: boolean;
 }
 
 const OPEN_STATUSES = "'open', 'watching', 'acted', 'escalated', 'fix_requested'";
@@ -263,4 +269,6 @@ export const MIGRATIONS: readonly Migration[] = [
   MIGRATION_010_DECOY_KEY_PREFIX,
   // Phase 6 review: the per-database id in fix branch, worktree and session names.
   MIGRATION_011_INSTANCE,
+  // The SSH watch.
+  MIGRATION_012_SSH,
 ];

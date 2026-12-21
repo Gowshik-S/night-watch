@@ -1,4 +1,4 @@
-import type { LimitKind } from "@night-watch/shared";
+import { isSshLimit, type LimitKind } from "@night-watch/shared";
 import { setActionStatus, stillValid, type ActionRecord } from "../db/actions.js";
 import type { Db } from "../db/database.js";
 import { appendEvent, lastShopBootId } from "../db/events.js";
@@ -52,7 +52,10 @@ export class ShopWatcher {
       return { ...none, bootId: state.boot_id };
     }
     const held = new Set(state.limits.map((limit) => limit.action_id));
-    const missing = stillValid(this.db, nowMs).filter((action) => !held.has(action.actionId));
+    // Blocks at the ssh-trap are the SshResponder's to put back.
+    const missing = stillValid(this.db, nowMs).filter(
+      (action) => !isSshLimit(action.kind) && !held.has(action.actionId),
+    );
     appendEvent(
       this.db,
       {

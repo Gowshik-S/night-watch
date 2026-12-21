@@ -11,6 +11,9 @@ const TRIGGER_WORDS: Record<Trigger, string> = {
   decoy_hits: "decoy pages hit",
   many_errors: "many error responses",
   decoy_key_used: "the fake decoy key was used",
+  ssh_guessing: "password guessing at the decoy SSH server",
+  ssh_intrusion: "a login to the decoy SSH server",
+  ssh_scan: "SSH connections without a login attempt",
 };
 
 const pct = (n: number): string => `${String(Math.round(n * 100))}%`;
@@ -24,6 +27,7 @@ export function summarizeEvidence(
   signals: IncidentSignals,
   triggers: readonly Trigger[],
 ): string {
+  if (signals.ssh !== undefined) return summarizeSshEvidence(signals.ssh, signals, triggers);
   const who =
     kind === "visitor"
       ? "One visitor"
@@ -41,6 +45,26 @@ export function summarizeEvidence(
     ...(signals.decoy_key_uses > 0 ? [`${String(signals.decoy_key_uses)} decoy key uses`] : []),
     `${String(signals.errors)} errors`,
     `avg ${String(signals.avg_duration_ms)} ms`,
+  ];
+  const because =
+    triggers.length > 0
+      ? `. Flagged for: ${triggers.map((t) => TRIGGER_WORDS[t]).join(", ")}.`
+      : ".";
+  return `${parts.join(", ")}${because}`.slice(0, MAX_EVIDENCE_CHARS);
+}
+
+/** The summary of an SSH incident: counts only, never usernames or commands (attacker text). */
+function summarizeSshEvidence(
+  ssh: NonNullable<IncidentSignals["ssh"]>,
+  signals: IncidentSignals,
+  triggers: readonly Trigger[],
+): string {
+  const parts = [
+    `One address at the decoy SSH server in ${String(signals.window_seconds)} s: ${String(ssh.failed_logins)} failed logins`,
+    `${String(ssh.logins)} successful logins`,
+    `${String(ssh.sessions_without_login)} connections without a login attempt`,
+    `${String(ssh.usernames.length)} usernames tried`,
+    `${String(ssh.command_count)} commands typed`,
   ];
   const because =
     triggers.length > 0

@@ -139,7 +139,7 @@ export class Advisors {
       incidentId,
       commanderInput(incident, analysis, this.options.policy),
       proposalSchema,
-      () => ruleBasedProposal(analysis, this.options.policy),
+      () => ruleBasedProposal(analysis, this.options.policy, incident.signals.ssh !== undefined),
     );
   }
 

@@ -4,12 +4,33 @@ import { z } from "zod";
 export const VERDICTS = ["attack", "real_rush", "unclear"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
-export const ATTACK_TYPES = ["flood", "scan", "password_guessing", "other"] as const;
+/** `intrusion`: someone logged in to the decoy SSH server (docs/12-phase-ssh-watch.md). */
+export const ATTACK_TYPES = ["flood", "scan", "password_guessing", "intrusion", "other"] as const;
 export type AttackType = (typeof ATTACK_TYPES)[number];
 
 /** The fixed list of actions the Commander may pick from. */
-export const COMMANDER_ACTIONS = ["watch", "slow_down", "trap", "request_fix", "escalate"] as const;
+export const COMMANDER_ACTIONS = [
+  "watch",
+  "slow_down",
+  "trap",
+  "request_fix",
+  "escalate",
+  // SSH watch: block an address at the decoy SSH server (and kick its sessions); it expires.
+  "block",
+] as const;
 export type CommanderAction = (typeof COMMANDER_ACTIONS)[number];
+
+/** What Night Watch puts on the decoy SSH server: a block on one address, or a lockdown for all. */
+export const SSH_LIMIT_KINDS = ["ssh_block", "ssh_lockdown"] as const;
+export type SshLimitKind = (typeof SSH_LIMIT_KINDS)[number];
+
+/** Every kind of action the Responder records: a Commander action or an SSH limit. */
+export const ACTION_KINDS = [...COMMANDER_ACTIONS, ...SSH_LIMIT_KINDS] as const;
+export type ActionKind = (typeof ACTION_KINDS)[number];
+
+export function isSshLimit(kind: string): kind is SshLimitKind {
+  return (SSH_LIMIT_KINDS as readonly string[]).includes(kind);
+}
 
 /** Actions that limit a visitor in the demo shop. */
 export const BLOCKING_ACTIONS: readonly CommanderAction[] = ["slow_down", "trap"];

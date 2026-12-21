@@ -27,8 +27,16 @@ interface Segment {
   readonly size: number;
 }
 
+/** How a log names its segments: the request log's `requests-*`, or the ssh-trap's `ssh-*`. */
+export interface SegmentNaming {
+  readonly sort: (names: readonly string[]) => readonly { name: string; n: number }[];
+  readonly parse: (name: string) => { n: number } | undefined;
+}
+
+export const REQUEST_SEGMENTS: SegmentNaming = { sort: sortSegments, parse: parseSegmentName };
+
 /** The folder's segments in write order, with their current sizes. */
-export function listSegments(dir: string): Segment[] {
+export function listSegments(dir: string, naming: SegmentNaming = REQUEST_SEGMENTS): Segment[] {
   let names: string[];
   try {
     names = readdirSync(dir);
@@ -36,7 +44,7 @@ export function listSegments(dir: string): Segment[] {
     return [];
   }
   const segments: Segment[] = [];
-  for (const { name, n } of sortSegments(names)) {
+  for (const { name, n } of naming.sort(names)) {
     const path = join(dir, name);
     try {
       segments.push({ name, n, path, size: statSync(path).size });
@@ -62,6 +70,7 @@ function readRange(path: string, start: number, length: number): Buffer {
 function startAt(
   segments: readonly Segment[],
   cursor: LogCursor | undefined,
+  naming: SegmentNaming,
 ): { index: number; offset: number; lostTrack: boolean } {
   if (cursor === undefined) return { index: 0, offset: 0, lostTrack: false };
   const found = segments.findIndex((s) => s.name === cursor.segment);
@@ -69,7 +78,7 @@ function startAt(
     const size = segments[found]?.size ?? 0;
     return { index: found, offset: Math.min(cursor.offset, size), lostTrack: false };
   }
-  const n = parseSegmentName(cursor.segment)?.n ?? -1;
+  const n = naming.parse(cursor.segment)?.n ?? -1;
   const next = segments.findIndex((s) => s.n > n);
   return { index: next === -1 ? 0 : next, offset: 0, lostTrack: true };
 }
@@ -85,11 +94,12 @@ export function readNewLines(
   dir: string,
   cursor: LogCursor | undefined,
   maxBytes: number,
+  naming: SegmentNaming = REQUEST_SEGMENTS,
 ): TailResult {
-  const segments = listSegments(dir);
+  const segments = listSegments(dir, naming);
   if (segments.length === 0) return { lines: [], cursor, lostTrack: false };
 
-  const start = startAt(segments, cursor);
+  const start = startAt(segments, cursor, naming);
   const lostTrack = start.lostTrack;
   let { index, offset } = start;
   const lines: string[] = [];

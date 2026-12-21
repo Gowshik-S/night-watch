@@ -6,7 +6,10 @@ import {
   type Proposal,
 } from "@night-watch/shared";
 import type { PolicyThresholds } from "../config/thresholds.js";
+import type { Trigger } from "../sentinel/detect.js";
 import type { IncidentSignals } from "../sentinel/signals.js";
+import { isSshSubject } from "../sentinel/ssh.js";
+import { applySshPolicy, type SshPolicyContext, type SshPolicyRule } from "./ssh-policy.js";
 import { chooseTargets, type TargetIncident } from "./targets.js";
 
 /** The plain-code rules that can change the Commander's proposal. */
@@ -30,6 +33,8 @@ export const POLICY_RULES = {
   fix_with_slow_down: "the attacker is slowed down while the fix is made",
   duration_clamped: "duration kept within the configured limits",
   shared_browsing_brief_slow: "visitors behind a shared, browsing address are only slowed briefly",
+  block_only_for_ssh:
+    "block is only for the decoy SSH server, so a web visitor is slowed down instead",
 } as const;
 export type PolicyRule = keyof typeof POLICY_RULES;
 
@@ -45,7 +50,7 @@ export interface FinalDecision {
   /** How long the limit lasts: for slow_down and trap, and for a fix request's slow_down. */
   readonly durationSeconds: number;
   /** The rules that applied, in the order they did. Empty when the proposal stood as it was. */
-  readonly rules: PolicyRule[];
+  readonly rules: (PolicyRule | SshPolicyRule)[];
   readonly reason: string;
   /** Who the action applies to (see `chooseTargets`). */
   readonly targets: string[];
@@ -55,6 +60,9 @@ export interface FinalDecision {
 
 export interface PolicyIncident extends TargetIncident {
   readonly signals: IncidentSignals;
+  /** The address an SSH incident is about (see sentinel/ssh.ts); also set for web incidents. */
+  readonly address?: string;
+  readonly triggers?: readonly Trigger[];
 }
 
 type SignalsOf = Pick<PolicyIncident, "subjectKind" | "signals">;
@@ -203,9 +211,26 @@ export function applyPolicy(
   analysis: Analysis,
   proposal: Proposal,
   policy: PolicyThresholds,
+  ssh?: SshPolicyContext,
 ): FinalDecision {
+  // An incident at the decoy SSH server has its own rules (commander/ssh-policy.ts).
+  // Never through the web rules: those would send it to the demo shop as a limit.
+  if (isSshSubject(incident.subject)) {
+    if (ssh === undefined || incident.address === undefined)
+      throw new Error("an SSH incident needs its address and the SSH policy context");
+    return applySshPolicy(
+      { address: incident.address, triggers: incident.triggers ?? [] },
+      analysis,
+      proposal,
+      ssh,
+    );
+  }
   const rules: PolicyRule[] = [];
   let action: CommanderAction = proposal.action;
+  if (action === "block") {
+    rules.push("block_only_for_ssh");
+    action = "slow_down";
+  }
   const trapVisitors = action === "trap" ? trapEligibleVisitors(incident, analysis, policy) : [];
   if (trapVisitors.length > 0) rules.push("decoy_allows_trap");
   else {
