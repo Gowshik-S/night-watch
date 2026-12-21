@@ -16,6 +16,10 @@ coverage/
 runs/night/
 # The night-shift log's writer lock (the log and its state file stay committed)
 runs/**/night-shift.lock
+# The ssh-trap's host keys, state and logs when it runs outside Docker (defaults in ssh-trap/src/config.ts)
+ssh-trap-keys/
+ssh-trap-state/
+ssh-trap-logs/
 *.db
 *.db-wal
 *.db-shm

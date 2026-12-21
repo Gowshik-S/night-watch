@@ -1,0 +1,15 @@
+# For the public cloud server, together with docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.server.yml up -d
+# Port 22 on every interface goes to the decoy SSH server. Move the real sshd off the public
+# interface first (reachable only over Tailscale), or this port mapping fails to start.
+# The control API stays on the internal `control` network, never published.
+services:
+  ssh-trap:
+    ports: !override
+      - "0.0.0.0:22:2222"
+    environment:
+      # The full default allowlist: Tailscale, loopback and the private ranges are never blocked.
+      NW_SSH_ALLOWLIST: ${NW_SSH_ALLOWLIST:-100.64.0.0/10,127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7,fe80::/10}
+  agents:
+    environment:
+      NW_SSH_ALLOWLIST: ${NW_SSH_ALLOWLIST:-100.64.0.0/10,127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7,fe80::/10}
