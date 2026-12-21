@@ -13,7 +13,11 @@ import type { DashboardState, WireEvent } from "./types.js";
 export function incidentOpened(state: DashboardState, event: WireEvent): Handled {
   const data = event.data;
   const subject = text(data, "subject");
-  const next = withIncident(count(state, "incidents"), event, (incident) =>
+  const triggerList = list(data, "triggers");
+  let counted = count(state, "incidents");
+  if (triggerList.some((t) => t.startsWith("ssh_"))) counted = count(counted, "sshIncidents");
+  if (triggerList.includes("ssh_intrusion")) counted = count(counted, "sshIntrusions");
+  const next = withIncident(counted, event, (incident) =>
     setNodes(
       {
         ...incident,
@@ -176,7 +180,9 @@ export function actionDone(state: DashboardState, event: WireEvent): Handled {
   const expiresAtMs = num(data, "expires_at_ms") ?? existing?.expiresAtMs ?? null;
   const kind = text(data, "kind") ?? existing?.kind ?? null;
   // Only a slow_down or trap that took effect changes the shop; other kinds are not "applied".
-  const counted = changesShop(kind) ? count(state, "actionsApplied") : state;
+  let counted = changesShop(kind) ? count(state, "actionsApplied") : state;
+  if (kind === "ssh_block") counted = count(counted, "sshBlocks");
+  if (kind === "ssh_lockdown") counted = count(counted, "sshLockdowns");
   let next = withIncident(counted, event, (i) => setNodes(i, { responder: "done" }));
   if (expiresAtMs !== null) {
     next = putLimit(next, {

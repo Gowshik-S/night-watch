@@ -20,6 +20,44 @@ describe("actions that change the shop", () => {
   });
 });
 
+describe("the SSH watch on the screen", () => {
+  it("counts SSH incidents, intrusions, blocks and lockdowns", () => {
+    const state = replay([
+      ev(1, "incident_opened", { triggers: ["ssh_intrusion"], subject_kind: "address" }),
+      ev(
+        2,
+        "incident_opened",
+        { triggers: ["ssh_guessing"], subject_kind: "address" },
+        { incidentId: 2 },
+      ),
+      ev(
+        3,
+        "action_done",
+        { kind: "ssh_block", target: "203.0.113.9", status: "done" },
+        { actionId: "b" },
+      ),
+      ev(
+        4,
+        "action_done",
+        { kind: "ssh_lockdown", target: "*", status: "done" },
+        { actionId: "l" },
+      ),
+      ev(5, "ssh_trap_restarted", { boot_id: "x" }),
+    ]);
+    expect(state.counters).toMatchObject({
+      incidents: 2,
+      sshIncidents: 2,
+      sshIntrusions: 1,
+      sshBlocks: 1,
+      sshLockdowns: 1,
+      actionsApplied: 0,
+    });
+    const texts = state.activity.map((a) => a.text);
+    expect(texts).toContain("Responder applied: SSH lockdown on *");
+    expect(texts).toContain("Responder applied: SSH block on 203.0.113.x");
+  });
+});
+
 describe("reduce: replay determinism", () => {
   const events = nightStory();
 

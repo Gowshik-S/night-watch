@@ -66,6 +66,9 @@ const ACTION_WORDS: Readonly<Record<string, string>> = {
   trap: "trap",
   request_fix: "request a fix",
   escalate: "escalate to a person",
+  block: "block at the SSH decoy",
+  ssh_block: "SSH block",
+  ssh_lockdown: "SSH lockdown",
 };
 
 export function actionWords(action: string | null): string {

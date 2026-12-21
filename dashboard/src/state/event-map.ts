@@ -324,6 +324,10 @@ export const AUDIT_KINDS: readonly string[] = [
   "fix_step_done",
   "fix_step_failed",
   "report_delivery_starting",
+  // The SSH watch: retention deletions and the ssh-trap's boot IDs (restarts put blocks back).
+  "ssh_observations_pruned",
+  "ssh_trap_boot_seen",
+  "ssh_trap_restarted",
 ];
 
 /** The spec for a kind, or undefined for a kind this dashboard does not know. */

@@ -1,5 +1,23 @@
 import type { MorningSummary } from "../../state/morning.js";
 import { safeUrl } from "../../state/event-map.js";
+import { maskText } from "../../state/mask.js";
+
+/** The SSH watch's numbers, with attacker-typed text masked again (React escapes it too). */
+export function SshLines({ ssh }: { readonly ssh: NonNullable<MorningSummary["ssh"]> }) {
+  const list = (items: readonly string[]): string =>
+    items.length === 0 ? "none" : items.map(maskText).join(", ");
+  return (
+    <>
+      <li>
+        SSH decoy: {ssh.attempts} login attempts, {ssh.intrusions} intrusions from {ssh.intruders}{" "}
+        addresses, {ssh.blocked_addresses} addresses blocked, {ssh.lockdowns} lockdowns
+      </li>
+      <li>SSH usernames tried most: {list(ssh.top_usernames)}</li>
+      <li>Intruders typed (nothing ran): {list(ssh.intruder_commands)}</li>
+      <li>Busiest SSH addresses: {list(ssh.top_addresses)}</li>
+    </>
+  );
+}
 
 const seconds = (value: number): string => `${value.toFixed(value < 10 ? 1 : 0)} s`;
 
@@ -32,6 +50,7 @@ export function MorningPanel({ morning }: { readonly morning: MorningSummary }) 
           Trapped visitors: {morning.trap.trapped_visitors}, decoy keys: {morning.decoy_keys.total}{" "}
           ({morning.decoy_keys.retired} retired)
         </li>
+        {morning.ssh === undefined ? null : <SshLines ssh={morning.ssh} />}
       </ul>
       {morning.mistakes.items.length === 0 ? null : (
         <>

@@ -5,6 +5,7 @@ import { listDecisions, type Decision } from "../db/decisions.js";
 import { listDecoyKeys, type DecoyKeyRecord } from "../db/decoy-keys.js";
 import { getIncident, type Incident } from "../db/incidents.js";
 import { listFixes, type Fix } from "../fixer/store.js";
+import { listSshObservations, type SshObservation } from "../sentinel/ssh.js";
 import { listTrapRequests, type TrapRequest } from "../sentinel/trap-reader.js";
 import type { NightWindow } from "./night.js";
 
@@ -52,6 +53,8 @@ export interface NightRecords {
   readonly decoyKeys: readonly DecoyKeyRecord[];
   /** What trapped visitors sent the trap app during the night (phase 5, `trap_requests`). */
   readonly trapRequests: readonly TrapRequest[];
+  /** What the decoy SSH server saw during the night (log time), already sanitised. */
+  readonly sshObservations: readonly SshObservation[];
 }
 
 const eventRow = z.object({
@@ -192,5 +195,6 @@ export function readNightRecords(db: Db, window: NightWindow): NightRecords {
     fixes: listFixes(db).filter((fix) => ids.has(fix.incidentId)),
     decoyKeys: listDecoyKeys(db).filter((key) => rotated.has(key.actionId)),
     trapRequests: nightTrapRequests(db, window),
+    sshObservations: listSshObservations(db, { fromMs: window.startMs, toMs: window.endMs }),
   };
 }
