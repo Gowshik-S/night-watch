@@ -84,6 +84,56 @@ services:
     networks:
       - trap
 
+  # The decoy SSH server (docs/12-phase-ssh-watch.md). On the cloud server, docker-compose.server.yml
+  # publishes it as port 22; the real sshd is reachable only over Tailscale.
+  ssh-trap:
+    <<: *locked-down
+    build:
+      context: .
+      target: ssh-trap
+    environment:
+      # The decoy listens only on its address on the `ssh` network (the alias below), where the
+      # published port arrives; the control API listens only on its `control` address.
+      NW_SSH_TRAP_PORT: "2222"
+      NW_SSH_TRAP_HOST: ssh-trap-public
+      PORT: "3200"
+      NW_SSH_TRAP_CONTROL_HOST: ssh-trap-internal
+      NW_SSH_TRAP_IDENT: ${NW_SSH_TRAP_IDENT:-SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5}
+      NW_SSH_TRAP_HOSTNAME: ${NW_SSH_TRAP_HOSTNAME:-web-prod-01}
+      NW_SSH_TRAP_WEAK_PAIRS: ${NW_SSH_TRAP_WEAK_PAIRS:-}
+      # Locally, drills reach the decoy through Docker's port forwarding, so they arrive from the
+      # gateway's private address: only Tailscale is allowlisted here. The server override restores
+      # the full default (Tailscale, loopback and the private ranges).
+      NW_SSH_ALLOWLIST: ${NW_SSH_ALLOWLIST:-100.64.0.0/10}
+      NW_INTERNAL_TOKEN: ${NW_INTERNAL_TOKEN:-}
+    # Host keys and blocks (kept across restarts) and its own log; no other data and no secret but
+    # the control token. Nothing else is writable (read-only root filesystem).
+    volumes:
+      - ssh-trap-data:/var/lib/night-watch-ssh
+      - ssh-trap-logs:/var/log/night-watch-ssh
+    # Only the decoy is published, on the host's loopback by default. Never the control API.
+    ports:
+      - "127.0.0.1:${NW_SSH_TRAP_HOST_PORT:-2222}:2222"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://ssh-trap-internal:3200/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+    mem_limit: 256m
+    pids_limit: 128
+    networks:
+      ssh:
+        aliases:
+          - ssh-trap-public
+      control:
+        aliases:
+          - ssh-trap-internal
+
   agents:
     <<: *locked-down
     build:
@@ -117,12 +167,17 @@ services:
       NW_NIGHT_END: ${NW_NIGHT_END:-}
       NW_TRUTH_DIR: /var/lib/night-watch-truth
       NW_REPORT_WEBHOOK_URL: ${NW_REPORT_WEBHOOK_URL:-}
+      # The SSH watch: the decoy's log (read-only) and its control API on the control network.
+      NW_SSH_TRAP_LOG_DIR: /var/log/night-watch-ssh
+      NW_SSH_TRAP_INTERNAL_URL: http://ssh-trap-internal:3200
+      NW_SSH_ALLOWLIST: ${NW_SSH_ALLOWLIST:-100.64.0.0/10}
     # main.js runs Sentinel, the incident workflows and the Responder. SQLite lives on the local
     # data volume (written only by this service); the request logs are read-only here.
     volumes:
       - data:/var/lib/night-watch
       - logs:/var/log/night-watch:ro
       - trap-logs:/var/log/night-watch-trap:ro
+      - ssh-trap-logs:/var/log/night-watch-ssh:ro
       - ${NW_TRUTH_HOST_DIR:-./runs/truth}:/var/lib/night-watch-truth:ro
     # Time to finish running workflows after SIGTERM before Docker kills the process.
     stop_grace_period: 30s
@@ -163,13 +218,19 @@ networks:
   # shop listens on no address here, so the trap can't reach the shop back.
   trap:
     internal: true
-  # The internal limits API's network: only the demo shop and the agents join it (never the trap
-  # or the dashboard). Internal: no outside access.
+  # The internal limits API's network: only the demo shop, the ssh-trap's control API and the
+  # agents join it (never the trap or the dashboard). Internal: no outside access.
   control:
     internal: true
+  # The decoy SSH server's own network: not internal, so its port can be published. Nothing else
+  # joins it, so an intruder who escaped the fake shell would still reach no other service.
+  ssh: {}
 
 volumes:
   logs: {}
   data: {}
   # Written only by the trap; the agents read it to report what attackers tried.
   trap-logs: {}
+  # The ssh-trap's host keys and blocks, and its log (the agents read the log).
+  ssh-trap-data: {}
+  ssh-trap-logs: {}

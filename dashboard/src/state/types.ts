@@ -157,6 +157,11 @@ export interface NightCounters {
   readonly crashes: number;
   readonly resumes: number;
   readonly reportsWritten: number;
+  /** The SSH watch: incidents at the decoy SSH server, those with a login, blocks and lockdowns. */
+  readonly sshIncidents: number;
+  readonly sshIntrusions: number;
+  readonly sshBlocks: number;
+  readonly sshLockdowns: number;
 }
 
 /** Requests per second for one second of log time. */

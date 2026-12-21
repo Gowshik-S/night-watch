@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { maskAddresses, safeHeadline, safeText, stripLinks } from "./privacy.js";
+import { sshLines } from "./ssh-section.js";
 import type { NightSummary } from "./summary.js";
 
 export const SECTION_TITLES = [
@@ -53,7 +54,7 @@ function whatHappened(s: NightSummary): string {
   const t = s.totals;
   const lines = [
     `${plural(t.incidents, "incident", "incidents")}: ${String(t.by_verdict.attack ?? 0)} attack, ${String(t.by_verdict.real_rush ?? 0)} real rush, ${String(t.by_verdict.unclear ?? 0)} unclear, ${String(t.by_verdict.undecided ?? 0)} undecided.`,
-    `Actions: ${String(t.by_action.slow_down ?? 0)} slow down, ${String(t.by_action.trap ?? 0)} trap, ${String(t.by_action.watch ?? 0)} watch, ${String(t.by_action.request_fix ?? 0)} fix request, ${String(t.by_action.escalate ?? 0)} handed to you.`,
+    `Actions: ${String(t.by_action.slow_down ?? 0)} slow down, ${String(t.by_action.trap ?? 0)} trap, ${String(t.by_action.block ?? 0)} SSH block, ${String(t.by_action.watch ?? 0)} watch, ${String(t.by_action.request_fix ?? 0)} fix request, ${String(t.by_action.escalate ?? 0)} handed to you.`,
     `${plural(t.limits_applied, "limit", "limits")} applied, ${String(t.actions_failed)} failed.`,
   ];
   if (s.trap.trapped_visitors > 0 || s.trap.logged_tries > 0) {
@@ -63,6 +64,7 @@ function whatHappened(s: NightSummary): string {
         : "";
     lines.push(`The trap held ${plural(s.trap.trapped_visitors, "visitor", "visitors")}${tries}.`);
   }
+  lines.push(...sshLines(s.ssh));
   if (s.decoy_keys.retired > 0)
     lines.push(
       `Someone used a decoy key: ${plural(s.decoy_keys.retired, "decoy key was", "decoy keys were")} disabled and replaced.`,

@@ -60,6 +60,14 @@ export const EVENT_TYPES = [
   "report_written",
   "report_delivery_starting",
   "report_delivered",
+  // The SSH watch: ssh_observations rows deleted after the retention (audit trail), and the
+  // ssh-trap's boot ID (seen first, then each restart) so lost blocks are put back.
+  "ssh_observations_pruned",
+  "ssh_trap_boot_seen",
+  "ssh_trap_restarted",
+  // Public mode: the decoy saw a connection from a private or Docker gateway address, so Docker may
+  // be hiding internet clients' addresses (and the allowlist would ignore every attacker).
+  "ssh_address_warning",
 ] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
@@ -121,6 +129,22 @@ export function lastShopBootId(db: Db): string | undefined {
     .transform((r) => z.object({ boot_id: z.string() }).loose().safeParse(JSON.parse(r.data)))
     .parse(row);
   return data.success ? data.data.boot_id : undefined;
+}
+
+/** The ssh-trap's boot ID as last recorded (`ssh_trap_boot_seen` or `ssh_trap_restarted`). */
+export function lastSshTrapBootId(db: Db): string | undefined {
+  const row = db
+    .prepare(
+      `SELECT data FROM events WHERE type IN ('ssh_trap_boot_seen', 'ssh_trap_restarted')
+       ORDER BY id DESC LIMIT 1`,
+    )
+    .get();
+  if (row === undefined) return undefined;
+  const parsed = z
+    .object({ data: z.string() })
+    .transform((r) => z.object({ boot_id: z.string() }).loose().safeParse(JSON.parse(r.data)))
+    .parse(row);
+  return parsed.success ? parsed.data.boot_id : undefined;
 }
 
 /** Events in sequence order, optionally only one type or one incident. */

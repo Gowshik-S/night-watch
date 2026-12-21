@@ -1,4 +1,44 @@
 export { readPort } from "./env.js";
+export {
+  AddressRanges,
+  DEFAULT_SSH_ALLOWLIST,
+  normaliseAddress,
+  parseCidr,
+  type Cidr,
+} from "./cidr.js";
+export {
+  SSH_ACTION_KINDS,
+  SSH_ACTION_STATES,
+  SSH_AUTH_METHODS,
+  SSH_END_REASONS,
+  SSH_MAX_COMMAND,
+  SSH_MAX_IDENT,
+  SSH_MAX_USERNAME,
+  SSH_REFUSAL_REASONS,
+  SSH_SEGMENT_PATTERN,
+  parseSshSegmentName,
+  sortSshSegments,
+  sshActionResponseSchema,
+  sshBlockRequestSchema,
+  sshKickResponseSchema,
+  sshLockdownRequestSchema,
+  sshLogLineSchema,
+  sshRestrictionSchema,
+  sshSegmentName,
+  sshStateResponseSchema,
+  type SshActionKind,
+  type SshActionResponse,
+  type SshActionState,
+  type SshBlockRequest,
+  type SshEndReason,
+  type SshLockdownRequest,
+  type SshLogEvent,
+  type SshLogLine,
+  type SshRefusalReason,
+  type SshRestriction,
+  type SshSegmentName,
+  type SshStateResponse,
+} from "./schemas/ssh.js";
 export { buildFakePdf } from "./fake-pdf.js";
 export {
   closeOnSignals,
@@ -75,7 +115,12 @@ export {
   type DecoyName,
   type TrapLogLine,
 } from "./decoys.js";
-export { MIN_TOKEN_LENGTH, internalTokenProblem, usableInternalToken } from "./token.js";
+export {
+  MIN_TOKEN_LENGTH,
+  internalTokenProblem,
+  tokenMatches,
+  usableInternalToken,
+} from "./token.js";
 export {
   REDACTED,
   decoyKeyMarker,
@@ -115,9 +160,14 @@ export {
   nightLogBytes,
 } from "./capacity.js";
 export {
+  ACTION_KINDS,
   ATTACK_TYPES,
   BLOCKING_ACTIONS,
   COMMANDER_ACTIONS,
+  SSH_LIMIT_KINDS,
+  isSshLimit,
+  type ActionKind,
+  type SshLimitKind,
   MAX_EVIDENCE_CHARS,
   MAX_PROPOSED_DURATION_SECONDS,
   VERDICTS,
@@ -133,8 +183,13 @@ export {
 export {
   EXPECTED_VERDICT,
   EXPECTED_VERDICTS,
+  SSH_DRILL_PATTERNS,
   TRAFFIC_PATTERNS,
+  TRUTH_PATTERNS,
+  isSshDrillPattern,
   isTrafficPattern,
+  type SshDrillPattern,
+  type TruthPattern,
   trafficTruthLineSchema,
   waveEndedLineSchema,
   waveStartedLineSchema,

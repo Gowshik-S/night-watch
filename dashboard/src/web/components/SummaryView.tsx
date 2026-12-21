@@ -19,6 +19,11 @@ const COUNTER_LABELS: readonly (readonly [keyof NightCounters, string])[] = [
   ["prsOpened", "Pull requests"],
   ["modelCalls", "Model calls"],
   ["crashes", "Crashes survived"],
+  // The SSH watch: incidents at the decoy SSH server, logins to it, blocks and lockdowns applied.
+  ["sshIncidents", "SSH incidents"],
+  ["sshIntrusions", "SSH intrusions"],
+  ["sshBlocks", "SSH blocks"],
+  ["sshLockdowns", "SSH lockdowns"],
 ];
 
 const time = (ms: number | null): string =>

@@ -12,7 +12,10 @@ import { HttpDecoyKeyClient, type DecoyKeyClient } from "./responder/decoy-key-c
 import { DecoyKeyRotator } from "./responder/decoy-rotator.js";
 import { HttpLimitsClient, type LimitsClient } from "./responder/limits-client.js";
 import { Responder } from "./responder/responder.js";
+import { HttpSshTrapClient, type SshTrapClient } from "./responder/ssh-client.js";
+import { SshResponder } from "./responder/ssh-responder.js";
 import { Sentinel } from "./sentinel/sentinel.js";
+import { SshSentinel } from "./sentinel/ssh.js";
 import { TrapReader } from "./sentinel/trap-reader.js";
 import {
   createIncidentRunner,
@@ -31,6 +34,8 @@ export interface NightWatchAppOptions {
   readonly client?: LimitsClient | null;
   /** The demo shop's decoy-key API; `null` turns it off. Defaults to HTTP from the config. */
   readonly decoyKeyClient?: DecoyKeyClient | null;
+  /** The ssh-trap's control API; `null` turns it off. Defaults to HTTP from the config. */
+  readonly sshClient?: SshTrapClient | null;
   readonly now?: () => number;
   readonly logger?: Logger;
   readonly onEvent?: IncidentRunnerOptions["onEvent"];
@@ -52,6 +57,8 @@ export interface NightWatchApp {
   readonly responder: Responder;
   readonly decoyKeys: DecoyKeyRotator;
   readonly trapReader: TrapReader | undefined;
+  /** The SSH watch's Sentinel; undefined when NW_SSH_TRAP_LOG_DIR is not set. */
+  readonly sshSentinel: SshSentinel | undefined;
   readonly advisors: Advisors;
   readonly incidents: IncidentRunner;
   readonly nightWatch: NightWatch;
@@ -90,6 +97,11 @@ function clientFromConfig(config: AgentsConfig): LimitsClient | undefined {
 function decoyClientFromConfig(config: AgentsConfig): DecoyKeyClient | undefined {
   if (config.internalUrl === undefined || config.internalToken === undefined) return undefined;
   return new HttpDecoyKeyClient(config.internalUrl, config.internalToken);
+}
+
+function sshClientFromConfig(config: AgentsConfig): SshTrapClient | undefined {
+  if (config.sshTrapUrl === undefined || config.internalToken === undefined) return undefined;
+  return new HttpSshTrapClient(config.sshTrapUrl, config.internalToken);
 }
 
 /** Wires Sentinel, the agents, the Responder, the workflow runner and the main loop together. */
@@ -131,11 +143,29 @@ export function createNightWatchApp(options: NightWatchAppOptions): NightWatchAp
           now,
           retentionMs: config.trapRetentionHours * 60 * 60 * 1000,
         });
+  const sshSentinel =
+    config.sshLogDir === undefined
+      ? undefined
+      : new SshSentinel(db, {
+          logDir: config.sshLogDir,
+          thresholds: thresholds.ssh,
+          allowlist: config.sshAllowlist,
+          now,
+        });
+  const ssh = new SshResponder(db, {
+    client:
+      options.sshClient === undefined
+        ? sshClientFromConfig(config)
+        : (options.sshClient ?? undefined),
+    lockdownSeconds: thresholds.ssh.lockdownSeconds,
+    now,
+  });
   const responder = new Responder(db, {
     client,
     now,
     decoyKeys,
     afterShopPut: crashAt("responder_after_shop_put"),
+    ssh,
   });
   const advisors = new Advisors({
     provider: model.provider,
@@ -154,7 +184,14 @@ export function createNightWatchApp(options: NightWatchAppOptions): NightWatchAp
   const journal =
     options.journal ?? lazyJournalStore(journalPathFor(config.dbPath, config.toolJournalPath));
   const incidents = createIncidentRunner({
-    deps: { db, advisors, responder, policy: thresholds.policy, now },
+    deps: {
+      db,
+      advisors,
+      responder,
+      policy: thresholds.policy,
+      now,
+      ssh: { thresholds: thresholds.ssh, allowlist: config.sshAllowlist },
+    },
     journal,
     lease,
     logger,
@@ -176,6 +213,7 @@ export function createNightWatchApp(options: NightWatchAppOptions): NightWatchAp
     logger,
     trapReader,
     decoyKeys,
+    sshSentinel,
   });
   return {
     db,
@@ -184,6 +222,7 @@ export function createNightWatchApp(options: NightWatchAppOptions): NightWatchAp
     responder,
     decoyKeys,
     trapReader,
+    sshSentinel,
     advisors,
     incidents,
     nightWatch,

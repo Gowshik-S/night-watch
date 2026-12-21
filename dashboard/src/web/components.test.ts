@@ -163,6 +163,31 @@ describe("summary view", () => {
     expect(screen.queryByText(/Saved \(estimate\): 400 blocked and 12/)).toBeNull();
   });
 
+  it("shows the SSH watch from the morning report, masked", () => {
+    const morning = parseMorningSummary({
+      ...morningSummary(),
+      ssh: {
+        attempts: 14,
+        failed_logins: 12,
+        intrusions: 2,
+        intruders: 1,
+        blocked_addresses: 1,
+        lockdowns: 0,
+        top_usernames: ["root", "admin"],
+        intruder_commands: ["uname -a", "ping 198.51.100.7"],
+        top_addresses: ["203.0.113.9"],
+      },
+    });
+    render(createElement(SummaryView, { summary: summarize(replay([]), "all"), morning }));
+    const panel = screen.getByRole("region", { name: "Morning report" });
+    expect(panel.textContent).toContain("SSH decoy: 14 login attempts, 2 intrusions from 1");
+    expect(panel.textContent).toContain("SSH usernames tried most: root, admin");
+    expect(panel.textContent).toContain(
+      "Intruders typed (nothing ran): uname -a, ping 198.51.100.x",
+    );
+    expect(panel.textContent).toContain("Busiest SSH addresses: 203.0.113.x");
+  });
+
   it("shows a quiet morning report", () => {
     const quiet = parseMorningSummary({
       ...morningSummary(),

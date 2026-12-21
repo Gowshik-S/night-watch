@@ -48,7 +48,7 @@ Each piece of data has exactly **one** home. Omega knows where a workflow is; SQ
 | `traffic_windows` | Counts per visitor and address per time window | Built from the logs, never edited; rows older than `sentinel.windowRetentionMs` (6 hours by default) are deleted, with a `windows_pruned` event |
 | `incidents` | One row per incident: signals, status | `id` gives the order |
 | `decisions` | Analyst verdict and Commander action, with evidence | Points to its incident (foreign key) |
-| `actions` | Every action Responder takes, with expiry | `action_id` is `UNIQUE` |
+| `actions` | Every action Responder takes, with expiry: shop limits, and `ssh_block` and `ssh_lockdown` at the decoy SSH server (migration 12 rebuilt `decisions` and `actions` for them, with foreign keys checked before commit) | `action_id` is `UNIQUE` |
 | `fixes` | Branch, Tirion result, Judge checks, pull request link (migration 6) | One fix and one branch per incident (`UNIQUE`) |
 | `fix_steps` | Every Fixer and Judge external effect: worktree, Tirion run, Judge, commit, push, pull request, quality gate (migration 6) | Recorded `starting`, then `done` or `failed`; `(fix_id, step_key)` is `UNIQUE` |
 | `workflow_checkpoints`, `workflow_leases` | Latest checkpoint and owner of each incident's workflow (migration 4) | One row per incident |
@@ -56,6 +56,7 @@ Each piece of data has exactly **one** home. Omega knows where a workflow is; SQ
 | `decoy_keys` | Current and retired fake keys | Only one active at a time |
 | `trap_requests` | What trapped visitors sent the trap app, copied from `trap.jsonl`, with credentials redacted (by the trap and again on copy: credential headers, password-like query, form and JSON fields, decoy keys kept only as their key ID) | Never edited; its byte offset is saved in `log_cursor` in the same transaction; rows older than `NW_TRAP_RETENTION_HOURS` (24 by default) are deleted, with a `trap_requests_pruned` event (migration 9 dropped the no-delete trigger) |
 | `report_deliveries` | Each morning report delivery per night and channel (migration 8) | Recorded `starting`, then `sent` or `failed`; `(night_id, channel)` is `UNIQUE` |
+| `ssh_observations` | What the decoy SSH server saw per address: failed and successful logins (username, password hash only), commands (sanitised), sessions without a login attempt (migration 12) | Never edited; copied in the same transaction as the `ssh` cursor and the incidents; rows older than `ssh.retentionMs` (24 hours) are deleted, with an `ssh_observations_pruned` event |
 | `instance` | This database's random id, used in fix branch, worktree and Tirion session names (migration 11) | One row, created once, never changed |
 | `events` | Append-only history of everything above | Never updated or deleted |
 

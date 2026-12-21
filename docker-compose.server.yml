@@ -1,9 +1,15 @@
-# Public server override: `scripts/server-night.sh` uses it with docker-compose.yml and
-# docker-compose.night.yml. The base file publishes everything on 127.0.0.1 only; this file is the
-# only one that publishes ports on 0.0.0.0, and only Caddy's 80 and 443.
+# Public server override. `scripts/server-night.sh` uses it with docker-compose.yml and then
+# docker-compose.night.yml (in that order, so the night file can add the ssh-trap's loopback control
+# port after the port list below replaces the base one). With docker-compose.yml alone it runs the
+# same services with the agents in Docker:
+#   docker compose -f docker-compose.yml -f docker-compose.server.yml up -d
+# The base file publishes everything on 127.0.0.1 only; this file is the only one that publishes
+# ports on 0.0.0.0: Caddy's 80 and 443, and port 22 for the decoy SSH server. Move the real sshd off
+# the public interface first (reachable only over Tailscale), or the port 22 mapping fails to start.
+# The control APIs stay on the internal `control` network.
 
-# --- Public web: Caddy in front of the demo shop (the QuillPrint test copy) ---
 services:
+  # --- Public web: Caddy in front of the demo shop (the QuillPrint test copy) ---
   demo-shop:
     environment:
       # Ignore X-Visitor-Id, X-Address-Group and X-Forwarded-For from the internet. Only Caddy, on
@@ -47,10 +53,30 @@ services:
     depends_on:
       demo-shop:
         condition: service_healthy
+  # --- End of public web ---
+
+  # --- The SSH watch: port 22 on every IPv4 interface goes to the decoy SSH server ---
+  # It stays on its own `ssh` network and the `control` network; its control API is never published.
+  ssh-trap:
+    ports: !override
+      - "0.0.0.0:22:2222"
+    environment:
+      # The full default allowlist: Tailscale, loopback and the private ranges are never blocked.
+      NW_SSH_ALLOWLIST: ${NW_SSH_ALLOWLIST:-100.64.0.0/10,127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7,fe80::/10}
+      # Internet clients must arrive with their own address. In public mode the decoy warns (in its
+      # container log and, through the agents, in the night-shift log) when connections come from a
+      # private or Docker gateway address, which the allowlist above would silently ignore.
+      NW_PUBLIC_MODE: "true"
+  agents:
+    environment:
+      NW_SSH_ALLOWLIST: ${NW_SSH_ALLOWLIST:-100.64.0.0/10,127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7,fe80::/10}
+  # --- End of the SSH watch ---
 
 networks:
   # A fixed range, so the shop knows Caddy's address. Other containers get addresses from the upper
-  # half only, so nothing else can take Caddy's.
+  # half only, so nothing else can take Caddy's. The other networks (`ssh`, `trap`, `control` and
+  # the default one) keep ranges Docker picks from its pools; it never hands out a range in use, and
+  # on a fresh host they get 172.18.0.0/16 onwards, far from this one.
   shop:
     ipam:
       config:
@@ -62,4 +88,3 @@ volumes:
   caddy-data: {}
   caddy-config: {}
   caddy-logs: {}
-# --- End of public web ---

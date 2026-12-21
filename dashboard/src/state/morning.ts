@@ -61,6 +61,20 @@ export const morningSummarySchema = z.object({
   decoy_keys: z.object({ total: count, retired: count, active: count }),
   trap: z.object({ trapped_visitors: count, trap_events: count, logged_tries: count }),
   truth: z.object({ available: z.boolean(), waves: count }),
+  /** The SSH watch; missing in summaries written before it existed. */
+  ssh: z
+    .object({
+      attempts: count,
+      failed_logins: count,
+      intrusions: count,
+      intruders: count,
+      blocked_addresses: count,
+      lockdowns: count,
+      top_usernames: z.array(z.string().max(64)).max(20),
+      intruder_commands: z.array(z.string().max(200)).max(20),
+      top_addresses: z.array(z.string().max(64)).max(20),
+    })
+    .optional(),
 });
 
 export type MorningSummary = z.infer<typeof morningSummarySchema>;

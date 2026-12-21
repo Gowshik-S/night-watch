@@ -234,6 +234,13 @@ export const EVENT_MAP: Readonly<Record<string, EventSpec>> = {
     screen: "Activity line: the new decoy key did not reach the shop",
     handle: night.decoyKeyPushed,
   },
+  ssh_address_warning: {
+    source: "agents/src/sentinel/ssh.ts",
+    payload: "{ address: string, gateway: boolean, seen_at: string }",
+    screen:
+      "Activity line: in public mode the SSH decoy saw a private or Docker gateway address (it may miss attackers)",
+    handle: night.sshAddressWarning,
+  },
   visitor_trapped: {
     source: "agents/src/db/actions.ts",
     payload: "{ visitor: string (required), expires_at_ms: number (required) }",
@@ -324,6 +331,10 @@ export const AUDIT_KINDS: readonly string[] = [
   "fix_step_done",
   "fix_step_failed",
   "report_delivery_starting",
+  // The SSH watch: retention deletions and the ssh-trap's boot IDs (restarts put blocks back).
+  "ssh_observations_pruned",
+  "ssh_trap_boot_seen",
+  "ssh_trap_restarted",
 ];
 
 /** The spec for a kind, or undefined for a kind this dashboard does not know. */

@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { TrafficPattern } from "@night-watch/shared";
+import type { TruthPattern } from "@night-watch/shared";
 import { RateLimiter, RequestBudget, Semaphore, sleep } from "./limiter.js";
 import { MAX_REQUESTS_LIMIT, type TrafficOptions } from "./options.js";
 import { AddressPool, planWave, requestCount, type WavePlan } from "./patterns.js";
@@ -72,7 +72,7 @@ export function planRun(options: TrafficOptions): ScheduledWave[] {
   );
 }
 
-export function waveId(runId: string, index: number, pattern: TrafficPattern): string {
+export function waveId(runId: string, index: number, pattern: TruthPattern): string {
   return `${runId}-${String(index)}-${pattern}`;
 }
 

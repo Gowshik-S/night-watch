@@ -107,6 +107,8 @@ function traffic(
     {
       target: new URL(shop.publicUrl),
       pattern,
+      sshDrill: undefined,
+      sshTarget: { host: "127.0.0.1", port: 2222 },
       schedule: false,
       intensity,
       durationMs,

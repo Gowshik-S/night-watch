@@ -67,5 +67,5 @@ When the decoy key is used anywhere in the demo, the agents know for certain tha
 ## Watch out for
 
 - Never put a real key in a decoy. The decoy key must be useless everywhere.
-- Skip a fake SSH server: QuillPrint has no public SSH port, because access goes through Cloudflare Tunnel and Tailscale. Say that in the video.
+- QuillPrint has no public SSH port, because access goes through Cloudflare Tunnel and Tailscale. The decoy SSH server for a cloud server with a public port 22 came later, in [phase 12](12-phase-ssh-watch.md).
 - If time runs short, keep decoy detection and drop the fake app.

@@ -134,6 +134,32 @@ It is built only from the database's append-only `events` table, with addresses 
 secrets copied. It is append-only and crash-safe: it remembers the last event it wrote, so a
 restart never duplicates a line. It is shown at the top of the morning report and in the dashboard.
 
+## The SSH watch
+
+On a public cloud server, port 22 can be a decoy (`ssh-trap/`) while the real sshd is reachable only
+over Tailscale. The decoy looks like OpenSSH on an Ubuntu 24.04 web server: a stable host key, a
+few weak passwords that let bots "in", and a fake shell with an in-memory filesystem and canary
+secrets, where downloads time out and nothing is ever run, fetched or written. Night Watch reads its
+log, raises `ssh_guessing`, `ssh_intrusion` and `ssh_scan` incidents, and plain-code rules block the
+address at the decoy (60 minutes for an intruder, 30 for a guesser, longer for repeat offenders, up
+to 6 hours), kick its sessions, and lock the decoy down for 10 minutes when several intruders get in
+at once. Every block expires on its own; Tailscale, loopback and private addresses are never
+blocked.
+
+```bash
+docker compose up ssh-trap                         # decoy on 127.0.0.1:2222
+node traffic/dist/main.js --pattern ssh-intruder   # drill: log in and type a few commands
+# On the cloud server (real sshd moved to Tailscale first), agents on the host with the Fixer:
+NW_ENV_FILE=/etc/night-watch/server.env npm run server-night
+# or everything, agents included, in Docker:
+docker compose -f docker-compose.yml -f docker-compose.server.yml up -d
+```
+
+See [Running on a public server](#running-on-a-public-server) for the server setup and the check
+that the decoy sees real client addresses.
+
+Details, limits and the control API: [docs/12-phase-ssh-watch.md](docs/12-phase-ssh-watch.md).
+
 ## Try the pull-the-plug test yourself
 
 One command, no Docker and no API key:
@@ -212,18 +238,20 @@ NW_ENV_FILE=/etc/night-watch/server.env npm run server-night
 ```
 
 `scripts/server-night.sh` reads its settings only from `NW_ENV_FILE`, which must be outside the
-repository. It starts the demo shop, the trap and Caddy with `docker-compose.yml`,
-`docker-compose.night.yml` and `docker-compose.server.yml`, then runs the agents on the host with the
-Fixer on, like `npm run night`.
+repository. It starts the demo shop, the trap, Caddy and the decoy SSH server with
+`docker-compose.yml`, `docker-compose.server.yml` and `docker-compose.night.yml` (in that order),
+then runs the agents on the host with the Fixer on, like `npm run night`, reading the decoy's log
+from `runs/night/ssh-trap-logs`.
 
 **The server:**
 
 - **Real SSH only over Tailscale.** Bind `sshd` to the Tailscale interface (or firewall port 22 so
-  only the tailnet reaches it) and use key logins only. Ports 80 and 443 are the only ones the
-  internet needs; port 22 on the public address is left for the SSH trap when it is added.
-- **Firewall:** allow 22 (see above), 80 and 443 (TCP, and UDP 443 for HTTP/3). Everything else the
-  stack publishes (the shop on 8080, the limits API on 3100, the dashboard on 3003) is on
-  127.0.0.1 only. Look at the dashboard through an SSH tunnel over Tailscale.
+  only the tailnet reaches it) and use key logins only. Port 22 on the public address goes to the
+  decoy SSH server, so it must be free before the stack starts.
+- **Firewall:** allow 22 (the decoy), 80 and 443 (TCP, and UDP 443 for HTTP/3). Everything else the
+  stack publishes (the shop on 8080, the limits API on 3100, the decoy's control API on 3200, the
+  dashboard on 3003) is on 127.0.0.1 only. Look at the dashboard through an SSH tunnel over
+  Tailscale.
 - **DNS:** one `A` record for `NW_PUBLIC_HOST` pointing at the server, set to **DNS only** (no CDN
   proxy), so Caddy can get its certificate and sees real client addresses.
 - **Settings** in the env file (see [.env.example](.env.example)): `NW_PUBLIC_HOST`, a random
@@ -231,9 +259,11 @@ Fixer on, like `npm run night`.
 
 **What runs where:** `docker-compose.server.yml` adds a `caddy` service (the official `caddy:2`
 image, pinned) with automatic HTTPS, the HTTP to HTTPS redirect, HSTS, security headers, gzip, a
-6 MB request limit and JSON access logs in the `caddy-logs` volume. It is the only service published
-on `0.0.0.0`. Caddy proxies only to the public shop (`demo-shop-public:3000`); the limits API is
-never proxied and still needs its token. The base `docker-compose.yml` stays 127.0.0.1-only.
+6 MB request limit and JSON access logs in the `caddy-logs` volume. Caddy proxies only to the public
+shop (`demo-shop-public:3000`); the limits API is never proxied and still needs its token. The same
+file publishes the decoy SSH server on `0.0.0.0:22` with the full default allowlist (Tailscale,
+loopback and the private ranges). Caddy and the decoy are the only services published on
+`0.0.0.0`; the base `docker-compose.yml` stays 127.0.0.1-only.
 
 **Public mode** (`NW_PUBLIC_MODE=true`): the shop trusts no client header from the internet.
 `X-Visitor-Id` and `X-Address-Group` are ignored (Caddy also strips them), and only Caddy, on its
@@ -245,6 +275,17 @@ the request log, the agents or the reports. Caddy's own access log does keep add
 keep the client address on published ports (its default iptables mode); if the Caddy log shows only
 Docker gateway addresses, fix that before going live.
 
+**The decoy SSH server needs real client addresses too.** After deploying, connect to port 22 from
+a machine outside the server and check that the decoy's log shows that machine's public address
+(`tail runs/night/ssh-trap-logs/*.jsonl`, or the `ssh-trap-logs` volume when the agents run in
+Docker). This matters more than for Caddy: if Docker hands the decoy its gateway's private address
+instead (its userland proxy does this, for example for IPv6 connections), the private ranges on
+the allowlist would silently ignore every attacker. In public mode the decoy says so at start-up
+(`docker compose logs ssh-trap` names Docker's gateway), and every connection from a private or
+gateway address gets a `WARNING` line there and in the night-shift log, at most once per address per
+hour. Drills run on the server itself arrive from such addresses, so a warning right after a drill
+is expected; any other one means internet attackers are not being counted.
+
 **Real traffic and drills:** requests that arrive through Caddy are real visitors (people, search
 engines and the internet's constant background of scanners). Drills are the traffic generator run
 _on the server_ against `http://127.0.0.1:8080`: only requests from loopback or private addresses
@@ -255,7 +296,7 @@ drills and reports real traffic as it was seen.
 **Stopping everything:** Ctrl-C stops the agents. Then:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.night.yml -f docker-compose.server.yml down
+docker compose -f docker-compose.yml -f docker-compose.server.yml -f docker-compose.night.yml down
 ```
 
 The `shop` network gets a fixed subnet in this mode, so after running the plain `docker compose up`
@@ -290,13 +331,19 @@ on the same machine, run `docker compose down` first.
   redacted twice.
 - **Local only.** Every port is published on 127.0.0.1 only, the traffic generator refuses targets
   that are not loopback (unless given `--allow-remote`), and the dashboard has no write routes. The
-  one exception is Caddy's 80 and 443 in `docker-compose.server.yml`, for the public server.
+  exceptions are in `docker-compose.server.yml`, for the public server: Caddy's 80 and 443, and the
+  decoy SSH server's port 22. The decoy's control API is never published to the internet (internal
+  network, or 127.0.0.1 for the host agents), and SSH drills only go to loopback or private targets.
+- **The SSH decoy runs nothing.** Every command an intruder types is answered by a pure function
+  over an in-memory filesystem; passwords are logged only as a length and a salted hash, and
+  usernames and commands reach the models only as short, escaped, untrusted data.
 
 ## Honesty notes
 
 - **The attacks are planned drills** generated by our own traffic script (`traffic/`) against our
   own demo shop. No real site was attacked. On the public server, real visitors can also reach the
   shop; they are told it is a test copy of QuillPrint, and the logs keep only pseudonymous IDs for them.
+  There the SSH decoy also sees real internet bots; the morning report masks their addresses.
 - **The data is fake.** All addresses come from the documentation ranges (192.0.2.0/24,
   198.51.100.0/24, 203.0.113.0/24) and the shop's data is generated in memory.
 - **The demo shop's weak spots are intentional**: no failed-login lockout, no per-visitor limit on
@@ -332,9 +379,9 @@ on the same machine, run `docker compose down` first.
 
 | Command                                  | What it does                                                     |
 | ---------------------------------------- | ---------------------------------------------------------------- |
-| `docker compose up`                      | Builds and runs the demo shop, trap, agents and dashboard        |
+| `docker compose up`                      | Builds and runs the shop, trap, ssh-trap, agents and dashboard   |
 | `npm run night`                          | Shop and trap in Docker, agents on the host with the Fixer on    |
-| `npm run server-night`                   | Like `night`, on a public server with Caddy and public mode      |
+| `npm run server-night`                   | Like `night`, on a public server with Caddy and the SSH decoy    |
 | `npm run demo:pull-the-plug`             | The crash test: kill the agents mid-incident, then resume        |
 | `npm run report -- [--night YYYY-MM-DD]` | Writes the morning report (agents on the host)                   |
 | `npm run night-log -- [--night <id>]`    | Rewrites the night-shift log from the events table               |
@@ -353,6 +400,7 @@ on the same machine, run `docker compose down` first.
 | `demo-shop/` | A QuillPrint test copy (fake data) the agents guard    |
 | `caddy/`     | The Caddyfile for the public server                    |
 | `trap/`      | The fake admin app, in its own locked-down container   |
+| `ssh-trap/`  | The decoy SSH server and its block and lockdown API    |
 | `traffic/`   | Rush, bot flood, scanner and password-guessing traffic |
 | `dashboard/` | The live, read-only view of the agents working         |
 | `shared/`    | Code used by more than one workspace                   |
@@ -362,7 +410,8 @@ The plan, phase by phase, is in [docs/](docs/README.md): [overview](docs/00-over
 [demo world](docs/02-phase-demo-world.md), [crash safety](docs/04-phase-crash-safety.md),
 [trap](docs/05-phase-trap.md), [Fixer and Judge](docs/06-phase-fixer-judge.md),
 [morning report](docs/07-phase-reporter.md), [dashboard](docs/08-phase-dashboard.md),
-[night runs](docs/09-phase-night-runs.md), [data model](docs/data-model.md) and
+[night runs](docs/09-phase-night-runs.md), [SSH watch](docs/12-phase-ssh-watch.md),
+[data model](docs/data-model.md) and
 [tech stack](docs/tech-stack.md).
 
 ## License

@@ -5,6 +5,7 @@ import { pendingIncidents, setIncidentStatus } from "./db/incidents.js";
 import type { DecoyKeyRotator } from "./responder/decoy-rotator.js";
 import type { Responder } from "./responder/responder.js";
 import type { PollResult, Sentinel } from "./sentinel/sentinel.js";
+import type { SshSentinel } from "./sentinel/ssh.js";
 import type { TrapReader } from "./sentinel/trap-reader.js";
 import type { IncidentRunResult } from "./workflow/runner.js";
 import { errorMessage as message, pause, silentLogger, type Logger } from "./log.js";
@@ -31,6 +32,8 @@ export interface NightWatchDeps {
   readonly trapReader?: TrapReader | undefined;
   /** Phase 5: keeps the demo shop serving the current decoy key (also after it restarts). */
   readonly decoyKeys?: DecoyKeyRotator | undefined;
+  /** The SSH watch: reads the ssh-trap log on every tick. */
+  readonly sshSentinel?: SshSentinel | undefined;
 }
 
 export interface TickResult {
@@ -79,6 +82,13 @@ export class NightWatch {
         reapplied: sync.reapplied.length,
         lost: sync.lost.length,
       });
+    const ssh = await this.deps.responder.syncSsh();
+    if (ssh?.restarted === true)
+      this.logger.info("ssh-trap restarted", {
+        boot_id: ssh.bootId,
+        reapplied: ssh.reapplied.length,
+        lost: ssh.lost.length,
+      });
     const settled = await this.deps.responder.reconcile();
     if (settled.length > 0) this.logger.info("reconciled actions", { count: settled.length });
     if (await this.deps.decoyKeys?.sync()) this.logger.info("decoy key pushed to the demo shop");
@@ -94,6 +104,9 @@ export class NightWatch {
         opened: poll.opened,
         lost_track: poll.lostTrack,
       });
+    const ssh = this.deps.sshSentinel?.poll();
+    if (ssh !== undefined && (ssh.opened.length > 0 || ssh.badLines > 0))
+      this.logger.info("ssh sentinel", { lines: ssh.lines, bad: ssh.badLines, opened: ssh.opened });
     const trap = this.deps.trapReader?.poll();
     if (trap !== undefined && trap.lines + trap.badLines > 0)
       this.logger.info("trap log", { lines: trap.lines, bad: trap.badLines });

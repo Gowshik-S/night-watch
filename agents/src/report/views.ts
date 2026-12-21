@@ -1,4 +1,4 @@
-import { isBlocking } from "@night-watch/shared";
+import { isSshLimit, type ActionKind } from "@night-watch/shared";
 import type { ActionRecord } from "../db/actions.js";
 import type { Decision } from "../db/decisions.js";
 import type { Incident } from "../db/incidents.js";
@@ -25,10 +25,15 @@ export function incidentViews(records: NightRecords): IncidentView[] {
   });
 }
 
-/** Limits that really reached the demo shop (applied, possibly expired since). */
+/** Kinds that limit someone: in the demo shop, or at the decoy SSH server. */
+export function isLimit(kind: ActionKind): boolean {
+  return kind === "slow_down" || kind === "trap" || isSshLimit(kind);
+}
+
+/** Limits that really reached the demo shop or the ssh-trap (applied, possibly expired since). */
 export function appliedLimits(view: IncidentView): ActionRecord[] {
   return view.actions.filter(
-    (a) => isBlocking(a.kind) && (a.status === "done" || a.status === "expired"),
+    (a) => isLimit(a.kind) && (a.status === "done" || a.status === "expired"),
   );
 }
 

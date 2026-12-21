@@ -20,6 +20,57 @@ describe("actions that change the shop", () => {
   });
 });
 
+describe("the SSH watch on the screen", () => {
+  it("counts SSH incidents, intrusions, blocks and lockdowns", () => {
+    const state = replay([
+      ev(1, "incident_opened", { triggers: ["ssh_intrusion"], subject_kind: "address" }),
+      ev(
+        2,
+        "incident_opened",
+        { triggers: ["ssh_guessing"], subject_kind: "address" },
+        { incidentId: 2 },
+      ),
+      ev(
+        3,
+        "action_done",
+        { kind: "ssh_block", target: "203.0.113.9", status: "done" },
+        { actionId: "b" },
+      ),
+      ev(
+        4,
+        "action_done",
+        { kind: "ssh_lockdown", target: "*", status: "done" },
+        { actionId: "l" },
+      ),
+      ev(5, "ssh_trap_restarted", { boot_id: "x" }),
+    ]);
+    expect(state.counters).toMatchObject({
+      incidents: 2,
+      sshIncidents: 2,
+      sshIntrusions: 1,
+      sshBlocks: 1,
+      sshLockdowns: 1,
+      actionsApplied: 0,
+    });
+    const texts = state.activity.map((a) => a.text);
+    expect(texts).toContain("Responder applied: SSH lockdown on *");
+    expect(texts).toContain("Responder applied: SSH block on 203.0.113.x");
+  });
+
+  it("shows the decoy's warning about private and Docker gateway addresses", () => {
+    const state = replay([
+      ev(1, "ssh_address_warning", { address: "172.18.0.1", gateway: true }, { incidentId: null }),
+      ev(2, "ssh_address_warning", { address: "10.0.0.5", gateway: false }, { incidentId: null }),
+      ev(3, "ssh_address_warning", {}, { incidentId: null }),
+    ]);
+    expect(state.activity.map((a) => a.text)).toEqual([
+      "Warning: the SSH decoy saw a connection from Docker's gateway 172.18.0.x instead of the client's own address; the allowlist ignores it, so attackers arriving this way would go unseen",
+      "Warning: the SSH decoy saw a connection from the private address 10.0.0.x; the allowlist ignores it, so attackers arriving this way would go unseen",
+      "Warning: the SSH decoy saw a connection from the private address; the allowlist ignores it, so attackers arriving this way would go unseen",
+    ]);
+  });
+});
+
 describe("reduce: replay determinism", () => {
   const events = nightStory();
 

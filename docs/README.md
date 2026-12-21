@@ -22,6 +22,7 @@ These are plans only. The project's code, agents and SonarQube project must be c
 | [09-phase-night-runs.md](09-phase-night-runs.md) | Phase 9: practice run and the official 6-hour run |
 | [10-phase-key-keeper.md](10-phase-key-keeper.md) | Phase 10 (stretch): staged key rotation |
 | [11-phase-submission.md](11-phase-submission.md) | Phase 11: README, demo video, submission |
+| [12-phase-ssh-watch.md](12-phase-ssh-watch.md) | Phase 12: decoy SSH server, detection and expiring blocks |
 | [decisions.md](decisions.md) | Open decisions and the decision log |
 
 Each phase file has the same parts: goal, what to build, steps, done when, a starter prompt for Tirion, and what to watch out for.

@@ -1,5 +1,5 @@
 # One multi-stage image definition; each service is its own target:
-#   docker build --target demo-shop .   (or trap, agents, dashboard)
+#   docker build --target demo-shop .   (or trap, ssh-trap, agents, dashboard)
 
 FROM node:22-alpine AS base
 WORKDIR /app
@@ -13,6 +13,7 @@ COPY demo-shop/package.json demo-shop/
 COPY trap/package.json trap/
 COPY traffic/package.json traffic/
 COPY dashboard/package.json dashboard/
+COPY ssh-trap/package.json ssh-trap/
 
 FROM manifests AS deps
 RUN npm ci --ignore-scripts --no-audit --no-fund
@@ -25,6 +26,7 @@ COPY demo-shop/ demo-shop/
 COPY trap/ trap/
 COPY traffic/ traffic/
 COPY dashboard/ dashboard/
+COPY ssh-trap/ ssh-trap/
 RUN npm run build
 
 FROM manifests AS prod-deps
@@ -35,7 +37,10 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 FROM base AS runtime
 ENV NODE_ENV=production
 RUN mkdir -p /var/lib/night-watch /var/log/night-watch /var/log/night-watch-trap \
-  && chown node:node /var/lib/night-watch /var/log/night-watch /var/log/night-watch-trap
+    /var/lib/night-watch-ssh /var/log/night-watch-ssh \
+  && chown node:node /var/lib/night-watch /var/log/night-watch /var/log/night-watch-trap \
+    /var/lib/night-watch-ssh /var/log/night-watch-ssh \
+  && chmod 700 /var/lib/night-watch-ssh
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./
 COPY --from=build /app/shared/package.json shared/
@@ -58,6 +63,19 @@ COPY --from=build /app/trap/dist trap/dist
 ENV PORT=3001
 EXPOSE 3001
 CMD ["node", "trap/dist/main.js"]
+
+# The decoy SSH server. Its ssh2 dependency runs in pure JavaScript (install scripts are skipped,
+# so the optional native speed-ups are never built). Host keys and blocks live in
+# /var/lib/night-watch-ssh, its log in /var/log/night-watch-ssh.
+FROM runtime AS ssh-trap
+COPY --from=build /app/ssh-trap/package.json ssh-trap/
+COPY --from=build /app/ssh-trap/dist ssh-trap/dist
+ENV PORT=3200 NW_SSH_TRAP_PORT=2222 NW_SSH_TRAP_HOST=0.0.0.0 \
+  NW_SSH_TRAP_KEY_DIR=/var/lib/night-watch-ssh/keys \
+  NW_SSH_TRAP_STATE_DIR=/var/lib/night-watch-ssh/state \
+  NW_SSH_TRAP_LOG_DIR=/var/log/night-watch-ssh
+EXPOSE 2222
+CMD ["node", "ssh-trap/dist/main.js"]
 
 FROM runtime AS agents
 COPY --from=build /app/agents/package.json agents/

@@ -113,7 +113,7 @@ describe.skipIf(!hasDockerCompose())("docker compose config", () => {
     for (const [name, ip] of published(base)) expect(ip, name).toBe("127.0.0.1");
   });
 
-  it("is valid with the server override: only caddy on 0.0.0.0, on the shop network only", () => {
+  it("is valid with the server override: only caddy and the ssh decoy's port 22 on 0.0.0.0", () => {
     const config = composeConfig(["docker-compose.yml", "docker-compose.server.yml"]);
     const caddy = config.services.caddy;
     expect(caddy?.ports?.map((port) => [port.host_ip, port.target])).toEqual([
@@ -124,18 +124,38 @@ describe.skipIf(!hasDockerCompose())("docker compose config", () => {
     expect(Object.keys(caddy?.networks ?? {})).toEqual(["shop"]);
     expect(caddy?.networks?.shop?.ipv4_address).toBe(CADDY_IP);
     expect(caddy?.environment?.NW_PUBLIC_HOST).toBe("shop.gowshik.in");
-    for (const [name, ip] of published(config).filter(([name]) => name !== "caddy"))
+    const sshTrap = config.services["ssh-trap"];
+    expect(sshTrap?.ports?.map((port) => [port.host_ip, port.published, port.target])).toEqual([
+      ["0.0.0.0", "22", 2222],
+    ]);
+    expect(sshTrap?.environment?.NW_PUBLIC_MODE).toBe("true");
+    for (const [name, ip] of published(config).filter(
+      ([name]) => name !== "caddy" && name !== "ssh-trap",
+    ))
       expect(ip, name).toBe("127.0.0.1");
     expect(config.services["demo-shop"]?.environment?.NW_PUBLIC_MODE).toBe("true");
   });
 
-  it("stays valid with the night override the server script adds", () => {
-    const config = composeConfig([
-      "docker-compose.yml",
-      "docker-compose.night.yml",
-      "docker-compose.server.yml",
+  it("stays valid with the night override, in the server script's order", () => {
+    const files = ["docker-compose.yml", "docker-compose.server.yml", "docker-compose.night.yml"];
+    expect(read("scripts/server-night.sh")).toContain(
+      `COMPOSE=(docker compose ${files.map((file) => `-f ${file}`).join(" ")})`,
+    );
+    const config = composeConfig(files);
+    // Port 22 for the decoy, and its control API on loopback for the host agents.
+    expect(
+      config.services["ssh-trap"]?.ports?.map((port) => [
+        port.host_ip,
+        port.published,
+        port.target,
+      ]),
+    ).toEqual([
+      ["0.0.0.0", "22", 2222],
+      ["127.0.0.1", "3200", 3200],
     ]);
-    for (const [name, ip] of published(config).filter(([name]) => name !== "caddy"))
+    for (const [name, ip] of published(config).filter(
+      ([name]) => name !== "caddy" && name !== "ssh-trap",
+    ))
       expect(ip, name).toBe("127.0.0.1");
   });
 });

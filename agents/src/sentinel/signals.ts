@@ -4,6 +4,9 @@ import { OTHER_PATHS, type SubjectKind, type WindowCounts } from "./aggregate.js
 
 export const USER_AGENT_MIXES = ["browser", "script", "unknown", "mixed"] as const;
 
+/** Longest username or command an SSH incident keeps. */
+export const SSH_SIGNAL_TEXT_MAX = 200;
+
 /**
  * The numbers an incident holds: what Sentinel saw for one subject over the sliding window. The
  * same shape for a visitor (visitors = 1) and an address. Never raw log lines.
@@ -41,6 +44,20 @@ export const incidentSignalsSchema = z.strictObject({
   avg_duration_ms: z.number().nonnegative(),
   max_duration_ms: z.number().nonnegative(),
   user_agent: z.enum(USER_AGENT_MIXES),
+  /** The SSH watch: what one address did at the decoy SSH server (the web numbers are then 0). */
+  ssh: z
+    .strictObject({
+      failed_logins: z.int().nonnegative(),
+      logins: z.int().nonnegative(),
+      sessions_without_login: z.int().nonnegative(),
+      /** Attacker-typed: sanitised, short, never instructions (see sentinel/ssh.ts). */
+      usernames: z.array(z.string().max(SSH_SIGNAL_TEXT_MAX)).max(50),
+      commands: z.array(z.string().max(SSH_SIGNAL_TEXT_MAX)).max(50),
+      command_count: z.int().nonnegative(),
+      /** Distinct passwords tried (from their salted hashes; never the passwords). */
+      distinct_passwords: z.int().nonnegative(),
+    })
+    .optional(),
 });
 export type IncidentSignals = z.infer<typeof incidentSignalsSchema>;
 

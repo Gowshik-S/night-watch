@@ -1,4 +1,4 @@
-import { internalTokenProblem } from "@night-watch/shared";
+import { AddressRanges, internalTokenProblem } from "@night-watch/shared";
 import { z } from "zod";
 import { CLAUDE_CODE_VENDOR, findClaudeBinary, type ClaudeLookup } from "../models/claude-cli.js";
 
@@ -42,6 +42,8 @@ const envSchema = z.object({
   NW_TRAP_LOG_DIR: z.string().optional(),
   NW_TRAP_RETENTION_HOURS: intFrom(24, 1, 24 * 30),
   NW_DRAIN_GRACE_MS: intFrom(20_000, 0, 600_000),
+  NW_SSH_TRAP_LOG_DIR: z.string().optional(),
+  NW_SSH_TRAP_INTERNAL_URL: z.url({ protocol: /^https?$/ }).optional(),
   NW_TEST_CRASH_POINT: z
     .enum(["sentinel_before_cursor_save", "responder_after_shop_put"])
     .optional(),
@@ -103,6 +105,12 @@ export interface AgentsConfig {
   readonly drainGraceMs: number;
   /** Test only: where the process kills itself (refused in production). */
   readonly testCrashPoint: CrashPoint | undefined;
+  /** The SSH watch: the decoy's log folder (read-only); undefined turns the SSH watch off. */
+  readonly sshLogDir: string | undefined;
+  /** The ssh-trap's control API; undefined: blocks are recorded but can't be applied. */
+  readonly sshTrapUrl: string | undefined;
+  /** Addresses never blocked or counted (NW_SSH_ALLOWLIST; default Tailscale, loopback, private). */
+  readonly sshAllowlist: AddressRanges;
 }
 
 export type ModelBackend = "api" | "claude-code";
@@ -194,5 +202,8 @@ export function readAgentsConfig(
     trapRetentionHours: parsed.NW_TRAP_RETENTION_HOURS,
     drainGraceMs: parsed.NW_DRAIN_GRACE_MS,
     testCrashPoint: parsed.NW_TEST_CRASH_POINT,
+    sshLogDir: parsed.NW_SSH_TRAP_LOG_DIR,
+    sshTrapUrl: parsed.NW_SSH_TRAP_INTERNAL_URL,
+    sshAllowlist: AddressRanges.sshAllowlist(env),
   };
 }

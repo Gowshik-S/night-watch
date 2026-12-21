@@ -6,7 +6,7 @@ import {
   type Proposal,
 } from "@night-watch/shared";
 import type { PolicyThresholds } from "../config/thresholds.js";
-import type { AnalystIncident } from "../analyst/analyst.js";
+import { modelSignals, type AnalystIncident } from "../analyst/analyst.js";
 import { UNTRUSTED_DATA_RULE, wrapUntrusted } from "../models/untrusted.js";
 
 export const COMMANDER_ID = "commander";
@@ -19,9 +19,12 @@ Analyst's verdict, and pick exactly ONE action:
 - request_fix: ask for a code fix; only when the attack shows a real weak spot (password guessing, or a
   flood on an endpoint with no limit of its own).
 - escalate: leave it for the human in the morning report.
+- block: block the address at the decoy SSH server (and end its sessions); it expires on its own. Only for
+  incidents from the decoy SSH server (subject ssh_address).
 
 Plain-code rules check your choice afterwards: an unclear verdict never blocks anyone, a real rush is
-never blocked, and shared addresses with normal browsing are never trapped. Pick the mildest action that
+never blocked, shared addresses with normal browsing are never trapped, and the SSH rules fix how long a
+block lasts and never block an allowlisted address. Pick the mildest action that
 protects the shop. duration_seconds is how long a slow_down or trap lasts (0 for other actions). reason:
 one or two plain sentences for a morning report.
 
@@ -51,9 +54,9 @@ export function commanderInput(
   policy: PolicyThresholds,
 ): string {
   return wrapUntrusted("Pick one action for this incident.", {
-    subject: incident.subjectKind,
+    subject: incident.signals.ssh === undefined ? incident.subjectKind : "ssh_address",
     flagged_for: incident.triggers,
-    signals: incident.signals,
+    signals: modelSignals(incident.signals),
     analysis,
     allowed_actions: COMMANDER_ACTIONS,
     duration_seconds: { min: policy.minDurationSeconds, max: policy.maxDurationSeconds },
@@ -61,8 +64,18 @@ export function commanderInput(
 }
 
 /** A deterministic proposal from the verdict, used whenever the model can't be. */
-export function ruleBasedProposal(analysis: Analysis, policy: PolicyThresholds): Proposal {
+export function ruleBasedProposal(
+  analysis: Analysis,
+  policy: PolicyThresholds,
+  ssh = false,
+): Proposal {
   const brief = policy.minDurationSeconds;
+  if (ssh && analysis.verdict === "attack" && analysis.attack_type !== "scan")
+    return {
+      action: "block",
+      duration_seconds: policy.maxDurationSeconds,
+      reason: "Rules: an attack on the decoy SSH server; block the address for a while.",
+    };
   if (analysis.verdict === "real_rush")
     return {
       action: "watch",

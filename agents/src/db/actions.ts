@@ -1,4 +1,4 @@
-import { COMMANDER_ACTIONS, type CommanderAction, type LimitKind } from "@night-watch/shared";
+import { ACTION_KINDS, type ActionKind, type LimitKind } from "@night-watch/shared";
 import { z } from "zod";
 import { inTransaction, type Db } from "./database.js";
 import { appendEvent, type EventType, type NewEvent } from "./events.js";
@@ -23,7 +23,7 @@ export interface NewAction {
   readonly actionId: string;
   readonly decisionId: number;
   readonly incidentId: number;
-  readonly kind: CommanderAction;
+  readonly kind: ActionKind;
   readonly target: string;
   readonly status: NewActionStatus;
   readonly expiresAtMs: number | null;
@@ -41,7 +41,7 @@ const actionRow = z.object({
   action_id: z.string(),
   decision_id: z.number(),
   incident_id: z.number(),
-  kind: z.enum(COMMANDER_ACTIONS),
+  kind: z.enum(ACTION_KINDS),
   target: z.string(),
   status: z.enum(ACTION_STATUSES),
   expires_at_ms: z.number().nullable(),

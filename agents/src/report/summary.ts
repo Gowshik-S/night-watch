@@ -4,6 +4,7 @@ import { findMistakes, type MistakeReport } from "./mistakes.js";
 import { clock, zonedDateTime } from "./night.js";
 import { maskAddresses, preview, safeText } from "./privacy.js";
 import type { NightRecords } from "./records.js";
+import { isSshSubject } from "../sentinel/ssh.js";
 import {
   crashAndResume,
   needsYou,
@@ -12,6 +13,7 @@ import {
   type NeedsYou,
   type NightCosts,
 } from "./sections.js";
+import { sshSummary, type SshSummary } from "./ssh-section.js";
 import { truthForWindow, type TruthData } from "./truth.js";
 import {
   appliedLimits,
@@ -86,10 +88,13 @@ export interface NightSummary {
     readonly previews: readonly string[];
   };
   readonly truth: { readonly available: boolean; readonly waves: number };
+  /** The SSH watch (docs/12-phase-ssh-watch.md). */
+  readonly ssh: SshSummary;
 }
 
 function subjectLabel(view: IncidentView): string {
   const { incident } = view;
+  if (isSshSubject(incident.subject)) return `ssh/${preview(maskAddresses(incident.address), 40)}`;
   return incident.subjectKind === "address"
     ? maskAddresses(preview(incident.subject, 40))
     : preview(incident.subject, 24);
@@ -102,6 +107,10 @@ function result(view: IncidentView, records: NightRecords, nowMs: number): strin
   const failed = view.actions.filter((a) => a.status === "failed");
   if (limits.length > 0) {
     const seconds = longestLimitSeconds(view, limits, records.events, nowMs);
+    if (latest.finalAction === "block") {
+      const lockdown = limits.some((a) => a.kind === "ssh_lockdown") ? ", with a lockdown" : "";
+      return `address blocked at the SSH decoy for up to ${String(seconds)} s${lockdown}`;
+    }
     const what = latest.finalAction === "trap" ? "trapped" : "slowed down";
     const visitors = new Set(limits.map((a) => a.target)).size;
     return `${String(visitors)} visitor(s) ${what} for up to ${String(seconds)} s${failed.length > 0 ? `, ${String(failed.length)} failed` : ""}`;
@@ -113,6 +122,7 @@ function result(view: IncidentView, records: NightRecords, nowMs: number): strin
     request_fix: "fix requested from Tirion",
     slow_down: "limit not applied",
     trap: "trap not applied",
+    block: "block not applied",
   };
   return byAction[latest.finalAction] ?? latest.finalAction;
 }
@@ -241,5 +251,6 @@ export function buildNightSummary(
     decoy_keys: decoyKeys(records),
     trap: trap(records, views),
     truth: { available: truth !== undefined, waves: truth?.waves.length ?? 0 },
+    ssh: sshSummary(records.sshObservations, records.actions),
   };
 }

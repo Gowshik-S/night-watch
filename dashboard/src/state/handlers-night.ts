@@ -101,6 +101,20 @@ export function workflowResumeRefused(state: DashboardState, event: WireEvent): 
 
 // ---- Trap and decoys ------------------------------------------------------------------------
 
+/** Public mode: the ssh decoy saw a private or Docker gateway address and may miss attackers. */
+export function sshAddressWarning(state: DashboardState, event: WireEvent): Handled {
+  const address = text(event.data, "address");
+  const where = address === null ? "" : ` ${maskText(address)}`;
+  const from =
+    bool(event.data, "gateway") === true
+      ? `Docker's gateway${where} instead of the client's own address`
+      : `the private address${where}`;
+  return done(
+    state,
+    `Warning: the SSH decoy saw a connection from ${from}; the allowlist ignores it, so attackers arriving this way would go unseen`,
+  );
+}
+
 /** Sentinel appends one per visitor per batch of log lines, with that batch's counts. */
 export function decoyHit(state: DashboardState, event: WireEvent): Handled {
   const visitor = text(event.data, "visitor");

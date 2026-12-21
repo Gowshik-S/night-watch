@@ -37,6 +37,8 @@ describe("options", () => {
       concurrency: 10,
       truthDir: DEFAULT_TRUTH_DIR,
       allowRemote: false,
+      sshDrill: undefined,
+      sshTarget: { host: "127.0.0.1", port: 2222 },
     });
     expect(options.target.href).toBe(`${DEFAULT_TARGET}/`);
     expect(DEFAULT_TARGET).toBe("http://127.0.0.1:8080");
@@ -90,6 +92,23 @@ describe("options", () => {
 
   it("asks for help", () => {
     expect(parseOptions(["--help"], {}).kind).toBe("help");
+  });
+
+  it("reads SSH drills and their target, loopback or private only", () => {
+    expect(run(["--pattern", "ssh-intruder", "--ssh-target", "10.0.0.5:22"])).toMatchObject({
+      pattern: undefined,
+      sshDrill: "ssh-intruder",
+      sshTarget: { host: "10.0.0.5", port: 22 },
+    });
+    expect(run(["--pattern", "ssh-guessing", "--ssh-target", "[::1]:2222"]).sshTarget).toEqual({
+      host: "::1",
+      port: 2222,
+    });
+    expect(error(["--pattern", "ssh-guessing", "--ssh-target", "203.0.113.9:22"])).toMatch(
+      /only go to loopback or private/,
+    );
+    expect(error(["--pattern", "ssh-guessing", "--ssh-target", "localhost:22"])).toMatch(/ip:port/);
+    expect(error(["--pattern", "ssh-guessing", "--ssh-target", "127.0.0.1:0"])).toMatch(/ip:port/);
   });
 
   it("needs exactly one of --pattern or --schedule", () => {

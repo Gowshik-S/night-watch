@@ -109,6 +109,23 @@ const ATTACK_WORDS: Readonly<Record<string, string>> = {
   other: "other attack",
 };
 
+/** An SSH incident's line: counts only, never what the attacker typed. */
+function sshMoment(
+  triggers: ReadonlySet<string>,
+  signals: Readonly<Record<string, unknown>>,
+): string | undefined {
+  const raw = signals.ssh;
+  const ssh = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
+  const commands = num(ssh, "command_count") ?? 0;
+  if (triggers.has("ssh_intrusion"))
+    return `someone logged in to the ssh decoy, ${count(commands, "command", "commands")} typed`;
+  if (triggers.has("ssh_guessing"))
+    return `ssh password guessing, ${count(num(ssh, "failed_logins") ?? 0, "failed login", "failed logins")}`;
+  if (triggers.has("ssh_scan"))
+    return `ssh scan, ${count(num(ssh, "sessions_without_login") ?? 0, "connection", "connections")} without a login`;
+  return undefined;
+}
+
 function incidentOpened(e: ShiftEvent): Moment {
   const triggers = new Set(
     e.incident?.triggers ??
@@ -122,6 +139,8 @@ function incidentOpened(e: ShiftEvent): Moment {
   const perSecond = rps === null ? "" : `, ${rate(rps)} req/s`;
   const decoyHits = num(s, "decoy_hits");
   const failed = num(s, "failed_logins");
+  const ssh = sshMoment(triggers, s);
+  if (ssh !== undefined) return ["sentinel", ssh];
   if (triggers.has("decoy_key_used")) return ["sentinel", `fake decoy key used by ${from}`];
   if (triggers.has("decoy_hits"))
     return [
@@ -162,6 +181,8 @@ function actionWords(action: string, targets: number | null, seconds: number | n
       return "ask tirion to fix the weak spot";
     case "escalate":
       return "hand it to a person";
+    case "block":
+      return `block the address at the ssh decoy${lasting}`;
     default:
       return plainText(action, 30);
   }
@@ -196,14 +217,26 @@ function actionDone(e: ShiftEvent): Moment[] {
   if (kind === "slow_down") return [["responder", `slowed ${shortTarget(target)}${lasting(e)}`]];
   if (kind === "trap")
     return [["responder", `sent ${shortTarget(target)} to the trap${lasting(e)}`]];
+  if (kind === "ssh_block")
+    return [
+      ["responder", `kicked out and blocked ${shortTarget(target)} at the ssh decoy${lasting(e)}`],
+    ];
+  if (kind === "ssh_lockdown") return [["responder", `locked the ssh decoy down${lasting(e)}`]];
   return [];
 }
+
+const FAILED_VERBS: Readonly<Record<string, string>> = {
+  slow_down: "slow down",
+  trap: "trap",
+  ssh_block: "block",
+};
 
 function actionFailed(e: ShiftEvent): Moment[] {
   const target = str(e.data, "target");
   const kind = str(e.data, "kind");
-  if (target === null || (kind !== "slow_down" && kind !== "trap")) return [];
-  const verb = kind === "trap" ? "trap" : "slow down";
+  if (kind === "ssh_lockdown") return [["responder", "could not lock the ssh decoy down"]];
+  if (target === null || kind === null || !Object.hasOwn(FAILED_VERBS, kind)) return [];
+  const verb = FAILED_VERBS[kind] ?? kind;
   return [["responder", `could not ${verb} ${shortTarget(target)}, limit not applied`]];
 }
 
@@ -213,6 +246,8 @@ function actionExpired(e: ShiftEvent): Moment[] {
   const kind = str(e.data, "kind");
   if (kind === "trap") return [["responder", `${shortTarget(target)} let out of the trap`]];
   if (kind === "slow_down") return [["responder", `limit on ${shortTarget(target)} expired`]];
+  if (kind === "ssh_block") return [["responder", `ssh block on ${shortTarget(target)} expired`]];
+  if (kind === "ssh_lockdown") return [["responder", "ssh decoy lockdown ended"]];
   return [];
 }
 
@@ -315,6 +350,19 @@ function reportDelivered(e: ShiftEvent): Moment {
   ];
 }
 
+/** Public mode: the ssh decoy saw a private or Docker gateway address, so it may miss attackers. */
+function sshAddressWarning(e: ShiftEvent): Moment {
+  const address = shortTarget(str(e.data, "address") ?? "?");
+  const from =
+    e.data.gateway === true
+      ? `docker's gateway ${address}, not the client's own address`
+      : `the private address ${address}`;
+  return [
+    "sentinel",
+    `WARNING: ssh decoy connection from ${from}; the allowlist ignores it, so attackers arriving this way go unseen (fine only for drills on the server)`,
+  ];
+}
+
 const one = (moment: (e: ShiftEvent) => Moment) => (e: ShiftEvent) => [moment(e)];
 
 /** What each meaningful event says. Events not listed (audit trail, counters) get no line. */
@@ -351,6 +399,7 @@ const MOMENTS: Readonly<Record<string, (e: ShiftEvent) => readonly Moment[]>> = 
   sonar_gate: one(sonarGate),
   fix_failed: one(fixFailed),
   report_written: one(() => ["report", "morning report written"]),
+  ssh_address_warning: one(sshAddressWarning),
   report_delivered: one(reportDelivered),
 };
 

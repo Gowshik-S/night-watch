@@ -10,6 +10,10 @@ export const TRIGGERS = [
   "decoy_hits",
   "many_errors",
   "decoy_key_used",
+  // The SSH watch: failed logins, a successful login, connections that never try to log in.
+  "ssh_guessing",
+  "ssh_intrusion",
+  "ssh_scan",
 ] as const;
 export type Trigger = (typeof TRIGGERS)[number];
 

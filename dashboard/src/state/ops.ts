@@ -44,6 +44,10 @@ export const ZERO_COUNTERS: NightCounters = {
   crashes: 0,
   resumes: 0,
   reportsWritten: 0,
+  sshIncidents: 0,
+  sshIntrusions: 0,
+  sshBlocks: 0,
+  sshLockdowns: 0,
 };
 
 export function initialState(): DashboardState {

@@ -1,6 +1,9 @@
-import type { Analysis } from "@night-watch/shared";
+import type { AddressRanges, Analysis } from "@night-watch/shared";
 import { applyPolicy } from "../commander/policy.js";
-import type { PolicyThresholds } from "../config/thresholds.js";
+import type { SshPolicyContext } from "../commander/ssh-policy.js";
+import type { PolicyThresholds, SshThresholds } from "../config/thresholds.js";
+import { sshHistory } from "../db/ssh-history.js";
+import { isSshSubject } from "../sentinel/ssh.js";
 import { inTransaction, type Db } from "../db/database.js";
 import {
   decisionKey,
@@ -21,6 +24,8 @@ export interface StepDeps {
   readonly responder: Responder;
   readonly policy: PolicyThresholds;
   readonly now: () => number;
+  /** The SSH watch: its thresholds and the addresses never blocked (NW_SSH_ALLOWLIST). */
+  readonly ssh?: { readonly thresholds: SshThresholds; readonly allowlist: AddressRanges };
 }
 
 /** The analyse step's result, carried in the workflow state (and its checkpoints). */
@@ -55,7 +60,14 @@ export async function decideStep(deps: StepDeps, analysed: Analysed): Promise<De
   if (existing !== undefined) return existing;
   const incident = requireIncident(deps.db, analysed.incident_id);
   const proposal = await deps.advisors.propose(incident.id, incident, analysed.analysis);
-  const final = applyPolicy(incident, analysed.analysis, proposal.value, deps.policy);
+  const ssh: SshPolicyContext | undefined =
+    deps.ssh !== undefined && isSshSubject(incident.subject)
+      ? {
+          ...deps.ssh,
+          history: sshHistory(deps.db, incident, deps.ssh.thresholds, deps.now()),
+        }
+      : undefined;
+  const final = applyPolicy(incident, analysed.analysis, proposal.value, deps.policy, ssh);
   const notes = [analysed.note, proposal.note].filter(
     (n): n is string => n !== null && n !== undefined,
   );

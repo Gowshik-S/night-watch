@@ -14,7 +14,8 @@
     "demo-shop",
     "trap",
     "traffic",
-    "dashboard"
+    "dashboard",
+    "ssh-trap"
   ],
   "scripts": {
     "build": "npm run build --workspaces",

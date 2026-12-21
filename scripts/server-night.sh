@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # `npm run server-night`: like `npm run night`, but on a public server. The demo shop (the
-# QuillPrint test copy, in public mode), the trap and Caddy (HTTPS on ports 80 and 443) run in Docker; the agents run on
-# this machine with the Fixer on. Stop the agents with Ctrl-C, then stop everything with:
-#   docker compose -f docker-compose.yml -f docker-compose.night.yml -f docker-compose.server.yml down
+# QuillPrint test copy, in public mode), the trap, Caddy (HTTPS on ports 80 and 443) and the decoy
+# SSH server (port 22) run in Docker; the agents run on this machine with the Fixer on. Move the
+# real sshd to Tailscale first. Stop the agents with Ctrl-C, then stop everything with:
+#   docker compose -f docker-compose.yml -f docker-compose.server.yml -f docker-compose.night.yml down
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -36,14 +37,20 @@ if [ -z "${NW_PUBLIC_ID_SALT:-}" ]; then
   echo "server-night: NW_PUBLIC_ID_SALT is not set; visitor IDs change on every shop restart" >&2
 fi
 
-COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.night.yml -f docker-compose.server.yml)
-mkdir -p runs/night/logs runs/night/trap-logs
-"${COMPOSE[@]}" up -d --build --wait demo-shop trap caddy
+# The night file goes last: it adds the ssh-trap's loopback control port after the server file
+# replaced the ssh-trap's port list with port 22.
+COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.server.yml -f docker-compose.night.yml)
+mkdir -p runs/night/logs runs/night/trap-logs runs/night/ssh-trap-logs
+"${COMPOSE[@]}" up -d --build --wait demo-shop trap caddy ssh-trap
 
 # The same host agents as `npm run night`: the Fixer is on unless NW_FIXER_ENABLED_NIGHT=false.
 export NW_FIXER_ENABLED="${NW_FIXER_ENABLED_NIGHT:-true}"
 export NW_LOG_DIR="${PWD}/runs/night/logs"
 export NW_TRAP_LOG_DIR="${PWD}/runs/night/trap-logs"
+# The SSH watch: the decoy's log, its control API (loopback only) and, unless the env file sets
+# one, the full default allowlist (Tailscale, loopback and the private ranges).
+export NW_SSH_TRAP_LOG_DIR="${PWD}/runs/night/ssh-trap-logs"
+export NW_SSH_TRAP_INTERNAL_URL="http://127.0.0.1:${NW_SSH_TRAP_CONTROL_HOST_PORT:-3200}"
 export NW_DB_PATH="${PWD}/runs/night/night-watch.db"
 export DEMO_SHOP_INTERNAL_URL="http://127.0.0.1:${NW_INTERNAL_HOST_PORT:-3100}"
 export NW_REPO_DIR="${NW_REPO_DIR:-$PWD}"
@@ -53,6 +60,8 @@ if ! command -v tirion > /dev/null; then
 fi
 
 echo "server-night: the QuillPrint test copy is live at https://${NW_PUBLIC_HOST:-shop.gowshik.in}" >&2
+echo "server-night: the decoy SSH server is on port 22; check its first lines for real client addresses:" >&2
+echo "  ${COMPOSE[*]} logs ssh-trap; tail runs/night/ssh-trap-logs/*.jsonl" >&2
 echo "server-night: stop everything with: ${COMPOSE[*]} down" >&2
 npm run build --workspace @night-watch/shared --workspace @night-watch/demo-shop --workspace @night-watch/agents
 exec node agents/dist/main.js
