@@ -412,8 +412,11 @@ describe("Fixer and Judge", () => {
     const specPath = join(tempDir(), "spec.json");
     writeFileSync(specPath, JSON.stringify({ dbPath, journalPath, fixture, slowMs: 30_000 }));
     // A real Night Watch Fixer process, killed with SIGKILL while its (fake) Tirion is running.
+    // The child only accepts paths inside its os.tmpdir(), so it gets this process's TMPDIR: on
+    // macOS that is /var/folders/..., not the /tmp a child without TMPDIR would fall back to.
+    const { PATH = "", HOME = "", TMPDIR } = process.env;
     const child = spawn(process.execPath, [...TS_NODE_FLAGS, FIXER_CHILD, specPath], {
-      env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "" },
+      env: { PATH, HOME, ...(TMPDIR === undefined ? {} : { TMPDIR }) },
       stdio: ["ignore", "ignore", "pipe"],
     });
     let stderr = "";

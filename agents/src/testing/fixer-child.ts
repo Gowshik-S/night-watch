@@ -3,7 +3,7 @@
  * `node <ts flags> fixer-child.ts <spec.json>` runs every unfinished fix with the fake Tirion in
  * `slow` mode, so the test can kill this process with SIGKILL while Tirion is still running.
  * The spec file and every path in it must stay inside the system temp folder, where the tests
- * keep their databases and fixtures.
+ * keep their databases and fixtures, so the parent must pass its own TMPDIR (when set) through.
  */
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
