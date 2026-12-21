@@ -8,6 +8,7 @@ import {
 import { z } from "zod";
 import { inTransaction, type Db } from "../db/database.js";
 import { appendEvent } from "../db/events.js";
+import { isClaudeCodeProvider } from "../models/claude-code.js";
 import { escapedJson } from "../models/untrusted.js";
 import { checkReportText } from "./fact-check.js";
 import { REPORTER_AGENT_ID } from "./sections.js";
@@ -121,7 +122,12 @@ export async function writeReportText(
   if (!reserve(options, summary.night_id, 1 + maxRepairs))
     return fallback(`the report's model call cap of ${String(options.maxCalls)} was reached`);
   try {
-    const app = createOmega({ providers: [provider], agents: [reporterAgent(provider.id)] });
+    const app = createOmega({
+      providers: [provider],
+      agents: [reporterAgent(provider.id)],
+      // A failed Claude Code call is not retried: each retry would start another child outside the cap.
+      ...(isClaudeCodeProvider(provider) ? { modelRetry: false } : {}),
+    });
     const result = await app.runJson(REPORTER_ID, reporterInput(summary), {
       maxRepairs,
       includeRaw: true,

@@ -1,5 +1,6 @@
 import { internalTokenProblem } from "@night-watch/shared";
 import { z } from "zod";
+import { CLAUDE_CODE_VENDOR, findClaudeBinary, type ClaudeLookup } from "../models/claude-cli.js";
 
 /** Omega accepts any `vendor:model` string; it only checks the shape. We check it the same way. */
 export const MODEL_SPEC_PATTERN = /^[a-z][a-z0-9-]*:[A-Za-z0-9][A-Za-z0-9._/@-]*$/;
@@ -19,6 +20,7 @@ const envSchema = z.object({
   NW_LOG_DIR: z.string().min(1).default("logs"),
   DEMO_SHOP_INTERNAL_URL: z.url({ protocol: /^https?$/ }).optional(),
   NW_INTERNAL_TOKEN: z.string().optional(),
+  NW_CLAUDE_BIN: z.string().optional(),
   NW_MODEL: z
     .string()
     .regex(MODEL_SPEC_PATTERN, "must look like vendor:model, e.g. anthropic:claude-haiku-5-5")
@@ -64,6 +66,13 @@ export interface AgentsConfig {
   /** Why the token is unusable, or undefined when it is usable. */
   readonly internalTokenProblem: string | undefined;
   readonly model: string;
+  /**
+   * How model calls are made: `api` through Omega's own vendor provider (an API key), or
+   * `claude-code` through the signed-in `claude` CLI on this machine (the Claude plan, no key).
+   */
+  readonly modelBackend: ModelBackend;
+  /** The `claude` binary found at start-up (claude-code backend only). */
+  readonly claudeBin: string | undefined;
   /** Why no model is used (rule-based decisions only), or undefined when the model is usable. */
   readonly modelDisabledReason: string | undefined;
   readonly callsPerIncident: number;
@@ -96,6 +105,39 @@ export interface AgentsConfig {
   readonly testCrashPoint: CrashPoint | undefined;
 }
 
+export type ModelBackend = "api" | "claude-code";
+
+/** The start-up line saying how the agents reach the model, or undefined when it is off. Pure. */
+export function modelBackendNote(config: AgentsConfig): string | undefined {
+  if (config.modelDisabledReason !== undefined) return undefined;
+  return config.modelBackend === "claude-code"
+    ? "model via Claude Code sign-in"
+    : "model via API key";
+}
+
+const FALLBACK_SUFFIX = ", so decisions use the rule-based fallback";
+
+/** The backend for `model`, the `claude` binary it needs, and why the model is off, if it is. */
+function modelSetup(
+  model: string,
+  present: Readonly<Record<string, string | undefined>>,
+  findClaude: (env: NodeJS.ProcessEnv) => ClaudeLookup,
+): { backend: ModelBackend; claudeBin: string | undefined; reason: string | undefined } {
+  const vendor = model.split(":", 1)[0] ?? "";
+  if (vendor === CLAUDE_CODE_VENDOR) {
+    const found = findClaude(present);
+    return "bin" in found
+      ? { backend: "claude-code", claudeBin: found.bin, reason: undefined }
+      : { backend: "claude-code", claudeBin: undefined, reason: found.problem + FALLBACK_SUFFIX };
+  }
+  const keyVar = VENDOR_KEY_VARS[vendor];
+  const reason =
+    keyVar !== undefined && present[keyVar] === undefined
+      ? `${keyVar} is not set${FALLBACK_SUFFIX}`
+      : undefined;
+  return { backend: "api", claudeBin: undefined, reason };
+}
+
 /** Demo and test settings that are on, as `NAME=value` (they slow or kill the process). Pure. */
 export function demoSettingsOn(config: AgentsConfig): string[] {
   const on: string[] = [];
@@ -107,8 +149,14 @@ export function demoSettingsOn(config: AgentsConfig): string[] {
   return on;
 }
 
-/** Reads the agents' settings from environment variables. Empty values count as unset. */
-export function readAgentsConfig(env: NodeJS.ProcessEnv): AgentsConfig {
+/**
+ * Reads the agents' settings from environment variables. Empty values count as unset. With a
+ * `claude-code:` model, `findClaude` checks for the `claude` binary (tests pass a fake lookup).
+ */
+export function readAgentsConfig(
+  env: NodeJS.ProcessEnv,
+  findClaude: (env: NodeJS.ProcessEnv) => ClaudeLookup = findClaudeBinary,
+): AgentsConfig {
   const present = Object.fromEntries(
     Object.entries(env).filter(([, value]) => value !== undefined && value.trim() !== ""),
   );
@@ -120,12 +168,7 @@ export function readAgentsConfig(env: NodeJS.ProcessEnv): AgentsConfig {
     );
   // Same rule as the demo shop: a short or placeholder token is treated as missing.
   const tokenProblem = internalTokenProblem(parsed.NW_INTERNAL_TOKEN);
-  const vendor = parsed.NW_MODEL.split(":", 1)[0] ?? "";
-  const keyVar = VENDOR_KEY_VARS[vendor];
-  const modelDisabledReason =
-    keyVar !== undefined && present[keyVar] === undefined
-      ? `${keyVar} is not set, so decisions use the rule-based fallback`
-      : undefined;
+  const setup = modelSetup(parsed.NW_MODEL, present, findClaude);
   return {
     dbPath: parsed.NW_DB_PATH,
     logDir: parsed.NW_LOG_DIR,
@@ -133,7 +176,9 @@ export function readAgentsConfig(env: NodeJS.ProcessEnv): AgentsConfig {
     internalToken: tokenProblem === undefined ? parsed.NW_INTERNAL_TOKEN?.trim() : undefined,
     internalTokenProblem: tokenProblem,
     model: parsed.NW_MODEL,
-    modelDisabledReason,
+    modelBackend: setup.backend,
+    claudeBin: setup.claudeBin,
+    modelDisabledReason: setup.reason,
     callsPerIncident: parsed.NW_MODEL_CALLS_PER_INCIDENT,
     callsPerHour: parsed.NW_MODEL_CALLS_PER_HOUR,
     modelTimeoutMs: parsed.NW_MODEL_TIMEOUT_MS,

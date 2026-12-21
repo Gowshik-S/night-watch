@@ -1,7 +1,7 @@
 import type { Server } from "node:http";
 import { readPort, runIfMain, startHealthServer } from "@night-watch/shared";
 import { createNightWatchApp, modelFromConfig, type NightWatchApp } from "./app.js";
-import { demoSettingsOn, readAgentsConfig } from "./config/env.js";
+import { demoSettingsOn, modelBackendNote, readAgentsConfig } from "./config/env.js";
 import { DEFAULT_PORT, SERVICE_NAME } from "./index.js";
 import { startFixer } from "./fixer/start.js";
 import { nightId, nightLogger, nightLogPath, recordStartup, recordStop } from "./lifecycle.js";
@@ -69,6 +69,12 @@ export async function start(
   }
   if (config.modelDisabledReason !== undefined)
     logger.info("model disabled", { reason: config.modelDisabledReason });
+  const backend = modelBackendNote(config);
+  if (backend !== undefined)
+    logger.info(backend, {
+      model: config.model,
+      ...(config.claudeBin === undefined ? {} : { claude: config.claudeBin }),
+    });
   if (config.internalTokenProblem !== undefined)
     logger.info("limits disabled: the Responder records actions but can't apply them", {
       reason: config.internalTokenProblem,

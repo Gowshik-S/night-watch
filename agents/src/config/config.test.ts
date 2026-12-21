@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanTempDirs, tempDir } from "../testing/support.js";
-import { DEFAULT_MODEL, demoSettingsOn, readAgentsConfig } from "./env.js";
+import { DEFAULT_MODEL, demoSettingsOn, modelBackendNote, readAgentsConfig } from "./env.js";
 import { DEFAULT_THRESHOLDS, loadThresholds, withThresholds } from "./thresholds.js";
 
 afterEach(cleanTempDirs);
@@ -92,6 +92,35 @@ describe("readAgentsConfig", () => {
     expect(
       readAgentsConfig({ NW_MODEL: "openai:gpt-4o-mini" }).modelDisabledReason,
     ).toBeUndefined();
+  });
+
+  it("needs no API key for claude-code, only the claude binary", () => {
+    const env = { NW_MODEL: "claude-code:claude-sonnet-5-5", NW_CLAUDE_BIN: "/opt/claude" };
+    const seen: NodeJS.ProcessEnv[] = [];
+    const found = readAgentsConfig(env, (given) => {
+      seen.push(given);
+      return { bin: "/opt/claude" };
+    });
+    expect(found).toMatchObject({
+      model: "claude-code:claude-sonnet-5-5",
+      modelBackend: "claude-code",
+      claudeBin: "/opt/claude",
+      modelDisabledReason: undefined,
+    });
+    expect(seen[0]?.NW_CLAUDE_BIN).toBe("/opt/claude");
+    expect(modelBackendNote(found)).toBe("model via Claude Code sign-in");
+    const missing = readAgentsConfig(env, () => ({ problem: "the claude CLI was not found" }));
+    expect(missing).toMatchObject({ modelBackend: "claude-code", claudeBin: undefined });
+    expect(missing.modelDisabledReason).toBe(
+      "the claude CLI was not found, so decisions use the rule-based fallback",
+    );
+    expect(modelBackendNote(missing)).toBeUndefined();
+    // The anthropic: backend is unchanged and never looks for the binary.
+    const api = readAgentsConfig({ ANTHROPIC_API_KEY: "k" }, () => {
+      throw new Error("not called");
+    });
+    expect(api).toMatchObject({ modelBackend: "api", claudeBin: undefined });
+    expect(modelBackendNote(api)).toBe("model via API key");
   });
 });
 

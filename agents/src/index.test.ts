@@ -42,6 +42,13 @@ describe("app wiring", () => {
     ).toBe("the model call cap is 0");
     const built = modelFromConfig(readAgentsConfig({ ANTHROPIC_API_KEY: "k" }));
     expect(built.provider?.id).toBe("anthropic:claude-haiku-5-5");
+    const viaClaude = modelFromConfig(
+      readAgentsConfig({ NW_MODEL: "claude-code:claude-sonnet-5-5" }, () => ({
+        bin: "/opt/claude",
+      })),
+    );
+    expect(viaClaude.provider?.id).toBe("claude-code:claude-sonnet-5-5");
+    expect(viaClaude.provider?.requestModel).toBe("claude-sonnet-5-5");
   });
 
   it("decides with the rules when no model is configured", async () => {

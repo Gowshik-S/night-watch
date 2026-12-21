@@ -64,9 +64,20 @@ Edit `.env`. Only these matter for a first run:
 | `NW_INTERNAL_TOKEN` | Yes         | The output of `openssl rand -hex 32`. With the placeholder the Responder cannot apply limits |
 | `NW_TIMEZONE`       | Recommended | Your IANA time zone, such as `Asia/Kolkata` (default `UTC`). Every log time uses it          |
 | `ANTHROPIC_API_KEY` | No          | Turns on the AI agents. Without it decisions are rule-based and the report uses its template |
+| `NW_MODEL`          | No          | `claude-code:claude-sonnet-5-5` runs the agents on your Claude plan through Claude Code      |
 | `NW_NIGHT_END`      | No          | Local `HH:MM` when the night ends and the report is written (for example `06:30`)            |
 
 Every other setting has a default and is explained in [.env.example](.env.example).
+
+**Claude plan instead of an API key:** `NW_MODEL=claude-code:claude-sonnet-5-5` makes the Analyst,
+Commander and Reporter call the `claude` CLI (Claude Code), which must be on your `PATH` (or at
+`NW_CLAUDE_BIN`) and signed in. No API key is needed or passed on: each call runs `claude -p` in an
+empty temporary folder with no tools, settings or MCP servers, the prompt on stdin and only a few
+basic variables (`HOME`, `USER`, `LANG` and the like) in its environment. Omega still validates every
+answer and the call caps still apply. Set `NW_MODEL_TIMEOUT_MS=90000` with it. At start-up the log
+says `model via Claude Code sign-in`; without the CLI, or when a call fails (not signed in, a usage
+limit, a timeout), the rule-based answer is used and the morning report says why. The Docker agents
+have no `claude` CLI, so there it falls back to rules: use it with `npm run night`.
 
 Start everything (demo shop, trap, agents, dashboard):
 

@@ -7,6 +7,7 @@ import { crashPointHook } from "./lifecycle.js";
 import { NightWatch, silentLogger, type Logger } from "./loop.js";
 import { Advisors } from "./models/advisors.js";
 import { ModelBudget } from "./models/budget.js";
+import { claudeCodeModel } from "./models/claude-code.js";
 import { HttpDecoyKeyClient, type DecoyKeyClient } from "./responder/decoy-key-client.js";
 import { DecoyKeyRotator } from "./responder/decoy-rotator.js";
 import { HttpLimitsClient, type LimitsClient } from "./responder/limits-client.js";
@@ -69,6 +70,15 @@ export function modelFromConfig(config: AgentsConfig): {
     return { provider: undefined, reason: config.modelDisabledReason };
   if (config.callsPerIncident === 0 || config.callsPerHour === 0)
     return { provider: undefined, reason: "the model call cap is 0" };
+  if (config.modelBackend === "claude-code" && config.claudeBin !== undefined)
+    return {
+      provider: claudeCodeModel({
+        id: config.model,
+        bin: config.claudeBin,
+        timeoutMs: config.modelTimeoutMs,
+      }),
+      reason: undefined,
+    };
   return { provider: createProviderFromModel(config.model), reason: undefined };
 }
 
