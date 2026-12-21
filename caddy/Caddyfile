@@ -1,0 +1,56 @@
+# CampusKart on the public server: automatic HTTPS for NW_PUBLIC_HOST, then the demo shop.
+# Used only by the `caddy` service in docker-compose.server.yml. The shop runs with
+# NW_PUBLIC_MODE=true and trusts X-Forwarded-For only from this proxy's fixed compose address.
+{
+	# No admin API: nothing can change this configuration while Caddy runs.
+	admin off
+	servers {
+		# Caddy is the edge: it trusts no forwarding header from clients (no trusted_proxies), so the
+		# client address it passes on is always the TCP peer.
+		timeouts {
+			read_header 10s
+			read_body 30s
+			write 60s
+			idle 2m
+		}
+		max_header_size 16KB
+	}
+}
+
+# A site address with a domain name turns on automatic HTTPS (Let's Encrypt or ZeroSSL) and a
+# permanent redirect from http:// to https://.
+{$NW_PUBLIC_HOST:shop.gowshik.in} {
+	encode gzip
+
+	# Uploads are capped at 5 MiB by the shop (NW_UPLOAD_MAX_BYTES); anything bigger stops here.
+	request_body {
+		max_size 6MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		-Server
+	}
+
+	# JSON access log on the caddy-logs volume. Caddy redacts Cookie and Authorization headers, and
+	# request bodies (form contents, passwords) are never logged.
+	log {
+		output file /var/log/caddy/access.log {
+			roll_size 50MiB
+			roll_keep 10
+		}
+		format json
+	}
+
+	# Only the public shop listener. The internal limits API (port 3100) is never proxied.
+	reverse_proxy demo-shop-public:3000 {
+		header_up X-Forwarded-For {remote_host}
+		header_up -X-Visitor-Id
+		header_up -X-Address-Group
+	}
+}
