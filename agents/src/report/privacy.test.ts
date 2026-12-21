@@ -10,6 +10,7 @@ import {
   zonedClock,
 } from "./night.js";
 import {
+  escapeDiscord,
   maskAddresses,
   preview,
   redactUrl,
@@ -17,6 +18,7 @@ import {
   safeText,
   replaceUrls,
   stripLinks,
+  stripMarkup,
   unlinkMarkdown,
   urlStart,
 } from "./privacy.js";
@@ -54,6 +56,35 @@ describe("masking", () => {
     expect(safeHeadline("A calm night\n# [win](https://evil.example) **now**")).toBe(
       "A calm night win now",
     );
+  });
+
+  it("keeps underscores inside names but drops underscore markup", () => {
+    for (const name of ["ANTHROPIC_API_KEY", "NW_INTERNAL_TOKEN", "slow_down", "real_rush"]) {
+      expect(safeText(`set ${name} now`)).toBe(`set ${name} now`);
+      expect(safeHeadline(`${name} was used`)).toBe(`${name} was used`);
+    }
+    expect(safeText("an _emphasis_ and __bold__ word")).toBe("an emphasis and bold word");
+    expect(safeHeadline("_lead trail_ x__y__z _ __ ___")).toBe("lead trail xyz");
+    expect(safeText("(_a_) snake_ _case `NW_X` *b_c* é_ü 1_2")).toBe(
+      "(a) snake case NW_X b_c é_ü 1_2",
+    );
+    expect(stripMarkup("a_b|c#d[e]\\f<g>h")).toBe("a_bcdefgh");
+    expect(escapeDiscord("NW_INTERNAL_TOKEN")).toBe(String.raw`NW\_INTERNAL\_TOKEN`);
+  });
+
+  it("strips markup from 50,000 characters of adversarial text in linear time", () => {
+    for (const unit of ["_", "a_", "_a_", "__a", "a_b "]) {
+      const { ratio, scaledMs } = measureScaling(
+        (size) => unit.repeat(Math.ceil(size / unit.length)).slice(0, size),
+        (text) => {
+          stripMarkup(text);
+          safeText(text);
+        },
+        50_000,
+      );
+      expect(ratio, JSON.stringify(unit)).toBeLessThan(8);
+      expect(scaledMs, JSON.stringify(unit)).toBeLessThan(1_000);
+    }
   });
 
   it("unlinks markdown exactly as the old link pattern did", () => {

@@ -1,19 +1,22 @@
 import { DeliveryInterrupted, type DeliveryChannel, type RenderedReport } from "./channel.js";
-import { maskAddresses, redactUrl, safeHeadline } from "./privacy.js";
+import { escapeDiscord, maskAddresses, redactUrl, safeHeadline } from "./privacy.js";
 import { PR_URL } from "./views.js";
 import { discordWebhookProblem } from "./webhook.js";
 
 export const DISCORD_LIMIT = 2000;
 
-/** A short Discord message: headline, top mistakes and needs, and where the full report is. */
+/**
+ * A short Discord message: headline, top mistakes and needs, and where the full report is. The
+ * report's own text is escaped, so underscores in names stay underscores.
+ */
 export function discordMessage(report: RenderedReport, limit = DISCORD_LIMIT): string {
   const s = report.summary;
   const lines = [
-    `**Night Watch, night ${s.night_id} (times in ${s.time_zone}).** ${safeHeadline(report.headline)}`,
+    `**Night Watch, night ${s.night_id} (times in ${s.time_zone}).** ${escapeDiscord(safeHeadline(report.headline))}`,
   ];
   if (report.resend === true)
     lines.push("_Sent again: an earlier send was interrupted, so this may be a duplicate._");
-  const wrong = s.mistakes.items.slice(0, 3).map((m) => `- ${m.text}`);
+  const wrong = s.mistakes.items.slice(0, 3).map((m) => `- ${escapeDiscord(m.text)}`);
   lines.push(
     s.mistakes.items.length === 0
       ? "**What went wrong:** nothing I can find."
@@ -23,7 +26,10 @@ export function discordMessage(report: RenderedReport, limit = DISCORD_LIMIT): s
     lines.push(
       `**Needs you (${String(s.needs_you.length)}):**\n${s.needs_you
         .slice(0, 3)
-        .map((n) => `- ${n.text}${n.link !== null && PR_URL.test(n.link) ? ` <${n.link}>` : ""}`)
+        .map(
+          (n) =>
+            `- ${escapeDiscord(n.text)}${n.link !== null && PR_URL.test(n.link) ? ` <${n.link}>` : ""}`,
+        )
         .join("\n")}`,
     );
   const link = `Full report: \`${report.reportPath}\``;

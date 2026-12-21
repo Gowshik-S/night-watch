@@ -117,10 +117,30 @@ export function safeHeadline(text: string, max = 240): string {
   return safeText(text, max);
 }
 
+/**
+ * Markup characters, plus every `_` that does not sit between two letters or digits. So snake_case
+ * and env var names (ANTHROPIC_API_KEY) keep their underscores, while `_emphasis_`, `__bold__` and
+ * leading or trailing underscores lose theirs. A kept `_` can't start or end emphasis in CommonMark
+ * (GitHub). One character per alternative with a one-character lookaround, so linear time.
+ */
+const MARKUP = /[`<>|*[\]#\\]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu;
+
+/** Removes markup characters from `text`, keeping only underscores inside words. */
+export function stripMarkup(text: string): string {
+  return text.replace(MARKUP, "");
+}
+
+/**
+ * Escapes the underscores (in names, or allowed in previews) of plain text for Discord, whose
+ * markdown is looser than CommonMark: `\_` shows as `_` and never turns into emphasis.
+ */
+export function escapeDiscord(text: string): string {
+  return text.replaceAll("_", String.raw`\_`);
+}
+
 /** Free text from an agent (evidence, notes): addresses masked, links and markup characters removed, cut short. */
 export function safeText(text: string, max = 200): string {
-  const plain = maskAddresses(stripLinks(text))
-    .replace(/[`<>|*_[\]#\\]/g, "")
+  const plain = stripMarkup(maskAddresses(stripLinks(text)))
     .replace(/\s+/g, " ")
     .trim();
   return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;

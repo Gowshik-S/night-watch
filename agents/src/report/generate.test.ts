@@ -3,10 +3,13 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { listEvents } from "../db/events.js";
 import {
+  attack,
   buildFixtureNight,
+  decide,
   FIXTURE_NIGHT,
   FIXTURE_RULES,
   fixtureTruth,
+  incident,
   MIN,
   T0,
 } from "../testing/report-fixture.js";
@@ -281,6 +284,25 @@ describe("npm run report", () => {
     expect(await reportCli([], env, io, () => NOW)).toBe(0);
     expect(await reportCli(["--night", "yesterday"], env, io)).toBe(2);
     expect(await reportCli(["--bogus"], env, io)).toBe(2);
+  });
+
+  it("keeps the underscores of env var names in the rule-based fallback note", async () => {
+    const { db, path } = testDb();
+    buildFixtureNight(db);
+    const id = incident(db, { subject: "nokey-1", address: "192.0.2.7", atMs: T0 + 90 * MIN });
+    const note = "analyst: ANTHROPIC_API_KEY is not set; used the rule-based answer";
+    decide(db, id, 1, attack("scan"), "watch", 0, T0 + 90 * MIN, note);
+    db.close();
+    const runsDir = tempDir("nw-runs-");
+    const io = { out: () => undefined, err: () => undefined };
+    const env = { NW_DB_PATH: path, NW_RUNS_DIR: runsDir };
+    const args = ["--night", FIXTURE_NIGHT, "--no-model", "--no-deliver"];
+    expect(await reportCli(args, env, io, () => NOW)).toBe(0);
+    const markdown = readFileSync(join(runsDir, FIXTURE_NIGHT, "morning-report.md"), "utf8");
+    expect(markdown).toContain(
+      "1 agent answer(s) came from the rule-based fallback instead of the model: ANTHROPIC_API_KEY is not set.",
+    );
+    expect(markdown).not.toContain("ANTHROPICAPIKEY");
   });
 
   it("treats the email stub as skipped, not as a failed run", async () => {

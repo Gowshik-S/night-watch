@@ -229,6 +229,9 @@ describe("DiscordChannel", () => {
     expect(first).toContain("Hi @everyone click (link removed) bold");
     expect(message).not.toContain("evil.example");
     expect(discordMessage({ ...r, resend: true })).toContain("may be a duplicate");
+    // Discord's markdown is looser than GitHub's: names keep their underscores, escaped.
+    const named = discordMessage({ ...r, headline: "set ANTHROPIC_API_KEY or _not_" });
+    expect(named.split("\n")[0]).toContain(String.raw`set ANTHROPIC\_API\_KEY or not`);
   });
 
   it("lists needs-you items with GitHub links only", () => {
