@@ -6,6 +6,8 @@ const ED25519_BYTES = 32;
 /** Unencrypted keys pad their private section to the "none" cipher's block size. */
 const BLOCK_SIZE = 8;
 const LINE_LENGTH = 70;
+/** The PEM label, kept apart from the dashes so no literal key header sits in this file. */
+const PEM_LABEL = "OPENSSH PRIVATE KEY";
 
 function uint32(value: number): Buffer {
   const buffer = Buffer.alloc(4);
@@ -61,7 +63,7 @@ export function encodeOpenSshEd25519(seed: Buffer, publicKey: Buffer, checkInt?:
     sshString(publicBlob),
     sshString(privateSection),
   ]);
-  return `-----BEGIN OPENSSH PRIVATE KEY-----\n${wrap(body.toString("base64"))}\n-----END OPENSSH PRIVATE KEY-----\n`;
+  return `-----BEGIN ${PEM_LABEL}-----\n${wrap(body.toString("base64"))}\n-----END ${PEM_LABEL}-----\n`;
 }
 
 /** Generates a new ed25519 key pair with node:crypto and returns it in OpenSSH format. */

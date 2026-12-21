@@ -6,6 +6,9 @@
 # The base file publishes everything on 127.0.0.1 only; this file is the only one that publishes
 # ports on 0.0.0.0: Caddy's 80 and 443, and port 22 for the decoy SSH server. Move the real sshd off
 # the public interface first (reachable only over Tailscale), or the port 22 mapping fails to start.
+# If the real sshd listens on the Tailscale address port 22, 0.0.0.0:22 clashes with it: set
+# NW_SSH_PUBLIC_BIND to the server's own private network address (its main interface), which the
+# cloud provider forwards the public IP to with the client address kept.
 # The control APIs stay on the internal `control` network.
 
 services:
@@ -55,11 +58,11 @@ services:
         condition: service_healthy
   # --- End of public web ---
 
-  # --- The SSH watch: port 22 on every IPv4 interface goes to the decoy SSH server ---
+  # --- The SSH watch: port 22 (every IPv4 interface, or NW_SSH_PUBLIC_BIND) goes to the decoy ---
   # It stays on its own `ssh` network and the `control` network; its control API is never published.
   ssh-trap:
     ports: !override
-      - "0.0.0.0:22:2222"
+      - "${NW_SSH_PUBLIC_BIND:-0.0.0.0}:22:2222"
     environment:
       # The full default allowlist: Tailscale, loopback and the private ranges are never blocked.
       NW_SSH_ALLOWLIST: ${NW_SSH_ALLOWLIST:-100.64.0.0/10,127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,::1/128,fc00::/7,fe80::/10}

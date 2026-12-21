@@ -60,7 +60,7 @@ if ! command -v tirion > /dev/null; then
 fi
 
 echo "server-night: the QuillPrint test copy is live at https://${NW_PUBLIC_HOST:-shop.gowshik.in}" >&2
-echo "server-night: the decoy SSH server is on port 22; check its first lines for real client addresses:" >&2
+echo "server-night: the decoy SSH server is on ${NW_SSH_PUBLIC_BIND:-0.0.0.0}:22 (NW_SSH_PUBLIC_BIND); check its first lines for real client addresses:" >&2
 echo "  ${COMPOSE[*]} logs ssh-trap; tail runs/night/ssh-trap-logs/*.jsonl" >&2
 echo "server-night: stop everything with: ${COMPOSE[*]} down" >&2
 npm run build --workspace @night-watch/shared --workspace @night-watch/demo-shop --workspace @night-watch/agents

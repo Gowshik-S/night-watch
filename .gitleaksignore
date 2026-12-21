@@ -1,0 +1,2 @@
+# Test assertion on the header of a key generated at runtime by the test; no real key in the repo.
+90e31911c571392b0f536c94c705d6080bb1b823:ssh-trap/src/openssh-key.test.ts:private-key:34

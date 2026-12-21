@@ -93,9 +93,14 @@ interface ComposeConfig {
   readonly services: Readonly<Record<string, ComposeService>>;
 }
 
-function composeConfig(files: readonly string[]): ComposeConfig {
+function composeConfig(
+  files: readonly string[],
+  extraEnv: Readonly<Record<string, string>> = {},
+): ComposeConfig {
   const args = ["compose", ...files.flatMap((file) => ["-f", file]), "config", "--format", "json"];
-  const env = { ...process.env, NW_PUBLIC_HOST: "", NW_INTERNAL_TOKEN: "" };
+  const env: NodeJS.ProcessEnv = { ...process.env, NW_PUBLIC_HOST: "", NW_INTERNAL_TOKEN: "" };
+  delete env.NW_SSH_PUBLIC_BIND;
+  Object.assign(env, extraEnv);
   const out = execFileSync("docker", args, { cwd: ROOT, env, timeout: 30_000, encoding: "utf8" });
   return JSON.parse(out) as ComposeConfig;
 }
@@ -136,11 +141,34 @@ describe.skipIf(!hasDockerCompose())("docker compose config", () => {
     expect(config.services["demo-shop"]?.environment?.NW_PUBLIC_MODE).toBe("true");
   });
 
+  it("publishes the decoy's port 22 on NW_SSH_PUBLIC_BIND when it is set", () => {
+    const bind = "192.0.2.10"; // NOSONAR typescript:S1313 documentation address (RFC 5737)
+    const config = composeConfig(["docker-compose.yml", "docker-compose.server.yml"], {
+      NW_SSH_PUBLIC_BIND: bind,
+    });
+    expect(
+      config.services["ssh-trap"]?.ports?.map((port) => [
+        port.host_ip,
+        port.published,
+        port.target,
+      ]),
+    ).toEqual([[bind, "22", 2222]]);
+    // Caddy keeps 0.0.0.0.
+    expect(config.services.caddy?.ports?.map((port) => port.host_ip)).toEqual([
+      "0.0.0.0",
+      "0.0.0.0",
+      "0.0.0.0",
+    ]);
+  });
+
   it("stays valid with the night override, in the server script's order", () => {
     const files = ["docker-compose.yml", "docker-compose.server.yml", "docker-compose.night.yml"];
-    expect(read("scripts/server-night.sh")).toContain(
+    const script = read("scripts/server-night.sh");
+    expect(script).toContain(
       `COMPOSE=(docker compose ${files.map((file) => `-f ${file}`).join(" ")})`,
     );
+    // The script prints the bind address port 22 is published on.
+    expect(script).toContain("${NW_SSH_PUBLIC_BIND:-0.0.0.0}:22");
     const config = composeConfig(files);
     // Port 22 for the decoy, and its control API on loopback for the host agents.
     expect(

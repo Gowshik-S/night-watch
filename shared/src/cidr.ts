@@ -7,14 +7,14 @@ import { BlockList, isIP } from "node:net";
  * address is ever matched with a regular expression.
  */
 export const DEFAULT_SSH_ALLOWLIST: readonly string[] = [
-  "100.64.0.0/10",
-  "127.0.0.0/8",
-  "10.0.0.0/8",
-  "172.16.0.0/12",
-  "192.168.0.0/16",
-  "::1/128",
-  "fc00::/7",
-  "fe80::/10",
+  "100.64.0.0/10", // NOSONAR typescript:S1313 reserved range (Tailscale CGNAT), not a host
+  "127.0.0.0/8", // NOSONAR typescript:S1313 reserved range (loopback), not a host
+  "10.0.0.0/8", // NOSONAR typescript:S1313 reserved private range, not a host
+  "172.16.0.0/12", // NOSONAR typescript:S1313 reserved private range, not a host
+  "192.168.0.0/16", // NOSONAR typescript:S1313 reserved private range, not a host
+  "::1/128", // NOSONAR typescript:S1313 reserved range (IPv6 loopback), not a host
+  "fc00::/7", // NOSONAR typescript:S1313 reserved private range (IPv6 ULA), not a host
+  "fe80::/10", // NOSONAR typescript:S1313 reserved range (IPv6 link-local), not a host
 ];
 
 const MAPPED_PREFIX = "::ffff:";

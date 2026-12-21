@@ -247,7 +247,11 @@ from `runs/night/ssh-trap-logs`.
 
 - **Real SSH only over Tailscale.** Bind `sshd` to the Tailscale interface (or firewall port 22 so
   only the tailnet reaches it) and use key logins only. Port 22 on the public address goes to the
-  decoy SSH server, so it must be free before the stack starts.
+  decoy SSH server, so it must be free before the stack starts. If the real sshd listens on the
+  Tailscale address port 22, `0.0.0.0:22` clashes with it ("address already in use"): set
+  `NW_SSH_PUBLIC_BIND` to the server's own private network address, e.g. the address of its main
+  interface; the cloud provider forwards the public IP to it with the client address kept. It
+  defaults to `0.0.0.0`, and `server-night` prints the bind it uses.
 - **Firewall:** allow 22 (the decoy), 80 and 443 (TCP, and UDP 443 for HTTP/3). Everything else the
   stack publishes (the shop on 8080, the limits API on 3100, the decoy's control API on 3200, the
   dashboard on 3003) is on 127.0.0.1 only. Look at the dashboard through an SSH tunnel over
@@ -261,8 +265,8 @@ from `runs/night/ssh-trap-logs`.
 image, pinned) with automatic HTTPS, the HTTP to HTTPS redirect, HSTS, security headers, gzip, a
 6 MB request limit and JSON access logs in the `caddy-logs` volume. Caddy proxies only to the public
 shop (`demo-shop-public:3000`); the limits API is never proxied and still needs its token. The same
-file publishes the decoy SSH server on `0.0.0.0:22` with the full default allowlist (Tailscale,
-loopback and the private ranges). Caddy and the decoy are the only services published on
+file publishes the decoy SSH server on `0.0.0.0:22` (or `NW_SSH_PUBLIC_BIND:22`) with the full
+default allowlist (Tailscale, loopback and the private ranges). Caddy and the decoy are the only services published on
 `0.0.0.0`; the base `docker-compose.yml` stays 127.0.0.1-only.
 
 **Public mode** (`NW_PUBLIC_MODE=true`): the shop trusts no client header from the internet.

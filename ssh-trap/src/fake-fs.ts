@@ -4,6 +4,8 @@
  * that are useless anywhere (the AWS-looking key is assembled at start-up so no scanner mistakes
  * this source file for one holding a key).
  */
+import { PRIVATE_IP } from "./system-info.js";
+
 export interface FakeFile {
   readonly kind: "file";
   readonly content: string;
@@ -25,8 +27,6 @@ export const CANARY_AWS_KEY_ID = ["AKIA", "CANARY", "0000000000"].join("");
 export const CANARY_AWS_SECRET = ["canary", "not", "a", "real", "secret", "0000000000000"].join(
   "/",
 );
-
-const PRIVATE_ADDRESS = "10.0.4.12";
 
 function passwd(): string {
   return [
@@ -167,7 +167,7 @@ export function buildFakeFs(hostname: string): ReadonlyMap<string, FakeNode> {
     ["/etc/hostname", file(`${hostname}\n`)],
     [
       "/etc/hosts",
-      file(`127.0.0.1 localhost\n127.0.1.1 ${hostname}\n${PRIVATE_ADDRESS} ${hostname}.internal\n`),
+      file(`127.0.0.1 localhost\n127.0.1.1 ${hostname}\n${PRIVATE_IP} ${hostname}.internal\n`),
     ],
     ["/etc/passwd", file(passwd())],
     [

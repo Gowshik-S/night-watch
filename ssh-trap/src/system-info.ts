@@ -2,7 +2,8 @@
  * Fixed system facts and the output of the "what is this machine" commands (uname, ps, w, df,
  * free, ip, ifconfig, uptime), as an Ubuntu 24.04 cloud VM would print them. Pure.
  */
-export const PRIVATE_IP = "10.0.4.12";
+/** The fake machine's private address, shown only inside the decoy (also in its /etc/hosts). */
+export const PRIVATE_IP = "10.0.4.12"; // NOSONAR typescript:S1313 fake address shown inside the decoy
 export const KERNEL_RELEASE = "6.8.0-49-generic";
 const KERNEL_VERSION = "#49-Ubuntu SMP PREEMPT_DYNAMIC Mon Nov  4 02:06:24 UTC 2024";
 /** How long the fake machine has been up when the decoy starts. */

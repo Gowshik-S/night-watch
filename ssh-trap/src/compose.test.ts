@@ -72,7 +72,7 @@ describe("docker compose: the ssh-trap", () => {
 
   it("goes on port 22 only with the server override", () => {
     const server = serviceBlock(read("docker-compose.server.yml"), "ssh-trap");
-    expect(entries(server, "ports")).toEqual(['"0.0.0.0:22:2222"']);
+    expect(entries(server, "ports")).toEqual(['"${NW_SSH_PUBLIC_BIND:-0.0.0.0}:22:2222"']);
     expect(server.join("\n")).toMatch(/ports: !override/);
     expect(server.join("\n")).toMatch(/NW_SSH_ALLOWLIST: .*100\.64\.0\.0\/10.*192\.168\.0\.0\/16/);
     // With private ranges allowlisted, public mode makes the decoy warn about private addresses.
