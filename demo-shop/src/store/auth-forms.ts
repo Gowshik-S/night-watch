@@ -25,7 +25,7 @@ function credentialsFrom(body: unknown): Credentials | undefined {
 export async function loginForm(
   request: FastifyRequest,
   reply: FastifyReply,
-  users: UserStore,
+  users: Pick<UserStore, "verify">,
 ): Promise<FastifyReply> {
   const credentials = credentialsFrom(request.body);
   const username = shownUsername(request.body);
