@@ -207,24 +207,8 @@ export async function prepareFix(deps: FixerDeps, fixId: number): Promise<Fix> {
     });
   }
   if (fix.status === "running") return fix;
-  const nowMs = deps.now();
-  return inTransaction(deps.db, () => {
-    appendEvent(
-      deps.db,
-      {
-        type: "fix_started",
-        incidentId: fix.incidentId,
-        data: {
-          fix_id: fix.id,
-          branch: fix.branch,
-          run_id: sessionIdFor(fix.branch),
-          vortex: fix.vortex,
-        },
-      },
-      nowMs,
-    );
-    return updateFix(deps.db, fix.id, { status: "running" }, nowMs);
-  });
+  // No `fix_started` yet: that event means a Tirion process really started (`tirionAttempt`).
+  return updateFix(deps.db, fix.id, { status: "running" }, deps.now());
 }
 
 /**
@@ -371,6 +355,8 @@ export async function tirionAttempt(
     inTransaction(deps.db, () => {
       startStep(deps.db, fix, key, "tirion", { task_file: taskFile, attempt, resumed }, deps.now());
       updateFix(deps.db, fix.id, { addTirionRun: true }, deps.now());
+      // Only once the caps, the lock and Vortex let Tirion run, and once per fix (first run).
+      if (attempt === 1 && !resumed) appendFixStarted(deps, fix);
     });
     deps.log("tirion starting", { incident: fix.incidentId, attempt, resumed });
     // Past this time the recorded group id is not trusted any more (ids get reused).
@@ -403,6 +389,24 @@ export async function tirionAttempt(
   } finally {
     lock.release();
   }
+}
+
+/** `fix_started`: Tirion's first process for this fix is starting now. */
+function appendFixStarted(deps: FixerDeps, fix: Fix): void {
+  appendEvent(
+    deps.db,
+    {
+      type: "fix_started",
+      incidentId: fix.incidentId,
+      data: {
+        fix_id: fix.id,
+        branch: fix.branch,
+        run_id: sessionIdFor(fix.branch),
+        vortex: fix.vortex,
+      },
+    },
+    deps.now(),
+  );
 }
 
 /** Records a finished Tirion run (step, event and fix) in one transaction; ends a failed fix. */

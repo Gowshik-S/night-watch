@@ -202,6 +202,21 @@ describe("night-shift line format", () => {
     expect(
       lines(event("fix_failed", { status: "failed", stage: "sonar", reason: "gate failed" })),
     ).toEqual(["02:14  sonarqube    fix failed: gate failed"]);
+    expect(
+      lines(
+        event(
+          "fix_failed",
+          {
+            status: "skipped",
+            stage: "tirion",
+            reason: "the nightly cap of 4 Tirion runs is reached",
+          },
+          fix,
+        ),
+      ),
+    ).toEqual([
+      "02:14  fixer        fix for the login lockout skipped: the nightly cap of 4 Tirion runs is reached",
+    ]);
   });
 
   it("tells CI failing before the SonarQube scan from a failed quality gate", () => {

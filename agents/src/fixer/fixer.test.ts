@@ -280,6 +280,39 @@ describe("Fixer and Judge", () => {
     const h = fixerHarness(db, fixture, { config: { maxRunsPerNight: 0 } });
     await new FixerService(h.deps).drain();
     expect(listFixes(db)[0]).toMatchObject({ status: "skipped", tirionRuns: 0 });
+    // Tirion never started, so there is no `fix_started`: only the skip.
+    expect(listEvents(db, { type: "fix_started" })).toEqual([]);
+    expect(listEvents(db, { type: "fix_failed" }).map((e) => e.data)).toEqual([
+      expect.objectContaining({
+        status: "skipped",
+        stage: "tirion",
+        reason: "the nightly cap of 0 Tirion runs is reached",
+      }),
+    ]);
+    expect(tirionRunsLogged(fixture)).toBe(0);
+    db.close();
+  });
+
+  it("says Tirion started only when Vortex lets it run", async () => {
+    const { db } = testDb();
+    const fixture = await gitFixture();
+    await passwordGuessingIncident(db);
+    const h = fixerHarness(db, fixture, { vortex: "missing" });
+    await new FixerService(h.deps).drain();
+    expect(listFixes(db)[0]).toMatchObject({ status: "skipped", tirionRuns: 0 });
+    expect(listEvents(db, { type: "fix_started" })).toEqual([]);
+    expect(listEvents(db, { type: "fix_failed" })).toHaveLength(1);
+    db.close();
+  });
+
+  it("says Tirion started once per fix, not again on the retry", async () => {
+    const { db } = testDb();
+    const fixture = await gitFixture();
+    await passwordGuessingIncident(db);
+    const h = fixerHarness(db, fixture, { mode: "bad-then-good" });
+    await new FixerService(h.deps).drain();
+    expect(listFixes(db)[0]).toMatchObject({ status: "pr_open", tirionRuns: 2 });
+    expect(listEvents(db, { type: "fix_started" })).toHaveLength(1);
     db.close();
   });
 

@@ -304,9 +304,11 @@ function stageAgent(stage: string | null): ShiftAgent {
 function fixFailed(e: ShiftEvent): Moment {
   const status = str(e.data, "status") ?? "failed";
   const reason = str(e.data, "reason");
+  // A skipped fix never started Tirion, so no earlier fixer line named the weak spot.
+  const what = status === "skipped" ? `fix for ${weakSpotWords(e.weakness)}` : "fix";
   return [
     stageAgent(str(e.data, "stage")),
-    `fix ${plainText(status, 12)}${reason === null ? "" : `: ${plainText(reason)}`}`,
+    `${what} ${plainText(status, 12)}${reason === null ? "" : `: ${plainText(reason)}`}`,
   ];
 }
 

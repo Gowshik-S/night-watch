@@ -113,7 +113,13 @@ function weaknessOf(db: Db, incidentId: number | null): string | null {
 }
 
 const ACTION_TYPES = new Set(["action_done", "action_failed", "action_expired"]);
-const FIX_TYPES = new Set(["fix_started", "tirion_run_finished", "pr_opened", "fix_requested"]);
+const FIX_TYPES = new Set([
+  "fix_started",
+  "tirion_run_finished",
+  "pr_opened",
+  "fix_requested",
+  "fix_failed",
+]);
 
 /** Adds what the event's line needs from other rows. */
 function withContext(db: Db, event: ShiftEvent): ShiftEvent {
