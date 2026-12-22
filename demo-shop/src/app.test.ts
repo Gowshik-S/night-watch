@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildShopApp, isLocalHealthCheck, logPath, payloadBytes } from "./app.js";
 import { SECURITY_HEADERS } from "./http.js";
 import { LimitStore } from "./limits.js";
+import { LoginGuard } from "./login-guard.js";
 import type { UnsequencedLine } from "./request-log.js";
 import { UserStore } from "./users.js";
 
@@ -23,6 +24,7 @@ const REMOTE = "198.51.100.20";
 async function setup(
   options: {
     users?: UserStore;
+    loginGuard?: LoginGuard;
     maxConcurrentUploads?: number;
     sleep?: () => Promise<unknown>;
   } = {},
@@ -34,6 +36,7 @@ async function setup(
     limits,
     bootId: BOOT,
     users: options.users ?? (await UserStore.create()),
+    ...(options.loginGuard === undefined ? {} : { loginGuard: options.loginGuard }),
     uploadMaxBytes: UPLOAD_MAX,
     ...(options.maxConcurrentUploads === undefined
       ? {}
@@ -321,6 +324,95 @@ describe("limits on the public shop", () => {
       await app.inject({ method: "POST", url: "/upload", headers, payload: buildFakePdf(1, 2048) });
     }
     expect(slept).toHaveLength(2);
+  });
+});
+
+describe("failed-login limit", () => {
+  const wrongFor = (username: string) => ({ username, password: "not-the-password" });
+  const login = (app: FastifyInstance, visitor: string, payload: object) =>
+    app.inject({
+      method: "POST",
+      url: "/auth/login",
+      headers: { "x-visitor-id": visitor },
+      payload,
+    });
+
+  it("refuses a password-guessing visitor with 429 and Retry-After until the window passes", async () => {
+    let nowMs = 1_000_000;
+    const loginGuard = new LoginGuard({ now: () => nowMs });
+    const { app, lines } = await setup({ loginGuard });
+    await app.inject({ method: "POST", url: "/auth/register", payload: creds("alice") });
+    const statuses: number[] = [];
+    for (let i = 0; i < 24; i += 1)
+      statuses.push((await login(app, "v-guesser", wrongFor("alice"))).statusCode);
+    expect(statuses.slice(0, 5)).toEqual([401, 401, 401, 401, 401]);
+    expect(new Set(statuses.slice(5))).toEqual(new Set([429]));
+
+    // Even the right password is refused while the limit holds, so a guess learns nothing.
+    const refused = await login(app, "v-guesser", creds("alice"));
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toEqual({ error: "too_many_requests" });
+    expect(Number(refused.headers["retry-after"])).toBeGreaterThan(0);
+    expect(Number(refused.headers["retry-after"])).toBeLessThanOrEqual(60);
+    expect(lines.at(-1)).toMatchObject({ status: 429, outcome: "limited" });
+
+    nowMs += 60_000;
+    expect((await login(app, "v-guesser", creds("alice"))).statusCode).toBe(200);
+  });
+
+  it("limits one account guessed at from many visitors", async () => {
+    const { app } = await setup();
+    await app.inject({ method: "POST", url: "/auth/register", payload: creds("carol") });
+    for (let i = 0; i < 10; i += 1)
+      expect((await login(app, `v-bot-${String(i)}`, wrongFor("carol"))).statusCode).toBe(401);
+    expect((await login(app, "v-bot-10", wrongFor("carol"))).statusCode).toBe(429);
+    // Other accounts are untouched.
+    await app.inject({ method: "POST", url: "/auth/register", payload: creds("dave") });
+    expect((await login(app, "v-bot-10", creds("dave"))).statusCode).toBe(200);
+  });
+
+  it("lets a class of students mistype once or twice and still log in, many times", async () => {
+    const { app } = await setup();
+    for (let s = 0; s < 6; s += 1) {
+      const name = `student${String(s)}`;
+      const visitor = `v-student-${String(s)}`;
+      expect(
+        (
+          await app.inject({
+            method: "POST",
+            url: "/auth/register",
+            headers: { "x-visitor-id": visitor },
+            payload: creds(name),
+          })
+        ).statusCode,
+      ).toBe(201);
+      for (let miss = 0; miss < s % 3; miss += 1)
+        expect((await login(app, visitor, wrongFor(name))).statusCode).toBe(401);
+      // Successful logins never count.
+      for (let ok = 0; ok < 6; ok += 1)
+        expect((await login(app, visitor, creds(name))).statusCode).toBe(200);
+    }
+  });
+
+  it("limits the sign-in form too", async () => {
+    const { app } = await setup();
+    const form = (password: string) =>
+      app.inject({
+        method: "POST",
+        url: "/auth/login",
+        headers: {
+          "x-visitor-id": "v-form",
+          "content-type": "application/x-www-form-urlencoded",
+          accept: "text/html",
+          "user-agent": BROWSER,
+        },
+        payload: new URLSearchParams({ username: "erin", password }).toString(),
+      });
+    for (let i = 0; i < 5; i += 1) expect((await form(`wrong-guess-${String(i)}`)).statusCode).toBe(401);
+    const refused = await form("wrong-guess-5");
+    expect(refused.statusCode).toBe(429);
+    expect(Number(refused.headers["retry-after"])).toBeGreaterThan(0);
+    expect(refused.headers["content-type"]).toMatch(/^text\/html/);
   });
 });
 
