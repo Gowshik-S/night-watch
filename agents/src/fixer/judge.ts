@@ -42,6 +42,19 @@ export function judgeChecks(testTimeoutMs = DEFAULT_TEST_TIMEOUT_MS): JudgeCheck
   ];
 }
 
+/**
+ * The format check: Prettier on the files the fix changed (the project's `.prettierignore` still
+ * applies, and files Prettier has no parser for are skipped), so a fix CI's `format:check` would
+ * refuse is sent back to Tirion instead. Pure.
+ */
+export function formatCheck(files: readonly string[]): JudgeCheck {
+  return {
+    name: "format",
+    command: "npx",
+    args: ["prettier", "--check", "--ignore-unknown", ...files],
+  };
+}
+
 /** How much of a failed check's output the verdict keeps. */
 const OUTPUT_MAX = 6000;
 // eslint-disable-next-line no-control-regex -- terminal colour codes are what it removes
@@ -87,6 +100,8 @@ export interface JudgeVerdict {
 export interface JudgeDeps {
   readonly exec: Exec;
   readonly checks: readonly JudgeCheck[];
+  /** The format check for the changed files that still exist (default: `formatCheck`). */
+  readonly formatCheck?: (files: readonly string[]) => JudgeCheck;
   readonly launchShop: ShopLauncher;
   readonly checkTimeoutMs: number;
   /** The environment the checks run with; scrubbed again by `checkEnv`. */
@@ -279,9 +294,17 @@ export async function replayRush(
       };
 }
 
+/** The changed files inside the fix scope that are still in the checkout (not deleted). */
+export function filesToFormat(checkout: string, changed: readonly string[]): string[] {
+  return [...new Set(changed)].filter(
+    (file) => file.startsWith(FIX_SCOPE) && existsSync(join(checkout, file)),
+  );
+}
+
 /**
- * Runs the Judge's checks in order on a clean checkout and stops at the first that fails. Plain
- * code, no AI. Everything shares one deadline; each check and each replay request has its own too.
+ * Runs the Judge's checks in order on a clean checkout and stops at the first that fails: scope,
+ * dependencies, format (on the changed files), the project's checks, then the replays. Plain code,
+ * no AI. Everything shares one deadline; each check and each replay request has its own too.
  */
 export async function judge(deps: JudgeDeps, input: JudgeInput): Promise<JudgeVerdict> {
   const results: CheckResult[] = [];
@@ -299,7 +322,7 @@ export async function judge(deps: JudgeDeps, input: JudgeInput): Promise<JudgeVe
   results.push(scope);
 
   const deadline = AbortSignal.timeout(
-    deps.deadlineMs ?? deps.checkTimeoutMs * (deps.checks.length + 2),
+    deps.deadlineMs ?? deps.checkTimeoutMs * (deps.checks.length + 3),
   );
   const home = mkdtempSync(join(tmpdir(), "nw-judge-home-"));
   const env = checkEnv(deps.env, home);
@@ -308,7 +331,15 @@ export async function judge(deps: JudgeDeps, input: JudgeInput): Promise<JudgeVe
     if (!prepared.passed) return fail(prepared, "");
     results.push(prepared);
 
-    for (const check of deps.checks) {
+    const toFormat = filesToFormat(input.checkout, input.changedFiles);
+    const checks =
+      toFormat.length === 0
+        ? deps.checks
+        : [(deps.formatCheck ?? formatCheck)(toFormat), ...deps.checks];
+    if (toFormat.length === 0)
+      results.push({ name: "format", passed: true, summary: "no changed files left to check" });
+
+    for (const check of checks) {
       const run = await deps.exec(check.command, check.args, {
         cwd: input.checkout,
         env,

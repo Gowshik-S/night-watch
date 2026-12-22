@@ -40,6 +40,8 @@ const ACCEPTANCE = `## Acceptance rules (the Judge checks all of them; nothing i
    lockfile, CI, lint rules or the SonarQube settings, and do not add dependencies.
 2. Add or extend a Vitest test in \`demo-shop/src/\` that fails without the fix and passes with it.
 3. Keep \`npm run lint\`, \`npm run typecheck\` and \`npm test\` passing. Never weaken a test or a rule.
+   Run \`npx prettier --write\` on every file you change: the Judge (and CI's \`npm run format:check\`)
+   refuse a file Prettier would reformat.
 4. Refused requests get HTTP 429 with a \`retry-after\` header, and every limit expires.
 5. Normal customers must not notice: a class of students registering, logging in once or twice,
    uploading a few files and ordering, each from their own visitor ID, must all still succeed.

@@ -424,6 +424,11 @@ export function fixerHarness(
     judge: {
       exec,
       checks: [{ name: "tests", command: process.execPath, args: ["-e", "process.exit(0)"] }],
+      formatCheck: () => ({
+        name: "format",
+        command: process.execPath,
+        args: ["-e", "process.exit(0)"],
+      }),
       launchShop: fakeShopLauncher,
       checkTimeoutMs: 30_000,
       env: { PATH: process.env.PATH ?? "" },
