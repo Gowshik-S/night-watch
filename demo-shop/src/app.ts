@@ -179,7 +179,8 @@ export function buildShopApp(deps: ShopAppDeps): FastifyInstance {
       req_bytes: Number.isInteger(reqBytes) && reqBytes >= 0 ? reqBytes : 0,
       res_bytes: context.resBytes,
       user_agent_class: context.userAgentClass,
-      outcome: outcomeFor(reply.statusCode, context.limited),
+      // A 429 is always a limit: a visitor limit, or the failed-login lockout.
+      outcome: outcomeFor(reply.statusCode, context.limited || reply.statusCode === 429),
       ...decoyLogFields(logPath(request.url), context.decoyKeyId, context.trapped),
     });
   });
@@ -190,7 +191,7 @@ export function buildShopApp(deps: ShopAppDeps): FastifyInstance {
     notFound: notFoundPage,
     cacheable: isCacheableAsset,
   });
-  registerRoutes(app, deps);
+  registerRoutes(app, { ...deps, visitorOf: (request) => contexts.get(request)?.visitorId });
   registerStoreRoutes(app, { secureCookies: deps.publicMode !== undefined });
   if (deps.decoyKeys !== undefined) registerDecoyRoutes(app, deps.decoyKeys);
   return app;

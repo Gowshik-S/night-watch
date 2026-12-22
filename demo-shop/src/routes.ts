@@ -2,7 +2,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { SHOPS, findShop, orderSchema, priceCents } from "./catalog.js";
-import { HttpError, validate } from "./http.js";
+import { HttpError, RetryLaterError, validate } from "./http.js";
+import { LoginGuard, loginKeys } from "./login-guard.js";
 import {
   DEFAULT_WORK_COST,
   countPages,
@@ -12,9 +13,9 @@ import {
   type WorkCost,
 } from "./pdf.js";
 import { BusyError, TrySemaphore } from "./semaphore.js";
-import { loginForm, registerForm } from "./store/auth-forms.js";
+import { loginForm, registerForm, shownUsername } from "./store/auth-forms.js";
 import { isFormRequest } from "./store/respond.js";
-import { credentialsSchema, type UserStore } from "./users.js";
+import { credentialsSchema, type Credentials, type UserStore } from "./users.js";
 
 /** What `GET /health` reports besides `status`. */
 export interface ShopHealth {
@@ -31,6 +32,10 @@ export interface RouteDeps {
   readonly sleep?: (ms: number) => Promise<unknown>;
   /** The `/health` body: boot ID and request-log health. */
   readonly health?: () => ShopHealth;
+  /** Failed-login lockout per account and per visitor; a default one is made when missing. */
+  readonly loginGuard?: LoginGuard;
+  /** The visitor ID of a request, so failed logins are also counted per visitor. */
+  readonly visitorOf?: (request: FastifyRequest) => string | undefined;
 }
 
 export const DEFAULT_MAX_CONCURRENT_UPLOADS = 8;
@@ -55,6 +60,7 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   const workCost = deps.workCost ?? DEFAULT_WORK_COST;
   const uploads = new TrySemaphore(deps.maxConcurrentUploads ?? DEFAULT_MAX_CONCURRENT_UPLOADS);
   const health = deps.health ?? ((): ShopHealth => ({ status: "ok" }));
+  const loginGuard = deps.loginGuard ?? new LoginGuard();
 
   app.addContentTypeParser(
     "application/pdf",
@@ -76,10 +82,23 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
     return reply.code(201).send({ username: credentials.username });
   });
 
+  // After a few failed logins for one account or from one visitor, every attempt for either gets
+  // 429 until the window passes, even with the right password, so guessing can't go on.
   app.post("/auth/login", async (request, reply) => {
-    if (isFormRequest(request.headers)) return loginForm(request, reply, deps.users);
+    const username = shownUsername(request.body);
+    const keys = loginKeys(deps.visitorOf?.(request), username === "" ? undefined : username);
+    const retryAfter = loginGuard.retryAfterSeconds(keys);
+    if (retryAfter !== undefined) throw new RetryLaterError(retryAfter);
+    const users = {
+      verify: async (credentials: Credentials): Promise<boolean> => {
+        const ok = await deps.users.verify(credentials);
+        if (!ok) loginGuard.recordFailure(keys);
+        return ok;
+      },
+    };
+    if (isFormRequest(request.headers)) return loginForm(request, reply, users);
     const credentials = validate(credentialsSchema, request.body);
-    if (!(await deps.users.verify(credentials))) throw new HttpError(401, "invalid_credentials");
+    if (!(await users.verify(credentials))) throw new HttpError(401, "invalid_credentials");
     // A fake session token: nothing checks it, it only makes the journey look real.
     return { token: randomBytes(24).toString("hex") };
   });
