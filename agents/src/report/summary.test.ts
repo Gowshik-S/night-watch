@@ -15,6 +15,7 @@ import {
   trapLine,
 } from "../testing/report-fixture.js";
 import { cleanTempDirs, seedIncident, testDb } from "../testing/support.js";
+import { listFixes, updateFix } from "../fixer/store.js";
 import { nightWindow } from "./night.js";
 import { readNightRecords } from "./records.js";
 import { buildNightSummary } from "./summary.js";
@@ -155,6 +156,38 @@ describe("buildNightSummary from a fixture database", () => {
     expect(s.mistakes.items.find((m) => m.kind === "fix_failed")?.text).toBe(
       "Tirion's fix for incident #6 didn't make it (rejected): blocks real students.",
     );
+  });
+
+  it("says when CI failed before the SonarQube scan, not that the quality gate failed", () => {
+    const { db } = testDb();
+    buildFixtureNight(db);
+    seedRealFixes(db);
+    const prFix = listFixes(db).find((f) => f.incidentId === 4);
+    updateFix(
+      db,
+      prFix?.id ?? 0,
+      { status: "failed", failure: "CI checks failed before the SonarQube scan: npm test" },
+      T0 + 80 * MIN,
+    );
+    const s = buildNightSummary(
+      readNightRecords(db, nightWindow(FIXTURE_NIGHT, FIXTURE_RULES)),
+      undefined,
+      NOW,
+    );
+    expect(s.needs_you.find((n) => n.incident_id === 4)).toEqual({
+      kind: "fix_failed",
+      incident_id: 4,
+      text: "CI checks failed before the SonarQube scan (npm test) on the pull request for incident #4, so the quality gate never ran; the weak spot is still open.",
+      link: "https://github.com/example/night-watch/pull/7",
+    });
+    expect(s.needs_you.find((n) => n.incident_id === 6)?.text).toBe(
+      "Tirion couldn't finish the fix for incident #6; the weak spot is still open.",
+    );
+    const mistakes = s.mistakes.items.filter((m) => m.kind === "fix_failed").map((m) => m.text);
+    expect(mistakes).toContain(
+      "Tirion's fix for incident #4 didn't make it (failed): CI checks failed before the SonarQube scan: npm test.",
+    );
+    expect(JSON.stringify(s)).not.toMatch(/quality gate failed/);
   });
 
   it("tells a clean restart from a crash with no incident in flight", () => {

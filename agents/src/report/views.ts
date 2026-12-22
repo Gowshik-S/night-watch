@@ -2,6 +2,7 @@ import { isSshLimit, type ActionKind } from "@night-watch/shared";
 import type { ActionRecord } from "../db/actions.js";
 import type { Decision } from "../db/decisions.js";
 import type { Incident } from "../db/incidents.js";
+import { ciFailedStepOf } from "../fixer/github.js";
 import type { FixStatus } from "../fixer/store.js";
 import type { NightRecords, RawEvent } from "./records.js";
 
@@ -78,6 +79,8 @@ export interface FixView {
   readonly costUsd: number | undefined;
   readonly tirionRuns: number;
   readonly problem: string | undefined;
+  /** The CI step that failed before the SonarQube scan, so the quality gate never ran. */
+  readonly ciFailedStep: string | undefined;
 }
 
 /** A pull request on github.com, nothing else: the link is sent to Discord and the report. */
@@ -94,5 +97,6 @@ export function fixViews(records: NightRecords): FixView[] {
     costUsd: fix.costUsd ?? undefined,
     tirionRuns: fix.tirionRuns,
     problem: fix.failure ?? undefined,
+    ciFailedStep: ciFailedStepOf(fix.failure),
   }));
 }

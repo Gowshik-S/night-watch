@@ -333,6 +333,12 @@ function judgeCheck(e: ShiftEvent): Moment[] {
 
 function sonarGate(e: ShiftEvent): Moment {
   if (e.data.configured === false) return ["sonarqube", "quality gate: not configured"];
+  const ciStep = str(e.data, "ci_failed_step");
+  if (ciStep !== null)
+    return [
+      "sonarqube",
+      `quality gate: NOT RUN, CI checks failed before the scan (${plainText(ciStep, 30)})`,
+    ];
   const status = str(e.data, "status") ?? "pending";
   return ["sonarqube", `quality gate: ${plainText(status, 12).toUpperCase()}`];
 }

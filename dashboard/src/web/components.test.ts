@@ -80,6 +80,17 @@ describe("panels", () => {
     expect(screen.getByText("No fix needed so far.")).toBeTruthy();
   });
 
+  it("says the quality gate never ran when CI failed before the scan", () => {
+    const fix = currentFix(story);
+    if (fix === null) throw new Error("the story has a fix");
+    render(
+      createElement(FixPanel, { fix: { ...fix, sonarGate: "failed", ciFailedStep: "npm test" } }),
+    );
+    expect(
+      screen.getByText("not run: CI checks failed before the SonarQube scan (npm test)"),
+    ).toBeTruthy();
+  });
+
   it("shows the crash banner", () => {
     render(
       createElement(CrashBanner, {

@@ -260,13 +260,22 @@ export function sonarGate(state: DashboardState, event: WireEvent): Handled | nu
   const raw = text(event.data, "status");
   const status = GATE_STATUSES.find((s) => s === raw);
   if (status === undefined) return null;
+  // A failed check whose CI job failed before the scan: the quality gate itself never ran.
+  const ciFailedStep = status === "failed" ? text(event.data, "ci_failed_step") : null;
   const next = withFix(state, event, (fix, incident) => {
     const changed = {
       ...incident,
-      fix: { ...fix, sonarGate: status, sonarUrl: text(event.data, "url") ?? fix.sonarUrl },
+      fix: {
+        ...fix,
+        sonarGate: status,
+        sonarUrl: text(event.data, "url") ?? fix.sonarUrl,
+        ciFailedStep,
+      },
     };
     return status === "failed" ? setNodes(changed, { judge: "failed" }) : changed;
   });
+  if (ciFailedStep !== null)
+    return done(next, `CI checks failed before the SonarQube scan: ${ciFailedStep}`);
   const configured = bool(event.data, "configured") ?? true;
   return done(next, `SonarQube quality gate: ${configured ? status : "not configured"}`);
 }

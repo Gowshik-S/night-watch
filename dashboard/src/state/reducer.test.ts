@@ -177,6 +177,7 @@ describe("reduce: the night story", () => {
       tirionSummary: "Tirion finished attempt 1",
       sonarGate: "passed",
       sonarUrl: "https://sonarcloud.example/gate",
+      ciFailedStep: null,
       prUrl: "https://github.example/pr/7",
       checks: [
         { name: "tests", passed: true, detail: null },
@@ -828,6 +829,25 @@ const ROWS: readonly Row[] = [
     (s) => {
       expect(incident(s).fix?.sonarGate).toBe("failed");
       expect(incident(s).nodes.judge).toBe("failed");
+    },
+  ],
+  [
+    "CI failing before the SonarQube scan says so, not that the quality gate failed",
+    [
+      opened,
+      ev(2, "sonar_gate", {
+        fix_id: 1,
+        status: "failed",
+        configured: true,
+        detail: "SonarQube quality gate: FAILURE (failed step: Run npm test)",
+        ci_failed_step: "npm test",
+      }),
+    ],
+    (s) => {
+      expect(incident(s).fix?.sonarGate).toBe("failed");
+      expect(incident(s).fix?.ciFailedStep).toBe("npm test");
+      expect(incident(s).nodes.judge).toBe("failed");
+      expect(s.activity.at(-1)?.text).toBe("CI checks failed before the SonarQube scan: npm test");
     },
   ],
   [

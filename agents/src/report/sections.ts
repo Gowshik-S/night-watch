@@ -25,6 +25,13 @@ export function needsYou(records: NightRecords, views: readonly IncidentView[]):
         text: `Approve or close the pull request for incident #${String(id)}.`,
         link: fix.prUrl,
       });
+    else if (FIX_NOT_DONE.includes(fix.status) && fix.ciFailedStep !== undefined)
+      items.push({
+        kind: "fix_failed",
+        incident_id: id,
+        text: `CI checks failed before the SonarQube scan (${safeText(fix.ciFailedStep, 40)}) on the pull request for incident #${String(id)}, so the quality gate never ran; the weak spot is still open.`,
+        link: fix.prUrl ?? null,
+      });
     else if (FIX_NOT_DONE.includes(fix.status))
       items.push({
         kind: "fix_failed",

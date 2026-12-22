@@ -202,6 +202,30 @@ describe("night-shift line format", () => {
     expect(
       lines(event("fix_failed", { status: "failed", stage: "sonar", reason: "gate failed" })),
     ).toEqual(["02:14  sonarqube    fix failed: gate failed"]);
+  });
+
+  it("tells CI failing before the SonarQube scan from a failed quality gate", () => {
+    expect(lines(event("sonar_gate", { status: "failed", configured: true }))).toEqual([
+      "02:14  sonarqube    quality gate: FAILED",
+    ]);
+    expect(
+      lines(
+        event("sonar_gate", { status: "failed", configured: true, ci_failed_step: "npm test" }),
+      ),
+    ).toEqual([
+      "02:14  sonarqube    quality gate: NOT RUN, CI checks failed before the scan (npm test)",
+    ]);
+    expect(
+      lines(
+        event("fix_failed", {
+          status: "failed",
+          stage: "sonar",
+          reason: "CI checks failed before the SonarQube scan: npm test",
+        }),
+      ),
+    ).toEqual([
+      "02:14  sonarqube    fix failed: CI checks failed before the SonarQube scan: npm test",
+    ]);
     expect(weakSpotWords("upload_quota")).toBe("the upload quota");
     expect(weakSpotWords(null)).toBe("the weak spot");
   });

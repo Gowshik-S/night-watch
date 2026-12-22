@@ -9,6 +9,13 @@ const FIX_WORDS: Readonly<Record<FixStatus, string>> = {
   failed: "Fix failed",
 };
 
+/** The quality gate as shown: a CI failure before the scan says the gate never ran. */
+function gateWords(fix: FixView): string {
+  if (fix.ciFailedStep !== null)
+    return `not run: CI checks failed before the SonarQube scan (${fix.ciFailedStep})`;
+  return fix.sonarGate ?? "not run yet";
+}
+
 export function FixPanel({ fix }: { readonly fix: FixView | null }) {
   if (fix === null) {
     return (
@@ -33,7 +40,7 @@ export function FixPanel({ fix }: { readonly fix: FixView | null }) {
         <dt>Branch</dt>
         <dd>{fix.branch ?? "-"}</dd>
         <dt>Quality gate</dt>
-        <dd className={`gate gate-${fix.sonarGate ?? "none"}`}>{fix.sonarGate ?? "not run yet"}</dd>
+        <dd className={`gate gate-${fix.sonarGate ?? "none"}`}>{gateWords(fix)}</dd>
       </dl>
       {fix.checks.length === 0 ? null : (
         <ul className="checks" aria-label="Judge checks">

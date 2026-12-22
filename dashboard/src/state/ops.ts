@@ -154,6 +154,7 @@ export function emptyFix(incidentId: number, atMs: number): FixView {
     checks: [],
     sonarGate: null,
     sonarUrl: null,
+    ciFailedStep: null,
     prUrl: null,
     failure: null,
     updatedAtMs: atMs,

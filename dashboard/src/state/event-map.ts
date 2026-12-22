@@ -291,8 +291,9 @@ export const EVENT_MAP: Readonly<Record<string, EventSpec>> = {
   sonar_gate: {
     source: "agents/src/fixer/publish.ts",
     payload:
-      "{ fix_id: number, status: 'passed'|'failed'|'pending' (required), configured: boolean, detail: string, url?: string }",
-    screen: "Quality gate badge (not configured shows as pending); failed turns Judge red",
+      "{ fix_id: number, status: 'passed'|'failed'|'pending' (required), configured: boolean, detail: string, url?: string, ci_failed_step?: string }",
+    screen:
+      "Quality gate badge (not configured shows as pending; ci_failed_step: CI failed before the scan, gate not run); failed turns Judge red",
     handle: night.sonarGate,
   },
   fix_failed: {

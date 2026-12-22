@@ -44,6 +44,8 @@ export interface FixView {
   readonly checks: readonly JudgeCheck[];
   readonly sonarGate: GateStatus | null;
   readonly sonarUrl: string | null;
+  /** The CI step that failed before the SonarQube scan, so the quality gate never ran. */
+  readonly ciFailedStep: string | null;
   readonly prUrl: string | null;
   readonly failure: string | null;
   readonly updatedAtMs: number;
