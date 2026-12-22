@@ -1,4 +1,5 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
+import type { LoginOutcome } from "../login-guard.js";
 import { credentialsSchema, type Credentials, type UserStore } from "../users.js";
 import { signInBody, signUpBody, signedInBody, signedUpBody } from "./pages-info.js";
 import { sendPage } from "./respond.js";
@@ -21,17 +22,25 @@ function credentialsFrom(body: unknown): Credentials | undefined {
   return parsed.success ? parsed.data : undefined;
 }
 
-/** POST /auth/login from the sign-in form: the same checks and statuses as the JSON API. */
+/**
+ * POST /auth/login from the sign-in form: the same checks and statuses as the JSON API. `login`
+ * checks the password through the failed-login guard (and sets Retry-After when it refuses).
+ */
 export async function loginForm(
   request: FastifyRequest,
   reply: FastifyReply,
-  users: UserStore,
+  login: (credentials: Credentials) => Promise<LoginOutcome>,
 ): Promise<FastifyReply> {
   const credentials = credentialsFrom(request.body);
   const username = shownUsername(request.body);
   if (credentials === undefined)
     return sendPage(request, reply, "Sign in", signInBody({ username, error: INVALID_FORM }), 400);
-  if (!(await users.verify(credentials))) {
+  const outcome = await login(credentials);
+  if (outcome.status === "refused") {
+    const error = `Too many failed sign-ins. Please wait ${String(outcome.retryAfterSeconds)} seconds and try again.`;
+    return sendPage(request, reply, "Sign in", signInBody({ username, error }), 429);
+  }
+  if (outcome.status === "failed") {
     const error = "Wrong username or password.";
     return sendPage(request, reply, "Sign in", signInBody({ username, error }), 401);
   }

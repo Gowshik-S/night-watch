@@ -190,7 +190,14 @@ export function buildShopApp(deps: ShopAppDeps): FastifyInstance {
     notFound: notFoundPage,
     cacheable: isCacheableAsset,
   });
-  registerRoutes(app, deps);
+  registerRoutes(app, {
+    ...deps,
+    visitorOf: (request) => contexts.get(request)?.visitorId,
+    markLimited: (request) => {
+      const context = contexts.get(request);
+      if (context !== undefined) context.limited = true;
+    },
+  });
   registerStoreRoutes(app, { secureCookies: deps.publicMode !== undefined });
   if (deps.decoyKeys !== undefined) registerDecoyRoutes(app, deps.decoyKeys);
   return app;

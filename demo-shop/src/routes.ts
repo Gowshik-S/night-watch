@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { SHOPS, findShop, orderSchema, priceCents } from "./catalog.js";
 import { HttpError, validate } from "./http.js";
+import { LoginGuard, loginKeys, type LoginOutcome } from "./login-guard.js";
 import {
   DEFAULT_WORK_COST,
   countPages,
@@ -14,7 +15,7 @@ import {
 import { BusyError, TrySemaphore } from "./semaphore.js";
 import { loginForm, registerForm } from "./store/auth-forms.js";
 import { isFormRequest } from "./store/respond.js";
-import { credentialsSchema, type UserStore } from "./users.js";
+import { credentialsSchema, type Credentials, type UserStore } from "./users.js";
 
 /** What `GET /health` reports besides `status`. */
 export interface ShopHealth {
@@ -31,6 +32,12 @@ export interface RouteDeps {
   readonly sleep?: (ms: number) => Promise<unknown>;
   /** The `/health` body: boot ID and request-log health. */
   readonly health?: () => ShopHealth;
+  /** Failed-login lockout per account and per visitor; a default one when not given. */
+  readonly loginGuard?: LoginGuard;
+  /** The visitor a request comes from, so failed logins also count per visitor. */
+  readonly visitorOf?: (request: FastifyRequest) => string | undefined;
+  /** Marks a request refused by the login guard as limited in the request log. */
+  readonly markLimited?: (request: FastifyRequest) => void;
 }
 
 export const DEFAULT_MAX_CONCURRENT_UPLOADS = 8;
@@ -55,6 +62,15 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   const workCost = deps.workCost ?? DEFAULT_WORK_COST;
   const uploads = new TrySemaphore(deps.maxConcurrentUploads ?? DEFAULT_MAX_CONCURRENT_UPLOADS);
   const health = deps.health ?? ((): ShopHealth => ({ status: "ok" }));
+  const loginGuard = deps.loginGuard ?? new LoginGuard();
+  const login = (request: FastifyRequest, credentials: Credentials): Promise<LoginOutcome> =>
+    loginGuard.attempt(loginKeys(credentials.username, deps.visitorOf?.(request)), () =>
+      deps.users.verify(credentials),
+    );
+  const refuse = (request: FastifyRequest, reply: FastifyReply, retryAfterSeconds: number) => {
+    deps.markLimited?.(request);
+    reply.header("retry-after", String(retryAfterSeconds));
+  };
 
   app.addContentTypeParser(
     "application/pdf",
@@ -77,9 +93,20 @@ export function registerRoutes(app: FastifyInstance, deps: RouteDeps): void {
   });
 
   app.post("/auth/login", async (request, reply) => {
-    if (isFormRequest(request.headers)) return loginForm(request, reply, deps.users);
+    if (isFormRequest(request.headers)) {
+      return loginForm(request, reply, async (credentials) => {
+        const outcome = await login(request, credentials);
+        if (outcome.status === "refused") refuse(request, reply, outcome.retryAfterSeconds);
+        return outcome;
+      });
+    }
     const credentials = validate(credentialsSchema, request.body);
-    if (!(await deps.users.verify(credentials))) throw new HttpError(401, "invalid_credentials");
+    const outcome = await login(request, credentials);
+    if (outcome.status === "refused") {
+      refuse(request, reply, outcome.retryAfterSeconds);
+      return reply.code(429).send({ error: "too_many_requests" });
+    }
+    if (outcome.status === "failed") throw new HttpError(401, "invalid_credentials");
     // A fake session token: nothing checks it, it only makes the journey look real.
     return { token: randomBytes(24).toString("hex") };
   });
