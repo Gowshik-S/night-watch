@@ -1,0 +1,4 @@
+official run start 2026-12-22 03:07:46 IST
+attempt 1 stopped 2026-12-22 04:44:18 IST: the Judge ran the full test suite on the 2-vCPU server and 21 server-starting tests timed out, so every fix was rejected; restarted with the Judge fix (cf427fa)
+official run attempt 2 start 2026-12-22 04:49:49 IST at cf427fa
+official run attempt 2 stopped 2026-12-22 11:36:23 IST after the morning report (6 h untouched window: 04:49:49 to 10:49:49 IST)

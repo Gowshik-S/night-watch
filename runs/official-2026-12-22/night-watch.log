@@ -1,0 +1,1564 @@
+2026-12-21T23:21:14.982Z INFO  model via Claude Code sign-in {"model":"claude-code:claude-sonnet-5-5","claude":"/home/ubuntu/.local/bin/claude"}
+2026-12-21T23:21:14.986Z INFO  night watch started (pid 172837)
+2026-12-21T23:21:14.986Z INFO  settings {"model":"claude-code:claude-sonnet-5-5","poll_ms":2000,"concurrency":4,"drain_grace_ms":20000}
+2026-12-21T23:21:14.987Z INFO  night {"night":"2026-12-21","log_folder":"2026-12-21","time_zone":"Asia/Kolkata","cutoff":"12:00","night_end":"11:34"}
+2026-12-21T23:21:15.032Z INFO  fixer enabled {"model":"claude-opus-5-5","timeout_seconds":900,"max_runs_per_night":4,"retries":1,"repo":"/srv/night-watch","fixes_dir":"/srv/night-watch-fixes","pr_base":"main"}
+2026-12-21T23:25:50.689Z INFO  sentinel {"lines":59,"bad":0,"duplicates":0,"opened":[1],"lost_track":false}
+2026-12-21T23:25:50.766Z INFO  incident 1: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-21T23:25:50.769Z INFO  incident 1: step 1 of 4 (analyse) started
+2026-12-21T23:25:54.404Z INFO  incident 1: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-21T23:25:54.404Z INFO  incident 1: step 2 of 4 (decide) started
+2026-12-21T23:25:58.372Z INFO  incident 1: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-21T23:25:58.373Z INFO  incident 1: step 3 of 4 (respond) started
+2026-12-21T23:25:58.420Z INFO  incident 1: checkpoint saved, next is step 4 of 4 (output)
+2026-12-21T23:25:58.421Z INFO  incident 1: step 4 of 4 (output) started
+2026-12-21T23:25:58.429Z INFO  incident 1: checkpoint saved, every step done
+2026-12-21T23:25:58.452Z INFO  incident workflow finished {"incident":1,"status":"succeeded","run":"workflow_run_7820c872-d239-4aeb-a504-42002fe38b82"}
+2026-12-21T23:25:58.872Z INFO  incident 1: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-21T23:25:58.873Z INFO  incident 1: step 1 of 4 (analyse) started
+2026-12-21T23:26:01.843Z INFO  incident 1: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-21T23:26:01.844Z INFO  incident 1: step 2 of 4 (decide) started
+2026-12-21T23:26:07.473Z INFO  incident 1: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-21T23:26:07.473Z INFO  incident 1: step 3 of 4 (respond) started
+2026-12-21T23:26:07.513Z INFO  incident 1: checkpoint saved, next is step 4 of 4 (output)
+2026-12-21T23:26:07.513Z INFO  incident 1: step 4 of 4 (output) started
+2026-12-21T23:26:07.521Z INFO  incident 1: checkpoint saved, every step done
+2026-12-21T23:26:07.536Z INFO  incident workflow finished {"incident":1,"status":"succeeded","run":"workflow_run_45a3fcfd-4850-4a44-9d8e-33b159cba65b"}
+2026-12-21T23:28:13.578Z INFO  sentinel {"lines":8,"bad":0,"duplicates":0,"opened":[2],"lost_track":false}
+2026-12-21T23:28:13.595Z INFO  incident 2: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-21T23:28:13.596Z INFO  incident 2: step 1 of 4 (analyse) started
+2026-12-21T23:28:17.011Z INFO  incident 2: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-21T23:28:17.012Z INFO  incident 2: step 2 of 4 (decide) started
+2026-12-21T23:28:20.086Z INFO  incident 2: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-21T23:28:20.086Z INFO  incident 2: step 3 of 4 (respond) started
+2026-12-21T23:28:20.121Z INFO  incident 2: checkpoint saved, next is step 4 of 4 (output)
+2026-12-21T23:28:20.122Z INFO  incident 2: step 4 of 4 (output) started
+2026-12-21T23:28:20.129Z INFO  incident 2: checkpoint saved, every step done
+2026-12-21T23:28:20.143Z INFO  incident workflow finished {"incident":2,"status":"succeeded","run":"workflow_run_90a1a0ce-b2e7-4f32-b0b9-2c04f143525c"}
+2026-12-21T23:28:21.654Z INFO  incident 2: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-21T23:28:21.654Z INFO  incident 2: step 1 of 4 (analyse) started
+2026-12-21T23:28:24.689Z INFO  incident 2: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-21T23:28:24.690Z INFO  incident 2: step 2 of 4 (decide) started
+2026-12-21T23:28:27.677Z INFO  incident 2: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-21T23:28:27.678Z INFO  incident 2: step 3 of 4 (respond) started
+2026-12-21T23:28:27.700Z INFO  incident 2: checkpoint saved, next is step 4 of 4 (output)
+2026-12-21T23:28:27.701Z INFO  incident 2: step 4 of 4 (output) started
+2026-12-21T23:28:27.708Z INFO  incident 2: checkpoint saved, every step done
+2026-12-21T23:28:27.721Z INFO  incident workflow finished {"incident":2,"status":"succeeded","run":"workflow_run_fb3e7dd9-e433-4770-8e4f-65fe627d2e60"}
+2026-12-21T23:34:13.063Z INFO  sentinel {"lines":39,"bad":0,"duplicates":0,"opened":[3],"lost_track":false}
+2026-12-21T23:34:13.072Z INFO  incident 3: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-21T23:34:13.072Z INFO  incident 3: step 1 of 4 (analyse) started
+2026-12-21T23:34:16.698Z INFO  incident 3: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-21T23:34:16.698Z INFO  incident 3: step 2 of 4 (decide) started
+2026-12-21T23:34:21.268Z INFO  incident 3: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-21T23:34:21.268Z INFO  incident 3: step 3 of 4 (respond) started
+2026-12-21T23:34:21.307Z INFO  incident 3: checkpoint saved, next is step 4 of 4 (output)
+2026-12-21T23:34:21.307Z INFO  incident 3: step 4 of 4 (output) started
+2026-12-21T23:34:21.315Z INFO  incident 3: checkpoint saved, every step done
+2026-12-21T23:34:21.328Z INFO  incident workflow finished {"incident":3,"status":"succeeded","run":"workflow_run_ac93ceac-05e6-4576-88cc-e4b0388a8c8e"}
+2026-12-21T23:34:23.180Z INFO  incident 3: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-21T23:34:23.180Z INFO  incident 3: step 1 of 4 (analyse) started
+2026-12-21T23:34:26.312Z INFO  incident 3: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-21T23:34:26.313Z INFO  incident 3: step 2 of 4 (decide) started
+2026-12-21T23:34:31.696Z INFO  incident 3: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-21T23:34:31.696Z INFO  incident 3: step 3 of 4 (respond) started
+2026-12-21T23:34:31.729Z INFO  incident 3: checkpoint saved, next is step 4 of 4 (output)
+2026-12-21T23:34:31.729Z INFO  incident 3: step 4 of 4 (output) started
+2026-12-21T23:34:31.737Z INFO  incident 3: checkpoint saved, every step done
+2026-12-21T23:34:31.751Z INFO  incident workflow finished {"incident":3,"status":"succeeded","run":"workflow_run_9ff04322-8c04-42d1-a02d-4eba6d53f7b6"}
+2026-12-21T23:44:30.247Z INFO  sentinel {"lines":3,"bad":0,"duplicates":0,"opened":[4],"lost_track":false}
+2026-12-21T23:44:30.264Z INFO  incident 4: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-21T23:44:30.264Z INFO  incident 4: step 1 of 4 (analyse) started
+2026-12-21T23:44:33.820Z INFO  incident 4: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-21T23:44:33.821Z INFO  incident 4: step 2 of 4 (decide) started
+2026-12-21T23:44:36.753Z INFO  incident 4: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-21T23:44:36.753Z INFO  incident 4: step 3 of 4 (respond) started
+2026-12-21T23:44:36.786Z INFO  incident 4: checkpoint saved, next is step 4 of 4 (output)
+2026-12-21T23:44:36.786Z INFO  incident 4: step 4 of 4 (output) started
+2026-12-21T23:44:36.793Z INFO  incident 4: checkpoint saved, every step done
+2026-12-21T23:44:36.806Z INFO  incident workflow finished {"incident":4,"status":"succeeded","run":"workflow_run_9ce8fff6-09b8-4996-9e10-a8da514149e2"}
+2026-12-21T23:44:38.343Z INFO  incident 4: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-21T23:44:38.343Z INFO  incident 4: step 1 of 4 (analyse) started
+2026-12-21T23:44:41.376Z INFO  incident 4: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-21T23:44:41.377Z INFO  incident 4: step 2 of 4 (decide) started
+2026-12-21T23:44:44.664Z INFO  incident 4: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-21T23:44:44.664Z INFO  incident 4: step 3 of 4 (respond) started
+2026-12-21T23:44:44.696Z INFO  incident 4: checkpoint saved, next is step 4 of 4 (output)
+2026-12-21T23:44:44.696Z INFO  incident 4: step 4 of 4 (output) started
+2026-12-21T23:44:44.703Z INFO  incident 4: checkpoint saved, every step done
+2026-12-21T23:44:44.716Z INFO  incident workflow finished {"incident":4,"status":"succeeded","run":"workflow_run_de5061f4-9534-4314-9ddb-f1f3793d6d49"}
+2026-12-21T23:47:53.080Z INFO  sentinel {"lines":5,"bad":0,"duplicates":0,"opened":[5],"lost_track":false}
+2026-12-21T23:47:53.100Z INFO  incident 5: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-21T23:47:53.100Z INFO  incident 5: step 1 of 4 (analyse) started
+2026-12-21T23:47:56.199Z INFO  incident 5: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-21T23:47:56.199Z INFO  incident 5: step 2 of 4 (decide) started
+2026-12-21T23:48:02.071Z INFO  incident 5: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-21T23:48:02.071Z INFO  incident 5: step 3 of 4 (respond) started
+2026-12-21T23:48:02.155Z INFO  incident 5: checkpoint saved, next is step 4 of 4 (output)
+2026-12-21T23:48:02.156Z INFO  incident 5: step 4 of 4 (output) started
+2026-12-21T23:48:02.178Z INFO  incident 5: checkpoint saved, every step done
+2026-12-21T23:48:02.206Z INFO  incident workflow finished {"incident":5,"status":"succeeded","run":"workflow_run_86855454-873b-4795-b95f-000ae27d5dfb"}
+2026-12-21T23:51:26.070Z INFO  sentinel {"lines":5,"bad":0,"duplicates":0,"opened":[6],"lost_track":false}
+2026-12-21T23:51:26.087Z INFO  incident 6: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-21T23:51:26.088Z INFO  incident 6: step 1 of 4 (analyse) started
+2026-12-21T23:51:29.036Z INFO  incident 6: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-21T23:51:29.036Z INFO  incident 6: step 2 of 4 (decide) started
+2026-12-21T23:51:34.911Z INFO  incident 6: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-21T23:51:34.911Z INFO  incident 6: step 3 of 4 (respond) started
+2026-12-21T23:51:34.945Z INFO  incident 6: checkpoint saved, next is step 4 of 4 (output)
+2026-12-21T23:51:34.945Z INFO  incident 6: step 4 of 4 (output) started
+2026-12-21T23:51:34.952Z INFO  incident 6: checkpoint saved, every step done
+2026-12-21T23:51:34.966Z INFO  incident workflow finished {"incident":6,"status":"succeeded","run":"workflow_run_4a1275b4-b3c6-40ce-8ace-fec314600c2f"}
+2026-12-21T23:51:36.168Z INFO  incident 6: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-21T23:51:36.169Z INFO  incident 6: step 1 of 4 (analyse) started
+2026-12-21T23:51:39.097Z INFO  incident 6: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-21T23:51:39.098Z INFO  incident 6: step 2 of 4 (decide) started
+2026-12-21T23:51:44.984Z INFO  incident 6: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-21T23:51:44.985Z INFO  incident 6: step 3 of 4 (respond) started
+2026-12-21T23:51:45.020Z INFO  incident 6: checkpoint saved, next is step 4 of 4 (output)
+2026-12-21T23:51:45.020Z INFO  incident 6: step 4 of 4 (output) started
+2026-12-21T23:51:45.029Z INFO  incident 6: checkpoint saved, every step done
+2026-12-21T23:51:45.043Z INFO  incident workflow finished {"incident":6,"status":"succeeded","run":"workflow_run_949b8e39-c91f-407d-a2a1-412d9f6c77b4"}
+2026-12-21T23:59:20.151Z INFO  sentinel {"lines":6,"bad":0,"duplicates":0,"opened":[7],"lost_track":false}
+2026-12-21T23:59:20.168Z INFO  incident 7: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-21T23:59:20.168Z INFO  incident 7: step 1 of 4 (analyse) started
+2026-12-21T23:59:23.471Z INFO  incident 7: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-21T23:59:23.471Z INFO  incident 7: step 2 of 4 (decide) started
+2026-12-21T23:59:29.506Z INFO  incident 7: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-21T23:59:29.507Z INFO  incident 7: step 3 of 4 (respond) started
+2026-12-21T23:59:29.543Z INFO  incident 7: checkpoint saved, next is step 4 of 4 (output)
+2026-12-21T23:59:29.543Z INFO  incident 7: step 4 of 4 (output) started
+2026-12-21T23:59:29.550Z INFO  incident 7: checkpoint saved, every step done
+2026-12-21T23:59:29.563Z INFO  incident workflow finished {"incident":7,"status":"succeeded","run":"workflow_run_a0e96b46-2bf9-4f1c-87dd-e90793898a9a"}
+2026-12-21T23:59:30.090Z INFO  fix for incident 7: checkpoint saved, next is step 1 of 6 (prepare)
+2026-12-21T23:59:30.090Z INFO  fix for incident 7: step 1 of 6 (prepare) started
+2026-12-21T23:59:31.545Z INFO  vortex not ready: Tirion runs without SonarQube checks {"incident":7}
+2026-12-21T23:59:31.560Z INFO  fix for incident 7: checkpoint saved, next is step 2 of 6 (fix)
+2026-12-21T23:59:31.560Z INFO  fix for incident 7: step 2 of 6 (fix) started
+2026-12-21T23:59:31.573Z INFO  tirion starting {"incident":7,"attempt":1,"resumed":false}
+2026-12-22T00:09:35.421Z INFO  fix for incident 7: checkpoint saved, next is step 3 of 6 (judge)
+2026-12-22T00:09:35.422Z INFO  fix for incident 7: step 3 of 6 (judge) started
+2026-12-22T00:13:15.685Z INFO  judge {"incident":7,"attempt":1,"passed":true}
+2026-12-22T00:13:15.696Z INFO  fix for incident 7: checkpoint saved, next is step 4 of 6 (pr)
+2026-12-22T00:13:15.696Z INFO  fix for incident 7: step 4 of 6 (pr) started
+2026-12-22T00:13:22.299Z INFO  pull request open {"incident":7,"url":"https://github.com/Gowshik-S/night-watch/pull/1","reused":false}
+2026-12-22T00:13:22.319Z INFO  fix for incident 7: checkpoint saved, next is step 5 of 6 (sonar)
+2026-12-22T00:13:22.319Z INFO  fix for incident 7: step 5 of 6 (sonar) started
+2026-12-22T00:13:28.147Z INFO  sentinel {"lines":6,"bad":0,"duplicates":0,"opened":[8],"lost_track":false}
+2026-12-22T00:13:28.167Z INFO  incident 8: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T00:13:28.168Z INFO  incident 8: step 1 of 4 (analyse) started
+2026-12-22T00:13:31.847Z INFO  incident 8: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T00:13:31.848Z INFO  incident 8: step 2 of 4 (decide) started
+2026-12-22T00:13:34.783Z INFO  incident 8: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T00:13:34.783Z INFO  incident 8: step 3 of 4 (respond) started
+2026-12-22T00:13:34.823Z INFO  incident 8: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T00:13:34.823Z INFO  incident 8: step 4 of 4 (output) started
+2026-12-22T00:13:34.832Z INFO  incident 8: checkpoint saved, every step done
+2026-12-22T00:13:34.847Z INFO  incident workflow finished {"incident":8,"status":"succeeded","run":"workflow_run_b10c2f34-b989-4009-ade5-c036163c726b"}
+2026-12-22T00:13:36.225Z INFO  incident 8: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T00:13:36.225Z INFO  incident 8: step 1 of 4 (analyse) started
+2026-12-22T00:13:39.410Z INFO  incident 8: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T00:13:39.410Z INFO  incident 8: step 2 of 4 (decide) started
+2026-12-22T00:13:42.229Z INFO  incident 8: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T00:13:42.230Z INFO  incident 8: step 3 of 4 (respond) started
+2026-12-22T00:13:42.272Z INFO  incident 8: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T00:13:42.273Z INFO  incident 8: step 4 of 4 (output) started
+2026-12-22T00:13:42.280Z INFO  incident 8: checkpoint saved, every step done
+2026-12-22T00:13:42.296Z INFO  incident workflow finished {"incident":8,"status":"succeeded","run":"workflow_run_83a0eccc-1733-483b-ab38-c42b1f63ed6f"}
+2026-12-22T00:14:42.528Z INFO  sentinel {"lines":54,"bad":0,"duplicates":0,"opened":[9],"lost_track":false}
+2026-12-22T00:14:42.544Z INFO  incident 9: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T00:14:42.544Z INFO  incident 9: step 1 of 4 (analyse) started
+2026-12-22T00:14:45.874Z INFO  incident 9: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T00:14:45.875Z INFO  incident 9: step 2 of 4 (decide) started
+2026-12-22T00:14:52.187Z INFO  incident 9: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T00:14:52.187Z INFO  incident 9: step 3 of 4 (respond) started
+2026-12-22T00:14:52.246Z INFO  incident 9: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T00:14:52.247Z INFO  incident 9: step 4 of 4 (output) started
+2026-12-22T00:14:52.256Z INFO  incident 9: checkpoint saved, every step done
+2026-12-22T00:14:52.271Z INFO  incident workflow finished {"incident":9,"status":"succeeded","run":"workflow_run_5068553f-94e9-4547-ba46-1c59658ffe0d"}
+2026-12-22T00:14:52.699Z INFO  incident 9: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T00:14:52.699Z INFO  incident 9: step 1 of 4 (analyse) started
+2026-12-22T00:14:57.073Z INFO  incident 9: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T00:14:57.074Z INFO  incident 9: step 2 of 4 (decide) started
+2026-12-22T00:15:02.373Z INFO  incident 9: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T00:15:02.373Z INFO  incident 9: step 3 of 4 (respond) started
+2026-12-22T00:15:02.419Z INFO  incident 9: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T00:15:02.419Z INFO  incident 9: step 4 of 4 (output) started
+2026-12-22T00:15:02.426Z INFO  incident 9: checkpoint saved, every step done
+2026-12-22T00:15:02.442Z INFO  incident workflow finished {"incident":9,"status":"succeeded","run":"workflow_run_52b9e588-1e14-42e6-8bcd-e237381ccfe5"}
+2026-12-22T00:15:27.995Z INFO  quality gate {"incident":7,"state":"failed"}
+2026-12-22T00:15:27.999Z INFO  fix failed {"incident":7,"reason":"the SonarQube quality gate failed: SonarQube quality gate: FAILURE https://github.com/Gowshik-S/night-watch/actions/runs/50932839181/job/157229361372"}
+2026-12-22T00:15:28.014Z INFO  fix for incident 7: checkpoint saved, next is step 6 of 6 (output)
+2026-12-22T00:15:28.015Z INFO  fix for incident 7: step 6 of 6 (output) started
+2026-12-22T00:15:28.022Z INFO  fix for incident 7: checkpoint saved, every step done
+2026-12-22T00:15:28.046Z INFO  fix workflow finished {"fix":1,"status":"succeeded"}
+2026-12-22T00:15:29.083Z INFO  fix worktree removed {"fix":1,"status":"failed"}
+2026-12-22T00:19:52.306Z INFO  sentinel {"lines":75,"bad":0,"duplicates":0,"opened":[10],"lost_track":false}
+2026-12-22T00:19:52.324Z INFO  incident 10: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T00:19:52.324Z INFO  incident 10: step 1 of 4 (analyse) started
+2026-12-22T00:19:55.660Z INFO  incident 10: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T00:19:55.660Z INFO  incident 10: step 2 of 4 (decide) started
+2026-12-22T00:20:01.062Z INFO  incident 10: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T00:20:01.062Z INFO  incident 10: step 3 of 4 (respond) started
+2026-12-22T00:20:01.120Z INFO  incident 10: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T00:20:01.120Z INFO  incident 10: step 4 of 4 (output) started
+2026-12-22T00:20:01.128Z INFO  incident 10: checkpoint saved, every step done
+2026-12-22T00:20:01.142Z INFO  incident workflow finished {"incident":10,"status":"succeeded","run":"workflow_run_72bbd343-fe62-498d-801e-00d11e2c6ef6"}
+2026-12-22T00:20:02.438Z INFO  incident 10: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T00:20:02.438Z INFO  incident 10: step 1 of 4 (analyse) started
+2026-12-22T00:20:05.461Z INFO  incident 10: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T00:20:05.461Z INFO  incident 10: step 2 of 4 (decide) started
+2026-12-22T00:20:09.514Z INFO  incident 10: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T00:20:09.514Z INFO  incident 10: step 3 of 4 (respond) started
+2026-12-22T00:20:09.569Z INFO  incident 10: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T00:20:09.570Z INFO  incident 10: step 4 of 4 (output) started
+2026-12-22T00:20:09.577Z INFO  incident 10: checkpoint saved, every step done
+2026-12-22T00:20:09.590Z INFO  incident workflow finished {"incident":10,"status":"succeeded","run":"workflow_run_867ec443-1a99-4651-807b-d803ed476a8b"}
+2026-12-22T00:25:31.933Z INFO  sentinel {"lines":7,"bad":0,"duplicates":0,"opened":[11],"lost_track":false}
+2026-12-22T00:25:31.951Z INFO  incident 11: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T00:25:31.951Z INFO  incident 11: step 1 of 4 (analyse) started
+2026-12-22T00:25:35.046Z INFO  incident 11: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T00:25:35.046Z INFO  incident 11: step 2 of 4 (decide) started
+2026-12-22T00:25:38.458Z INFO  incident 11: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T00:25:38.458Z INFO  incident 11: step 3 of 4 (respond) started
+2026-12-22T00:25:38.499Z INFO  incident 11: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T00:25:38.499Z INFO  incident 11: step 4 of 4 (output) started
+2026-12-22T00:25:38.507Z INFO  incident 11: checkpoint saved, every step done
+2026-12-22T00:25:38.521Z INFO  incident workflow finished {"incident":11,"status":"succeeded","run":"workflow_run_828ae50c-1f52-47dd-bfde-0a3e31f13420"}
+2026-12-22T00:25:39.389Z INFO  fix for incident 11: checkpoint saved, next is step 1 of 6 (prepare)
+2026-12-22T00:25:39.389Z INFO  fix for incident 11: step 1 of 6 (prepare) started
+2026-12-22T00:25:56.872Z INFO  vortex not ready: Tirion runs without SonarQube checks {"incident":11}
+2026-12-22T00:25:56.898Z INFO  fix for incident 11: checkpoint saved, next is step 2 of 6 (fix)
+2026-12-22T00:25:56.898Z INFO  fix for incident 11: step 2 of 6 (fix) started
+2026-12-22T00:25:56.917Z INFO  tirion starting {"incident":11,"attempt":1,"resumed":false}
+2026-12-22T00:30:41.742Z INFO  sentinel {"lines":7,"bad":0,"duplicates":0,"opened":[12],"lost_track":false}
+2026-12-22T00:30:41.781Z INFO  incident 12: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T00:30:41.781Z INFO  incident 12: step 1 of 4 (analyse) started
+2026-12-22T00:30:45.013Z INFO  incident 12: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T00:30:45.014Z INFO  incident 12: step 2 of 4 (decide) started
+2026-12-22T00:30:51.090Z INFO  incident 12: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T00:30:51.090Z INFO  incident 12: step 3 of 4 (respond) started
+2026-12-22T00:30:51.187Z INFO  incident 12: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T00:30:51.187Z INFO  incident 12: step 4 of 4 (output) started
+2026-12-22T00:30:51.204Z INFO  incident 12: checkpoint saved, every step done
+2026-12-22T00:30:51.224Z INFO  incident workflow finished {"incident":12,"status":"succeeded","run":"workflow_run_ce9390f6-fd0d-43bb-98a7-05a225087812"}
+2026-12-22T00:34:06.418Z INFO  sentinel {"lines":45,"bad":0,"duplicates":0,"opened":[13],"lost_track":false}
+2026-12-22T00:34:06.507Z INFO  incident 13: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T00:34:06.507Z INFO  incident 13: step 1 of 4 (analyse) started
+2026-12-22T00:34:15.693Z INFO  incident 13: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T00:34:15.694Z INFO  incident 13: step 2 of 4 (decide) started
+2026-12-22T00:34:27.696Z INFO  incident 13: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T00:34:27.696Z INFO  incident 13: step 3 of 4 (respond) started
+2026-12-22T00:34:28.659Z INFO  incident 13: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T00:34:28.660Z INFO  incident 13: step 4 of 4 (output) started
+2026-12-22T00:34:28.741Z INFO  incident 13: checkpoint saved, every step done
+2026-12-22T00:34:28.972Z INFO  incident workflow finished {"incident":13,"status":"succeeded","run":"workflow_run_1afb51b9-0b22-4e4a-a148-813ea42bd446"}
+2026-12-22T00:38:02.832Z INFO  fix for incident 11: checkpoint saved, next is step 3 of 6 (judge)
+2026-12-22T00:38:02.832Z INFO  fix for incident 11: step 3 of 6 (judge) started
+2026-12-22T00:40:10.091Z INFO  sentinel {"lines":2,"bad":0,"duplicates":0,"opened":[14],"lost_track":false}
+2026-12-22T00:40:10.173Z INFO  incident 14: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T00:40:10.173Z INFO  incident 14: step 1 of 4 (analyse) started
+2026-12-22T00:40:16.649Z INFO  incident 14: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T00:40:16.727Z INFO  incident 14: step 2 of 4 (decide) started
+2026-12-22T00:40:23.701Z INFO  incident 14: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T00:40:23.702Z INFO  incident 14: step 3 of 4 (respond) started
+2026-12-22T00:40:23.869Z INFO  incident 14: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T00:40:23.870Z INFO  incident 14: step 4 of 4 (output) started
+2026-12-22T00:40:23.937Z INFO  incident 14: checkpoint saved, every step done
+2026-12-22T00:40:24.010Z INFO  incident workflow finished {"incident":14,"status":"succeeded","run":"workflow_run_e1948bc6-5b87-42cb-ad01-b83bb4651670"}
+2026-12-22T00:46:42.579Z INFO  sentinel {"lines":4,"bad":0,"duplicates":0,"opened":[15],"lost_track":false}
+2026-12-22T00:46:42.816Z INFO  incident 15: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T00:46:42.816Z INFO  incident 15: step 1 of 4 (analyse) started
+2026-12-22T00:46:52.808Z INFO  incident 15: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T00:46:52.809Z INFO  incident 15: step 2 of 4 (decide) started
+2026-12-22T00:47:01.127Z INFO  incident 15: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T00:47:01.128Z INFO  incident 15: step 3 of 4 (respond) started
+2026-12-22T00:47:01.370Z INFO  incident 15: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T00:47:01.370Z INFO  incident 15: step 4 of 4 (output) started
+2026-12-22T00:47:01.410Z INFO  incident 15: checkpoint saved, every step done
+2026-12-22T00:47:01.500Z INFO  incident workflow finished {"incident":15,"status":"succeeded","run":"workflow_run_f919277f-5296-4b94-b296-3c124e051a1b"}
+2026-12-22T00:52:10.569Z INFO  sentinel {"lines":3,"bad":0,"duplicates":0,"opened":[16],"lost_track":false}
+2026-12-22T00:52:11.052Z INFO  incident 16: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T00:52:11.052Z INFO  incident 16: step 1 of 4 (analyse) started
+2026-12-22T00:52:17.222Z INFO  incident 16: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T00:52:17.223Z INFO  incident 16: step 2 of 4 (decide) started
+2026-12-22T00:52:27.299Z INFO  incident 16: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T00:52:27.299Z INFO  incident 16: step 3 of 4 (respond) started
+2026-12-22T00:52:27.859Z INFO  incident 16: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T00:52:27.859Z INFO  incident 16: step 4 of 4 (output) started
+2026-12-22T00:52:27.868Z INFO  incident 16: checkpoint saved, every step done
+2026-12-22T00:52:27.945Z INFO  incident workflow finished {"incident":16,"status":"succeeded","run":"workflow_run_8ebb6f86-9c29-43d1-97ee-5f7bca7b33b2"}
+2026-12-22T00:55:33.536Z INFO  sentinel {"lines":3,"bad":0,"duplicates":0,"opened":[17],"lost_track":false}
+2026-12-22T00:55:33.771Z INFO  incident 17: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T00:55:33.771Z INFO  incident 17: step 1 of 4 (analyse) started
+2026-12-22T00:55:42.416Z INFO  incident 17: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T00:55:42.417Z INFO  incident 17: step 2 of 4 (decide) started
+2026-12-22T00:55:51.380Z INFO  incident 17: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T00:55:51.381Z INFO  incident 17: step 3 of 4 (respond) started
+2026-12-22T00:55:51.849Z INFO  incident 17: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T00:55:51.850Z INFO  incident 17: step 4 of 4 (output) started
+2026-12-22T00:55:51.859Z INFO  incident 17: checkpoint saved, every step done
+2026-12-22T00:55:52.087Z INFO  incident workflow finished {"incident":17,"status":"succeeded","run":"workflow_run_fad7e867-c3dd-4c90-a5e7-fa60d8ef16a6"}
+2026-12-22T00:56:56.172Z INFO  judge {"incident":11,"attempt":1,"passed":true}
+2026-12-22T00:56:56.187Z INFO  fix for incident 11: checkpoint saved, next is step 4 of 6 (pr)
+2026-12-22T00:56:56.187Z INFO  fix for incident 11: step 4 of 6 (pr) started
+2026-12-22T00:57:02.740Z INFO  pull request open {"incident":11,"url":"https://github.com/Gowshik-S/night-watch/pull/2","reused":false}
+2026-12-22T00:57:02.757Z INFO  fix for incident 11: checkpoint saved, next is step 5 of 6 (sonar)
+2026-12-22T00:57:02.757Z INFO  fix for incident 11: step 5 of 6 (sonar) started
+2026-12-22T00:59:28.819Z INFO  sentinel {"lines":6,"bad":0,"duplicates":0,"opened":[18],"lost_track":false}
+2026-12-22T00:59:28.835Z INFO  incident 18: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T00:59:28.835Z INFO  incident 18: step 1 of 4 (analyse) started
+2026-12-22T00:59:32.357Z INFO  incident 18: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T00:59:32.358Z INFO  incident 18: step 2 of 4 (decide) started
+2026-12-22T00:59:38.488Z INFO  incident 18: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T00:59:38.488Z INFO  incident 18: step 3 of 4 (respond) started
+2026-12-22T00:59:38.532Z INFO  incident 18: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T00:59:38.533Z INFO  incident 18: step 4 of 4 (output) started
+2026-12-22T00:59:38.540Z INFO  incident 18: checkpoint saved, every step done
+2026-12-22T00:59:38.553Z INFO  incident workflow finished {"incident":18,"status":"succeeded","run":"workflow_run_55e6cbe4-af9b-4b10-85f0-22a32214feaf"}
+2026-12-22T00:59:39.338Z INFO  quality gate {"incident":11,"state":"failed"}
+2026-12-22T00:59:39.342Z INFO  fix failed {"incident":11,"reason":"the SonarQube quality gate failed: SonarQube quality gate: FAILURE https://github.com/Gowshik-S/night-watch/actions/runs/50939947532/job/157253302609"}
+2026-12-22T00:59:39.361Z INFO  fix for incident 11: checkpoint saved, next is step 6 of 6 (output)
+2026-12-22T00:59:39.362Z INFO  fix for incident 11: step 6 of 6 (output) started
+2026-12-22T00:59:39.369Z INFO  fix for incident 11: checkpoint saved, every step done
+2026-12-22T00:59:39.382Z INFO  fix workflow finished {"fix":2,"status":"succeeded"}
+2026-12-22T00:59:40.039Z INFO  fix worktree removed {"fix":2,"status":"failed"}
+2026-12-22T00:59:40.220Z INFO  fix for incident 16: checkpoint saved, next is step 1 of 6 (prepare)
+2026-12-22T00:59:40.220Z INFO  fix for incident 16: step 1 of 6 (prepare) started
+2026-12-22T00:59:55.228Z INFO  vortex not ready: Tirion runs without SonarQube checks {"incident":16}
+2026-12-22T00:59:55.248Z INFO  fix for incident 16: checkpoint saved, next is step 2 of 6 (fix)
+2026-12-22T00:59:55.248Z INFO  fix for incident 16: step 2 of 6 (fix) started
+2026-12-22T00:59:55.266Z INFO  tirion starting {"incident":16,"attempt":1,"resumed":false}
+2026-12-22T01:00:59.471Z INFO  sentinel {"lines":8,"bad":0,"duplicates":0,"opened":[19],"lost_track":false}
+2026-12-22T01:00:59.486Z INFO  incident 19: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T01:00:59.487Z INFO  incident 19: step 1 of 4 (analyse) started
+2026-12-22T01:01:02.948Z INFO  incident 19: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T01:01:02.948Z INFO  incident 19: step 2 of 4 (decide) started
+2026-12-22T01:01:06.123Z INFO  incident 19: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T01:01:06.124Z INFO  incident 19: step 3 of 4 (respond) started
+2026-12-22T01:01:06.178Z INFO  incident 19: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T01:01:06.178Z INFO  incident 19: step 4 of 4 (output) started
+2026-12-22T01:01:06.185Z INFO  incident 19: checkpoint saved, every step done
+2026-12-22T01:01:06.198Z INFO  incident workflow finished {"incident":19,"status":"succeeded","run":"workflow_run_ff7f596f-c88d-46c0-a4d7-ab398eebe28c"}
+2026-12-22T01:05:14.736Z INFO  sentinel {"lines":48,"bad":0,"duplicates":0,"opened":[20],"lost_track":false}
+2026-12-22T01:05:15.056Z INFO  incident 20: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T01:05:15.089Z INFO  incident 20: step 1 of 4 (analyse) started
+2026-12-22T01:05:22.333Z INFO  incident 20: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T01:05:22.334Z INFO  incident 20: step 2 of 4 (decide) started
+2026-12-22T01:05:33.790Z INFO  incident 20: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T01:05:33.791Z INFO  incident 20: step 3 of 4 (respond) started
+2026-12-22T01:05:34.013Z INFO  incident 20: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T01:05:34.014Z INFO  incident 20: step 4 of 4 (output) started
+2026-12-22T01:05:34.021Z INFO  incident 20: checkpoint saved, every step done
+2026-12-22T01:05:34.091Z INFO  incident workflow finished {"incident":20,"status":"succeeded","run":"workflow_run_6b585777-a732-4143-b467-964369d96a18"}
+2026-12-22T01:10:11.718Z INFO  fix for incident 16: checkpoint saved, next is step 3 of 6 (judge)
+2026-12-22T01:10:11.719Z INFO  fix for incident 16: step 3 of 6 (judge) started
+2026-12-22T01:11:07.447Z INFO  sentinel {"lines":16,"bad":0,"duplicates":0,"opened":[21],"lost_track":false}
+2026-12-22T01:11:07.530Z INFO  incident 21: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T01:11:07.530Z INFO  incident 21: step 1 of 4 (analyse) started
+2026-12-22T01:11:18.576Z INFO  incident 21: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T01:11:18.577Z INFO  incident 21: step 2 of 4 (decide) started
+2026-12-22T01:11:31.935Z INFO  incident 21: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T01:11:31.936Z INFO  incident 21: step 3 of 4 (respond) started
+2026-12-22T01:11:32.101Z INFO  incident 21: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T01:11:32.101Z INFO  incident 21: step 4 of 4 (output) started
+2026-12-22T01:11:32.175Z INFO  incident 21: checkpoint saved, every step done
+2026-12-22T01:11:32.257Z INFO  incident workflow finished {"incident":21,"status":"succeeded","run":"workflow_run_a3243db2-ee19-4905-b449-cd215bcbacd5"}
+2026-12-22T01:11:32.742Z INFO  incident 21: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T01:11:32.743Z INFO  incident 21: step 1 of 4 (analyse) started
+2026-12-22T01:11:40.172Z INFO  incident 21: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T01:11:40.173Z INFO  incident 21: step 2 of 4 (decide) started
+2026-12-22T01:11:47.619Z INFO  incident 21: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T01:11:47.620Z INFO  incident 21: step 3 of 4 (respond) started
+2026-12-22T01:11:47.933Z INFO  incident 21: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T01:11:47.934Z INFO  incident 21: step 4 of 4 (output) started
+2026-12-22T01:11:47.943Z INFO  incident 21: checkpoint saved, every step done
+2026-12-22T01:11:48.092Z INFO  incident workflow finished {"incident":21,"status":"succeeded","run":"workflow_run_5d28113c-993d-41da-b558-ee08e9e6a16b"}
+2026-12-22T01:14:08.167Z INFO  sentinel {"lines":7,"bad":0,"duplicates":0,"opened":[22],"lost_track":false}
+2026-12-22T01:14:08.259Z INFO  incident 22: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T01:14:08.259Z INFO  incident 22: step 1 of 4 (analyse) started
+2026-12-22T01:14:14.176Z INFO  incident 22: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T01:14:14.177Z INFO  incident 22: step 2 of 4 (decide) started
+2026-12-22T01:14:21.131Z INFO  incident 22: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T01:14:21.134Z INFO  incident 22: step 3 of 4 (respond) started
+2026-12-22T01:14:21.293Z INFO  incident 22: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T01:14:21.293Z INFO  incident 22: step 4 of 4 (output) started
+2026-12-22T01:14:21.302Z INFO  incident 22: checkpoint saved, every step done
+2026-12-22T01:14:21.459Z INFO  incident workflow finished {"incident":22,"status":"succeeded","run":"workflow_run_a7182035-cef3-4cfd-8067-ee39262d5997"}
+2026-12-22T01:22:45.779Z INFO  sentinel {"lines":2,"bad":0,"duplicates":0,"opened":[23],"lost_track":false}
+2026-12-22T01:22:46.009Z INFO  incident 23: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T01:22:46.009Z INFO  incident 23: step 1 of 4 (analyse) started
+2026-12-22T01:22:53.453Z INFO  incident 23: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T01:22:53.453Z INFO  incident 23: step 2 of 4 (decide) started
+2026-12-22T01:23:02.979Z INFO  incident 23: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T01:23:02.979Z INFO  incident 23: step 3 of 4 (respond) started
+2026-12-22T01:23:03.538Z INFO  incident 23: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T01:23:03.539Z INFO  incident 23: step 4 of 4 (output) started
+2026-12-22T01:23:03.610Z INFO  incident 23: checkpoint saved, every step done
+2026-12-22T01:23:03.624Z INFO  incident workflow finished {"incident":23,"status":"succeeded","run":"workflow_run_a8494c41-e01e-48db-a4f6-f9f31d5d3904"}
+2026-12-22T01:26:52.327Z INFO  sentinel {"lines":4,"bad":0,"duplicates":0,"opened":[24],"lost_track":false}
+2026-12-22T01:26:52.418Z INFO  incident 24: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T01:26:52.419Z INFO  incident 24: step 1 of 4 (analyse) started
+2026-12-22T01:27:00.978Z INFO  incident 24: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T01:27:00.979Z INFO  incident 24: step 2 of 4 (decide) started
+2026-12-22T01:27:08.411Z INFO  incident 24: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T01:27:08.411Z INFO  incident 24: step 3 of 4 (respond) started
+2026-12-22T01:27:08.895Z INFO  incident 24: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T01:27:08.896Z INFO  incident 24: step 4 of 4 (output) started
+2026-12-22T01:27:08.903Z INFO  incident 24: checkpoint saved, every step done
+2026-12-22T01:27:08.983Z INFO  incident workflow finished {"incident":24,"status":"succeeded","run":"workflow_run_36bf7eeb-1f86-438e-ba01-bf36c2062b01"}
+2026-12-22T01:28:55.072Z INFO  judge {"incident":16,"attempt":1,"passed":true}
+2026-12-22T01:28:55.090Z INFO  fix for incident 16: checkpoint saved, next is step 4 of 6 (pr)
+2026-12-22T01:28:55.091Z INFO  fix for incident 16: step 4 of 6 (pr) started
+2026-12-22T01:29:01.368Z INFO  pull request open {"incident":16,"url":"https://github.com/Gowshik-S/night-watch/pull/3","reused":false}
+2026-12-22T01:29:01.387Z INFO  fix for incident 16: checkpoint saved, next is step 5 of 6 (sonar)
+2026-12-22T01:29:01.388Z INFO  fix for incident 16: step 5 of 6 (sonar) started
+2026-12-22T01:31:06.474Z INFO  quality gate {"incident":16,"state":"failed"}
+2026-12-22T01:31:06.479Z INFO  fix failed {"incident":16,"reason":"the SonarQube quality gate failed: SonarQube quality gate: FAILURE https://github.com/Gowshik-S/night-watch/actions/runs/50945013792/job/157270279375"}
+2026-12-22T01:31:06.497Z INFO  fix for incident 16: checkpoint saved, next is step 6 of 6 (output)
+2026-12-22T01:31:06.497Z INFO  fix for incident 16: step 6 of 6 (output) started
+2026-12-22T01:31:06.504Z INFO  fix for incident 16: checkpoint saved, every step done
+2026-12-22T01:31:06.520Z INFO  fix workflow finished {"fix":3,"status":"succeeded"}
+2026-12-22T01:31:07.079Z INFO  fix worktree removed {"fix":3,"status":"failed"}
+2026-12-22T01:31:09.103Z INFO  fix for incident 17: checkpoint saved, next is step 1 of 6 (prepare)
+2026-12-22T01:31:09.103Z INFO  fix for incident 17: step 1 of 6 (prepare) started
+2026-12-22T01:31:25.094Z INFO  vortex not ready: Tirion runs without SonarQube checks {"incident":17}
+2026-12-22T01:31:25.117Z INFO  fix for incident 17: checkpoint saved, next is step 2 of 6 (fix)
+2026-12-22T01:31:25.117Z INFO  fix for incident 17: step 2 of 6 (fix) started
+2026-12-22T01:31:25.135Z INFO  tirion starting {"incident":17,"attempt":1,"resumed":false}
+2026-12-22T01:42:44.735Z INFO  sentinel {"lines":2,"bad":0,"duplicates":0,"opened":[25],"lost_track":false}
+2026-12-22T01:42:44.900Z INFO  incident 25: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T01:42:44.900Z INFO  incident 25: step 1 of 4 (analyse) started
+2026-12-22T01:42:54.495Z INFO  incident 25: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T01:42:54.495Z INFO  incident 25: step 2 of 4 (decide) started
+2026-12-22T01:43:03.609Z INFO  incident 25: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T01:43:03.611Z INFO  incident 25: step 3 of 4 (respond) started
+2026-12-22T01:43:03.856Z INFO  incident 25: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T01:43:03.857Z INFO  incident 25: step 4 of 4 (output) started
+2026-12-22T01:43:03.932Z INFO  incident 25: checkpoint saved, every step done
+2026-12-22T01:43:04.170Z INFO  incident workflow finished {"incident":25,"status":"succeeded","run":"workflow_run_73474a15-1e80-4d62-a7b6-527abfdbf778"}
+2026-12-22T01:43:54.096Z INFO  incident 25: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T01:43:54.097Z INFO  incident 25: step 1 of 4 (analyse) started
+2026-12-22T01:44:01.377Z INFO  incident 25: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T01:44:01.377Z INFO  incident 25: step 2 of 4 (decide) started
+2026-12-22T01:44:13.779Z INFO  incident 25: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T01:44:13.780Z INFO  incident 25: step 3 of 4 (respond) started
+2026-12-22T01:44:14.412Z INFO  incident 25: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T01:44:14.413Z INFO  incident 25: step 4 of 4 (output) started
+2026-12-22T01:44:14.420Z INFO  incident 25: checkpoint saved, every step done
+2026-12-22T01:44:14.650Z INFO  incident workflow finished {"incident":25,"status":"succeeded","run":"workflow_run_0d595894-4941-4b90-abe2-3866d1cb8665"}
+2026-12-22T01:46:15.855Z INFO  fix failed {"incident":17,"reason":"Tirion's run failed (incomplete: recovery_exhausted: incomplete)"}
+2026-12-22T01:46:15.874Z INFO  fix for incident 17: checkpoint saved, next is step 3 of 6 (judge)
+2026-12-22T01:46:15.875Z INFO  fix for incident 17: step 3 of 6 (judge) started
+2026-12-22T01:46:15.904Z INFO  fix for incident 17: checkpoint saved, next is step 4 of 6 (pr)
+2026-12-22T01:46:15.904Z INFO  fix for incident 17: step 4 of 6 (pr) started
+2026-12-22T01:46:15.934Z INFO  fix for incident 17: checkpoint saved, next is step 5 of 6 (sonar)
+2026-12-22T01:46:15.934Z INFO  fix for incident 17: step 5 of 6 (sonar) started
+2026-12-22T01:46:15.965Z INFO  fix for incident 17: checkpoint saved, next is step 6 of 6 (output)
+2026-12-22T01:46:15.966Z INFO  fix for incident 17: step 6 of 6 (output) started
+2026-12-22T01:46:15.974Z INFO  fix for incident 17: checkpoint saved, every step done
+2026-12-22T01:46:15.988Z INFO  fix workflow finished {"fix":4,"status":"succeeded"}
+2026-12-22T01:46:16.722Z INFO  fix worktree removed {"fix":4,"status":"failed"}
+2026-12-22T01:47:05.706Z INFO  sentinel {"lines":9,"bad":0,"duplicates":0,"opened":[26],"lost_track":false}
+2026-12-22T01:47:05.722Z INFO  incident 26: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T01:47:05.722Z INFO  incident 26: step 1 of 4 (analyse) started
+2026-12-22T01:47:08.874Z INFO  incident 26: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T01:47:08.874Z INFO  incident 26: step 2 of 4 (decide) started
+2026-12-22T01:47:11.784Z INFO  incident 26: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T01:47:11.784Z INFO  incident 26: step 3 of 4 (respond) started
+2026-12-22T01:47:11.828Z INFO  incident 26: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T01:47:11.828Z INFO  incident 26: step 4 of 4 (output) started
+2026-12-22T01:47:11.836Z INFO  incident 26: checkpoint saved, every step done
+2026-12-22T01:47:11.849Z INFO  incident workflow finished {"incident":26,"status":"succeeded","run":"workflow_run_87e4d5ac-8170-4cf9-ba62-f2cd3aee8ef4"}
+2026-12-22T01:56:51.964Z INFO  sentinel {"lines":6,"bad":0,"duplicates":0,"opened":[27],"lost_track":false}
+2026-12-22T01:56:51.982Z INFO  incident 27: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T01:56:51.983Z INFO  incident 27: step 1 of 4 (analyse) started
+2026-12-22T01:56:55.118Z INFO  incident 27: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T01:56:55.118Z INFO  incident 27: step 2 of 4 (decide) started
+2026-12-22T01:57:00.235Z INFO  incident 27: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T01:57:00.235Z INFO  incident 27: step 3 of 4 (respond) started
+2026-12-22T01:57:00.282Z INFO  incident 27: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T01:57:00.282Z INFO  incident 27: step 4 of 4 (output) started
+2026-12-22T01:57:00.292Z INFO  incident 27: checkpoint saved, every step done
+2026-12-22T01:57:00.305Z INFO  incident workflow finished {"incident":27,"status":"succeeded","run":"workflow_run_5290c62d-930d-465a-ab40-ab2e96933b28"}
+2026-12-22T01:57:02.129Z INFO  incident 27: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T01:57:02.129Z INFO  incident 27: step 1 of 4 (analyse) started
+2026-12-22T01:57:05.197Z INFO  incident 27: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T01:57:05.197Z INFO  incident 27: step 2 of 4 (decide) started
+2026-12-22T01:57:11.356Z INFO  incident 27: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T01:57:11.356Z INFO  incident 27: step 3 of 4 (respond) started
+2026-12-22T01:57:11.399Z INFO  incident 27: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T01:57:11.399Z INFO  incident 27: step 4 of 4 (output) started
+2026-12-22T01:57:11.407Z INFO  incident 27: checkpoint saved, every step done
+2026-12-22T01:57:11.421Z INFO  incident workflow finished {"incident":27,"status":"succeeded","run":"workflow_run_38a58d26-c1f5-45d0-8779-1a5926baddc3"}
+2026-12-22T01:59:46.793Z INFO  sentinel {"lines":10,"bad":0,"duplicates":0,"opened":[28],"lost_track":false}
+2026-12-22T01:59:46.809Z INFO  incident 28: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T01:59:46.810Z INFO  incident 28: step 1 of 4 (analyse) started
+2026-12-22T01:59:49.970Z INFO  incident 28: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T01:59:49.972Z INFO  incident 28: step 2 of 4 (decide) started
+2026-12-22T01:59:52.943Z INFO  incident 28: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T01:59:52.944Z INFO  incident 28: step 3 of 4 (respond) started
+2026-12-22T01:59:52.984Z INFO  incident 28: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T01:59:52.984Z INFO  incident 28: step 4 of 4 (output) started
+2026-12-22T01:59:52.991Z INFO  incident 28: checkpoint saved, every step done
+2026-12-22T01:59:53.005Z INFO  incident workflow finished {"incident":28,"status":"succeeded","run":"workflow_run_63e950cc-239f-4826-a7cb-779cdd968003"}
+2026-12-22T01:59:54.889Z INFO  incident 28: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T01:59:54.890Z INFO  incident 28: step 1 of 4 (analyse) started
+2026-12-22T01:59:58.286Z INFO  incident 28: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T01:59:58.286Z INFO  incident 28: step 2 of 4 (decide) started
+2026-12-22T02:00:01.254Z INFO  incident 28: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:00:01.254Z INFO  incident 28: step 3 of 4 (respond) started
+2026-12-22T02:00:01.298Z INFO  incident 28: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:00:01.299Z INFO  incident 28: step 4 of 4 (output) started
+2026-12-22T02:00:01.312Z INFO  incident 28: checkpoint saved, every step done
+2026-12-22T02:00:01.326Z INFO  incident workflow finished {"incident":28,"status":"succeeded","run":"workflow_run_ef569f2c-5ac4-42d8-bde9-ba3b00cb1d0c"}
+2026-12-22T02:00:02.972Z INFO  incident 28: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:00:02.972Z INFO  incident 28: step 1 of 4 (analyse) started
+2026-12-22T02:00:03.006Z INFO  incident 28: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:00:03.006Z INFO  incident 28: step 2 of 4 (decide) started
+2026-12-22T02:00:03.051Z INFO  incident 28: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:00:03.051Z INFO  incident 28: step 3 of 4 (respond) started
+2026-12-22T02:00:03.093Z INFO  incident 28: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:00:03.093Z INFO  incident 28: step 4 of 4 (output) started
+2026-12-22T02:00:03.101Z INFO  incident 28: checkpoint saved, every step done
+2026-12-22T02:00:03.118Z INFO  incident workflow finished {"incident":28,"status":"succeeded","run":"workflow_run_dcbf1283-e81d-46ec-b591-6af94b9a6ec9"}
+2026-12-22T02:05:04.153Z INFO  sentinel {"lines":4,"bad":0,"duplicates":0,"opened":[29],"lost_track":false}
+2026-12-22T02:05:04.170Z INFO  incident 29: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:05:04.170Z INFO  incident 29: step 1 of 4 (analyse) started
+2026-12-22T02:05:07.805Z INFO  incident 29: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:05:07.806Z INFO  incident 29: step 2 of 4 (decide) started
+2026-12-22T02:05:10.692Z INFO  incident 29: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:05:10.692Z INFO  incident 29: step 3 of 4 (respond) started
+2026-12-22T02:05:10.729Z INFO  incident 29: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:05:10.730Z INFO  incident 29: step 4 of 4 (output) started
+2026-12-22T02:05:10.736Z INFO  incident 29: checkpoint saved, every step done
+2026-12-22T02:05:10.750Z INFO  incident workflow finished {"incident":29,"status":"succeeded","run":"workflow_run_ac872b43-7d68-49dd-8261-67558c3a2414"}
+2026-12-22T02:05:12.264Z INFO  incident 29: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:05:12.264Z INFO  incident 29: step 1 of 4 (analyse) started
+2026-12-22T02:05:15.647Z INFO  incident 29: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:05:15.647Z INFO  incident 29: step 2 of 4 (decide) started
+2026-12-22T02:05:18.795Z INFO  incident 29: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:05:18.795Z INFO  incident 29: step 3 of 4 (respond) started
+2026-12-22T02:05:18.829Z INFO  incident 29: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:05:18.830Z INFO  incident 29: step 4 of 4 (output) started
+2026-12-22T02:05:18.836Z INFO  incident 29: checkpoint saved, every step done
+2026-12-22T02:05:18.850Z INFO  incident workflow finished {"incident":29,"status":"succeeded","run":"workflow_run_0764a4d3-e8e9-418b-b90f-9a92366d7205"}
+2026-12-22T02:05:26.372Z INFO  incident 29: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:05:26.372Z INFO  incident 29: step 1 of 4 (analyse) started
+2026-12-22T02:05:26.404Z INFO  incident 29: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:05:26.404Z INFO  incident 29: step 2 of 4 (decide) started
+2026-12-22T02:05:26.438Z INFO  incident 29: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:05:26.438Z INFO  incident 29: step 3 of 4 (respond) started
+2026-12-22T02:05:26.469Z INFO  incident 29: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:05:26.470Z INFO  incident 29: step 4 of 4 (output) started
+2026-12-22T02:05:26.476Z INFO  incident 29: checkpoint saved, every step done
+2026-12-22T02:05:26.489Z INFO  incident workflow finished {"incident":29,"status":"succeeded","run":"workflow_run_9c21a54f-3b44-4f5d-b622-7b862da95990"}
+2026-12-22T02:05:28.393Z INFO  incident 29: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:05:28.393Z INFO  incident 29: step 1 of 4 (analyse) started
+2026-12-22T02:05:28.423Z INFO  incident 29: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:05:28.423Z INFO  incident 29: step 2 of 4 (decide) started
+2026-12-22T02:05:28.457Z INFO  incident 29: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:05:28.457Z INFO  incident 29: step 3 of 4 (respond) started
+2026-12-22T02:05:28.492Z INFO  incident 29: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:05:28.492Z INFO  incident 29: step 4 of 4 (output) started
+2026-12-22T02:05:28.502Z INFO  incident 29: checkpoint saved, every step done
+2026-12-22T02:05:28.515Z INFO  incident workflow finished {"incident":29,"status":"succeeded","run":"workflow_run_fc9c3355-5c65-4ce5-b4cd-840f81a9e11c"}
+2026-12-22T02:05:30.415Z INFO  incident 29: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:05:30.416Z INFO  incident 29: step 1 of 4 (analyse) started
+2026-12-22T02:05:30.441Z INFO  incident 29: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:05:30.442Z INFO  incident 29: step 2 of 4 (decide) started
+2026-12-22T02:05:30.477Z INFO  incident 29: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:05:30.477Z INFO  incident 29: step 3 of 4 (respond) started
+2026-12-22T02:05:30.508Z INFO  incident 29: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:05:30.508Z INFO  incident 29: step 4 of 4 (output) started
+2026-12-22T02:05:30.515Z INFO  incident 29: checkpoint saved, every step done
+2026-12-22T02:05:30.529Z INFO  incident workflow finished {"incident":29,"status":"succeeded","run":"workflow_run_3a720e8c-74c5-420a-8fb7-b4cd2c2559d8"}
+2026-12-22T02:05:32.439Z INFO  incident 29: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:05:32.440Z INFO  incident 29: step 1 of 4 (analyse) started
+2026-12-22T02:05:32.469Z INFO  incident 29: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:05:32.469Z INFO  incident 29: step 2 of 4 (decide) started
+2026-12-22T02:05:32.500Z INFO  incident 29: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:05:32.500Z INFO  incident 29: step 3 of 4 (respond) started
+2026-12-22T02:05:32.534Z INFO  incident 29: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:05:32.534Z INFO  incident 29: step 4 of 4 (output) started
+2026-12-22T02:05:32.541Z INFO  incident 29: checkpoint saved, every step done
+2026-12-22T02:05:32.554Z INFO  incident workflow finished {"incident":29,"status":"succeeded","run":"workflow_run_3c9c9f92-0209-45c1-9a03-43ed05b59433"}
+2026-12-22T02:05:34.463Z INFO  incident 29: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:05:34.463Z INFO  incident 29: step 1 of 4 (analyse) started
+2026-12-22T02:05:34.491Z INFO  incident 29: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:05:34.492Z INFO  incident 29: step 2 of 4 (decide) started
+2026-12-22T02:05:34.511Z INFO  incident 29: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:05:34.511Z INFO  incident 29: step 3 of 4 (respond) started
+2026-12-22T02:05:34.531Z INFO  incident 29: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:05:34.532Z INFO  incident 29: step 4 of 4 (output) started
+2026-12-22T02:05:34.538Z INFO  incident 29: checkpoint saved, every step done
+2026-12-22T02:05:34.552Z INFO  incident workflow finished {"incident":29,"status":"succeeded","run":"workflow_run_e48641c9-496e-4d21-a76c-a9980199f347"}
+2026-12-22T02:12:34.238Z INFO  sentinel {"lines":8,"bad":0,"duplicates":0,"opened":[30],"lost_track":false}
+2026-12-22T02:12:34.254Z INFO  incident 30: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:12:34.254Z INFO  incident 30: step 1 of 4 (analyse) started
+2026-12-22T02:12:37.331Z INFO  incident 30: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:12:37.331Z INFO  incident 30: step 2 of 4 (decide) started
+2026-12-22T02:12:40.269Z INFO  incident 30: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:12:40.270Z INFO  incident 30: step 3 of 4 (respond) started
+2026-12-22T02:12:40.314Z INFO  incident 30: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:12:40.315Z INFO  incident 30: step 4 of 4 (output) started
+2026-12-22T02:12:40.323Z INFO  incident 30: checkpoint saved, every step done
+2026-12-22T02:12:40.337Z INFO  incident workflow finished {"incident":30,"status":"succeeded","run":"workflow_run_dc34cd35-d5de-4edb-b412-0724e5c69c2e"}
+2026-12-22T02:16:45.276Z INFO  sentinel {"lines":66,"bad":0,"duplicates":0,"opened":[31],"lost_track":false}
+2026-12-22T02:16:45.291Z INFO  incident 31: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:16:45.292Z INFO  incident 31: step 1 of 4 (analyse) started
+2026-12-22T02:16:48.679Z INFO  incident 31: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:16:48.679Z INFO  incident 31: step 2 of 4 (decide) started
+2026-12-22T02:16:54.354Z INFO  incident 31: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:16:54.355Z INFO  incident 31: step 3 of 4 (respond) started
+2026-12-22T02:16:54.388Z INFO  incident 31: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:16:54.388Z INFO  incident 31: step 4 of 4 (output) started
+2026-12-22T02:16:54.395Z INFO  incident 31: checkpoint saved, every step done
+2026-12-22T02:16:54.408Z INFO  incident workflow finished {"incident":31,"status":"succeeded","run":"workflow_run_46b65925-41a4-4a83-9a9a-8d2aa07d8f12"}
+2026-12-22T02:16:55.406Z INFO  incident 31: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:16:55.407Z INFO  incident 31: step 1 of 4 (analyse) started
+2026-12-22T02:16:58.441Z INFO  incident 31: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:16:58.442Z INFO  incident 31: step 2 of 4 (decide) started
+2026-12-22T02:17:02.692Z INFO  incident 31: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:17:02.692Z INFO  incident 31: step 3 of 4 (respond) started
+2026-12-22T02:17:02.732Z INFO  incident 31: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:17:02.732Z INFO  incident 31: step 4 of 4 (output) started
+2026-12-22T02:17:02.739Z INFO  incident 31: checkpoint saved, every step done
+2026-12-22T02:17:02.752Z INFO  incident workflow finished {"incident":31,"status":"succeeded","run":"workflow_run_daafe1e8-b2f4-4d5e-9924-995f2e95fc85"}
+2026-12-22T02:26:41.910Z INFO  sentinel {"lines":19,"bad":0,"duplicates":0,"opened":[32],"lost_track":false}
+2026-12-22T02:26:41.925Z INFO  incident 32: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:26:41.925Z INFO  incident 32: step 1 of 4 (analyse) started
+2026-12-22T02:26:44.912Z INFO  incident 32: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:26:44.912Z INFO  incident 32: step 2 of 4 (decide) started
+2026-12-22T02:26:47.757Z INFO  incident 32: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:26:47.757Z INFO  incident 32: step 3 of 4 (respond) started
+2026-12-22T02:26:47.782Z INFO  incident 32: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:26:47.782Z INFO  incident 32: step 4 of 4 (output) started
+2026-12-22T02:26:47.791Z INFO  incident 32: checkpoint saved, every step done
+2026-12-22T02:26:47.805Z INFO  incident workflow finished {"incident":32,"status":"succeeded","run":"workflow_run_c4473815-abfc-4c8b-b4ba-f5ee97c9c69e"}
+2026-12-22T02:27:54.209Z INFO  sentinel {"lines":6,"bad":0,"duplicates":0,"opened":[33],"lost_track":false}
+2026-12-22T02:27:54.226Z INFO  incident 33: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:27:54.226Z INFO  incident 33: step 1 of 4 (analyse) started
+2026-12-22T02:27:57.337Z INFO  incident 33: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:27:57.337Z INFO  incident 33: step 2 of 4 (decide) started
+2026-12-22T02:28:00.400Z INFO  incident 33: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:28:00.400Z INFO  incident 33: step 3 of 4 (respond) started
+2026-12-22T02:28:00.433Z INFO  incident 33: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:28:00.434Z INFO  incident 33: step 4 of 4 (output) started
+2026-12-22T02:28:00.442Z INFO  incident 33: checkpoint saved, every step done
+2026-12-22T02:28:00.457Z INFO  incident workflow finished {"incident":33,"status":"succeeded","run":"workflow_run_dc7c369b-88f8-40be-a5cf-b05dee42cff2"}
+2026-12-22T02:34:23.716Z INFO  sentinel {"lines":100,"bad":0,"duplicates":0,"opened":[34],"lost_track":false}
+2026-12-22T02:34:23.733Z INFO  incident 34: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:34:23.733Z INFO  incident 34: step 1 of 4 (analyse) started
+2026-12-22T02:34:27.084Z INFO  incident 34: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:34:27.085Z INFO  incident 34: step 2 of 4 (decide) started
+2026-12-22T02:34:32.022Z INFO  incident 34: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:34:32.022Z INFO  incident 34: step 3 of 4 (respond) started
+2026-12-22T02:34:32.056Z INFO  incident 34: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:34:32.057Z INFO  incident 34: step 4 of 4 (output) started
+2026-12-22T02:34:32.064Z INFO  incident 34: checkpoint saved, every step done
+2026-12-22T02:34:32.077Z INFO  incident workflow finished {"incident":34,"status":"succeeded","run":"workflow_run_c053b8d7-2915-448b-8627-96d99c718598"}
+2026-12-22T02:37:36.808Z INFO  sentinel {"lines":95,"bad":0,"duplicates":0,"opened":[35],"lost_track":false}
+2026-12-22T02:37:36.823Z INFO  incident 35: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:37:36.824Z INFO  incident 35: step 1 of 4 (analyse) started
+2026-12-22T02:37:40.209Z INFO  incident 35: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:37:40.210Z INFO  incident 35: step 2 of 4 (decide) started
+2026-12-22T02:37:46.289Z INFO  incident 35: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:37:46.289Z INFO  incident 35: step 3 of 4 (respond) started
+2026-12-22T02:37:46.325Z INFO  incident 35: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:37:46.326Z INFO  incident 35: step 4 of 4 (output) started
+2026-12-22T02:37:46.332Z INFO  incident 35: checkpoint saved, every step done
+2026-12-22T02:37:46.346Z INFO  incident workflow finished {"incident":35,"status":"succeeded","run":"workflow_run_adff9112-dcdd-44e0-89dc-6b8006b0ca1d"}
+2026-12-22T02:37:46.918Z INFO  incident 35: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:37:46.919Z INFO  incident 35: step 1 of 4 (analyse) started
+2026-12-22T02:37:50.016Z INFO  incident 35: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:37:50.017Z INFO  incident 35: step 2 of 4 (decide) started
+2026-12-22T02:37:55.778Z INFO  incident 35: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:37:55.778Z INFO  incident 35: step 3 of 4 (respond) started
+2026-12-22T02:37:55.809Z INFO  incident 35: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:37:55.809Z INFO  incident 35: step 4 of 4 (output) started
+2026-12-22T02:37:55.816Z INFO  incident 35: checkpoint saved, every step done
+2026-12-22T02:37:55.829Z INFO  incident workflow finished {"incident":35,"status":"succeeded","run":"workflow_run_ebe2f242-97a9-4878-a7d5-3dccafbd19f9"}
+2026-12-22T02:49:38.210Z INFO  sentinel {"lines":9,"bad":0,"duplicates":0,"opened":[36],"lost_track":false}
+2026-12-22T02:49:38.227Z INFO  incident 36: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:49:38.228Z INFO  incident 36: step 1 of 4 (analyse) started
+2026-12-22T02:49:41.465Z INFO  incident 36: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:49:41.465Z INFO  incident 36: step 2 of 4 (decide) started
+2026-12-22T02:49:44.527Z INFO  incident 36: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:49:44.527Z INFO  incident 36: step 3 of 4 (respond) started
+2026-12-22T02:49:44.562Z INFO  incident 36: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:49:44.563Z INFO  incident 36: step 4 of 4 (output) started
+2026-12-22T02:49:44.569Z INFO  incident 36: checkpoint saved, every step done
+2026-12-22T02:49:44.583Z INFO  incident workflow finished {"incident":36,"status":"succeeded","run":"workflow_run_51e2597a-790d-4b58-8f9b-3e8c0c4395d7"}
+2026-12-22T02:56:51.955Z INFO  sentinel {"lines":6,"bad":0,"duplicates":0,"opened":[37],"lost_track":false}
+2026-12-22T02:56:51.972Z INFO  incident 37: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:56:51.973Z INFO  incident 37: step 1 of 4 (analyse) started
+2026-12-22T02:56:55.178Z INFO  incident 37: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:56:55.178Z INFO  incident 37: step 2 of 4 (decide) started
+2026-12-22T02:56:58.353Z INFO  incident 37: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:56:58.353Z INFO  incident 37: step 3 of 4 (respond) started
+2026-12-22T02:56:58.387Z INFO  incident 37: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:56:58.388Z INFO  incident 37: step 4 of 4 (output) started
+2026-12-22T02:56:58.405Z INFO  incident 37: checkpoint saved, every step done
+2026-12-22T02:56:58.418Z INFO  incident workflow finished {"incident":37,"status":"succeeded","run":"workflow_run_9f227e0d-13c2-43b3-a9ad-f7cfff7ddbe5"}
+2026-12-22T02:57:00.167Z INFO  incident 37: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:57:00.167Z INFO  incident 37: step 1 of 4 (analyse) started
+2026-12-22T02:57:03.104Z INFO  incident 37: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:57:03.104Z INFO  incident 37: step 2 of 4 (decide) started
+2026-12-22T02:57:06.237Z INFO  incident 37: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:57:06.238Z INFO  incident 37: step 3 of 4 (respond) started
+2026-12-22T02:57:06.269Z INFO  incident 37: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:57:06.269Z INFO  incident 37: step 4 of 4 (output) started
+2026-12-22T02:57:06.276Z INFO  incident 37: checkpoint saved, every step done
+2026-12-22T02:57:06.289Z INFO  incident workflow finished {"incident":37,"status":"succeeded","run":"workflow_run_fbcac8e6-dfa1-45f4-a662-0f7794513ec6"}
+2026-12-22T02:58:24.440Z INFO  sentinel {"lines":7,"bad":0,"duplicates":0,"opened":[38],"lost_track":false}
+2026-12-22T02:58:24.455Z INFO  incident 38: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T02:58:24.455Z INFO  incident 38: step 1 of 4 (analyse) started
+2026-12-22T02:58:27.550Z INFO  incident 38: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T02:58:27.550Z INFO  incident 38: step 2 of 4 (decide) started
+2026-12-22T02:58:31.076Z INFO  incident 38: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T02:58:31.078Z INFO  incident 38: step 3 of 4 (respond) started
+2026-12-22T02:58:31.108Z INFO  incident 38: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T02:58:31.109Z INFO  incident 38: step 4 of 4 (output) started
+2026-12-22T02:58:31.116Z INFO  incident 38: checkpoint saved, every step done
+2026-12-22T02:58:31.129Z INFO  incident workflow finished {"incident":38,"status":"succeeded","run":"workflow_run_73926410-5921-4f0b-9efa-186879c91dad"}
+2026-12-22T03:11:29.480Z INFO  sentinel {"lines":5,"bad":0,"duplicates":0,"opened":[39],"lost_track":false}
+2026-12-22T03:11:29.497Z INFO  incident 39: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T03:11:29.497Z INFO  incident 39: step 1 of 4 (analyse) started
+2026-12-22T03:11:32.622Z INFO  incident 39: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T03:11:32.622Z INFO  incident 39: step 2 of 4 (decide) started
+2026-12-22T03:11:38.768Z INFO  incident 39: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T03:11:38.768Z INFO  incident 39: step 3 of 4 (respond) started
+2026-12-22T03:11:38.800Z INFO  incident 39: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T03:11:38.801Z INFO  incident 39: step 4 of 4 (output) started
+2026-12-22T03:11:38.807Z INFO  incident 39: checkpoint saved, every step done
+2026-12-22T03:11:38.821Z INFO  incident workflow finished {"incident":39,"status":"succeeded","run":"workflow_run_9822e576-13dc-4524-92d0-ecd5388e9286"}
+2026-12-22T03:11:39.581Z INFO  incident 39: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T03:11:39.581Z INFO  incident 39: step 1 of 4 (analyse) started
+2026-12-22T03:11:42.646Z INFO  incident 39: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T03:11:42.647Z INFO  incident 39: step 2 of 4 (decide) started
+2026-12-22T03:11:48.619Z INFO  incident 39: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T03:11:48.619Z INFO  incident 39: step 3 of 4 (respond) started
+2026-12-22T03:11:48.655Z INFO  incident 39: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T03:11:48.655Z INFO  incident 39: step 4 of 4 (output) started
+2026-12-22T03:11:48.663Z INFO  incident 39: checkpoint saved, every step done
+2026-12-22T03:11:48.676Z INFO  incident workflow finished {"incident":39,"status":"succeeded","run":"workflow_run_7ede60b0-3fc9-449f-8997-79155004b861"}
+2026-12-22T03:17:00.882Z INFO  sentinel {"lines":7,"bad":0,"duplicates":0,"opened":[40],"lost_track":false}
+2026-12-22T03:17:00.898Z INFO  incident 40: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T03:17:00.898Z INFO  incident 40: step 1 of 4 (analyse) started
+2026-12-22T03:17:04.062Z INFO  incident 40: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T03:17:04.063Z INFO  incident 40: step 2 of 4 (decide) started
+2026-12-22T03:17:06.930Z INFO  incident 40: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T03:17:06.931Z INFO  incident 40: step 3 of 4 (respond) started
+2026-12-22T03:17:06.964Z INFO  incident 40: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T03:17:06.965Z INFO  incident 40: step 4 of 4 (output) started
+2026-12-22T03:17:06.972Z INFO  incident 40: checkpoint saved, every step done
+2026-12-22T03:17:06.985Z INFO  incident workflow finished {"incident":40,"status":"succeeded","run":"workflow_run_6c32a73a-5d35-47a8-98f2-d4582b33ceb1"}
+2026-12-22T03:17:07.396Z INFO  fix for incident 40: checkpoint saved, next is step 1 of 6 (prepare)
+2026-12-22T03:17:07.397Z INFO  fix for incident 40: step 1 of 6 (prepare) started
+2026-12-22T03:17:09.035Z INFO  incident 40: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T03:17:09.035Z INFO  incident 40: step 1 of 4 (analyse) started
+2026-12-22T03:17:12.011Z INFO  incident 40: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T03:17:12.011Z INFO  incident 40: step 2 of 4 (decide) started
+2026-12-22T03:17:18.031Z INFO  incident 40: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T03:17:18.032Z INFO  incident 40: step 3 of 4 (respond) started
+2026-12-22T03:17:18.067Z INFO  incident 40: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T03:17:18.068Z INFO  incident 40: step 4 of 4 (output) started
+2026-12-22T03:17:18.076Z INFO  incident 40: checkpoint saved, every step done
+2026-12-22T03:17:18.091Z INFO  incident workflow finished {"incident":40,"status":"succeeded","run":"workflow_run_43bd692c-0614-40ee-b738-28d79bb0bab8"}
+2026-12-22T03:17:23.658Z INFO  vortex not ready: Tirion runs without SonarQube checks {"incident":40}
+2026-12-22T03:17:23.676Z INFO  fix for incident 40: checkpoint saved, next is step 2 of 6 (fix)
+2026-12-22T03:17:23.677Z INFO  fix for incident 40: step 2 of 6 (fix) started
+2026-12-22T03:17:23.691Z INFO  fix skipped {"incident":40,"reason":"the nightly cap of 4 Tirion runs is reached"}
+2026-12-22T03:17:23.702Z INFO  fix for incident 40: checkpoint saved, next is step 3 of 6 (judge)
+2026-12-22T03:17:23.703Z INFO  fix for incident 40: step 3 of 6 (judge) started
+2026-12-22T03:17:23.718Z INFO  fix for incident 40: checkpoint saved, next is step 4 of 6 (pr)
+2026-12-22T03:17:23.718Z INFO  fix for incident 40: step 4 of 6 (pr) started
+2026-12-22T03:17:23.734Z INFO  fix for incident 40: checkpoint saved, next is step 5 of 6 (sonar)
+2026-12-22T03:17:23.734Z INFO  fix for incident 40: step 5 of 6 (sonar) started
+2026-12-22T03:17:23.751Z INFO  fix for incident 40: checkpoint saved, next is step 6 of 6 (output)
+2026-12-22T03:17:23.751Z INFO  fix for incident 40: step 6 of 6 (output) started
+2026-12-22T03:17:23.758Z INFO  fix for incident 40: checkpoint saved, every step done
+2026-12-22T03:17:23.772Z INFO  fix workflow finished {"fix":5,"status":"succeeded"}
+2026-12-22T03:17:24.428Z INFO  fix worktree removed {"fix":5,"status":"skipped"}
+2026-12-22T03:28:36.115Z INFO  sentinel {"lines":6,"bad":0,"duplicates":0,"opened":[41],"lost_track":false}
+2026-12-22T03:28:36.132Z INFO  incident 41: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T03:28:36.134Z INFO  incident 41: step 1 of 4 (analyse) started
+2026-12-22T03:28:39.517Z INFO  incident 41: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T03:28:39.517Z INFO  incident 41: step 2 of 4 (decide) started
+2026-12-22T03:28:42.510Z INFO  incident 41: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T03:28:42.510Z INFO  incident 41: step 3 of 4 (respond) started
+2026-12-22T03:28:42.542Z INFO  incident 41: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T03:28:42.543Z INFO  incident 41: step 4 of 4 (output) started
+2026-12-22T03:28:42.549Z INFO  incident 41: checkpoint saved, every step done
+2026-12-22T03:28:42.562Z INFO  incident workflow finished {"incident":41,"status":"succeeded","run":"workflow_run_675dd73d-b7f9-4527-a0f6-f030a0699b5d"}
+2026-12-22T03:28:43.756Z INFO  fix for incident 41: checkpoint saved, next is step 1 of 6 (prepare)
+2026-12-22T03:28:43.756Z INFO  fix for incident 41: step 1 of 6 (prepare) started
+2026-12-22T03:28:44.212Z INFO  incident 41: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T03:28:44.213Z INFO  incident 41: step 1 of 4 (analyse) started
+2026-12-22T03:28:45.099Z INFO  vortex not ready: Tirion runs without SonarQube checks {"incident":41}
+2026-12-22T03:28:45.137Z INFO  fix for incident 41: checkpoint saved, next is step 2 of 6 (fix)
+2026-12-22T03:28:45.138Z INFO  fix for incident 41: step 2 of 6 (fix) started
+2026-12-22T03:28:45.153Z INFO  fix skipped {"incident":41,"reason":"the nightly cap of 4 Tirion runs is reached"}
+2026-12-22T03:28:45.166Z INFO  fix for incident 41: checkpoint saved, next is step 3 of 6 (judge)
+2026-12-22T03:28:45.167Z INFO  fix for incident 41: step 3 of 6 (judge) started
+2026-12-22T03:28:45.190Z INFO  fix for incident 41: checkpoint saved, next is step 4 of 6 (pr)
+2026-12-22T03:28:45.190Z INFO  fix for incident 41: step 4 of 6 (pr) started
+2026-12-22T03:28:45.209Z INFO  fix for incident 41: checkpoint saved, next is step 5 of 6 (sonar)
+2026-12-22T03:28:45.209Z INFO  fix for incident 41: step 5 of 6 (sonar) started
+2026-12-22T03:28:45.228Z INFO  fix for incident 41: checkpoint saved, next is step 6 of 6 (output)
+2026-12-22T03:28:45.228Z INFO  fix for incident 41: step 6 of 6 (output) started
+2026-12-22T03:28:45.236Z INFO  fix for incident 41: checkpoint saved, every step done
+2026-12-22T03:28:45.250Z INFO  fix workflow finished {"fix":6,"status":"succeeded"}
+2026-12-22T03:28:45.834Z INFO  fix worktree removed {"fix":6,"status":"skipped"}
+2026-12-22T03:28:47.316Z INFO  incident 41: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T03:28:47.316Z INFO  incident 41: step 2 of 4 (decide) started
+2026-12-22T03:28:52.997Z INFO  incident 41: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T03:28:52.998Z INFO  incident 41: step 3 of 4 (respond) started
+2026-12-22T03:28:53.034Z INFO  incident 41: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T03:28:53.034Z INFO  incident 41: step 4 of 4 (output) started
+2026-12-22T03:28:53.041Z INFO  incident 41: checkpoint saved, every step done
+2026-12-22T03:28:53.055Z INFO  incident workflow finished {"incident":41,"status":"succeeded","run":"workflow_run_9afc409a-4965-4a8b-8cae-de4424791aa0"}
+2026-12-22T03:40:19.067Z INFO  sentinel {"lines":7,"bad":0,"duplicates":0,"opened":[42],"lost_track":false}
+2026-12-22T03:40:19.083Z INFO  incident 42: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T03:40:19.084Z INFO  incident 42: step 1 of 4 (analyse) started
+2026-12-22T03:40:22.818Z INFO  incident 42: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T03:40:22.818Z INFO  incident 42: step 2 of 4 (decide) started
+2026-12-22T03:40:26.044Z INFO  incident 42: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T03:40:26.044Z INFO  incident 42: step 3 of 4 (respond) started
+2026-12-22T03:40:26.076Z INFO  incident 42: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T03:40:26.076Z INFO  incident 42: step 4 of 4 (output) started
+2026-12-22T03:40:26.083Z INFO  incident 42: checkpoint saved, every step done
+2026-12-22T03:40:26.096Z INFO  incident workflow finished {"incident":42,"status":"succeeded","run":"workflow_run_79b712c1-3943-482d-999f-f5ae75e8b610"}
+2026-12-22T03:40:27.144Z INFO  incident 42: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T03:40:27.144Z INFO  incident 42: step 1 of 4 (analyse) started
+2026-12-22T03:40:30.354Z INFO  incident 42: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T03:40:30.355Z INFO  incident 42: step 2 of 4 (decide) started
+2026-12-22T03:40:33.437Z INFO  incident 42: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T03:40:33.438Z INFO  incident 42: step 3 of 4 (respond) started
+2026-12-22T03:40:33.469Z INFO  incident 42: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T03:40:33.469Z INFO  incident 42: step 4 of 4 (output) started
+2026-12-22T03:40:33.476Z INFO  incident 42: checkpoint saved, every step done
+2026-12-22T03:40:33.489Z INFO  incident workflow finished {"incident":42,"status":"succeeded","run":"workflow_run_a4d0c892-d19e-4856-b9d9-7dc9c1f0c7fa"}
+2026-12-22T03:46:28.544Z INFO  sentinel {"lines":42,"bad":0,"duplicates":0,"opened":[43],"lost_track":false}
+2026-12-22T03:46:28.556Z INFO  incident 43: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T03:46:28.557Z INFO  incident 43: step 1 of 4 (analyse) started
+2026-12-22T03:46:31.840Z INFO  incident 43: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T03:46:31.840Z INFO  incident 43: step 2 of 4 (decide) started
+2026-12-22T03:46:37.149Z INFO  incident 43: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T03:46:37.149Z INFO  incident 43: step 3 of 4 (respond) started
+2026-12-22T03:46:37.168Z INFO  incident 43: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T03:46:37.168Z INFO  incident 43: step 4 of 4 (output) started
+2026-12-22T03:46:37.172Z INFO  incident 43: checkpoint saved, every step done
+2026-12-22T03:46:37.178Z INFO  incident workflow finished {"incident":43,"status":"succeeded","run":"workflow_run_75d6fddf-cb9b-47b9-8e6a-f3b015c03350"}
+2026-12-22T03:46:38.660Z INFO  incident 43: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T03:46:38.660Z INFO  incident 43: step 1 of 4 (analyse) started
+2026-12-22T03:46:41.949Z INFO  incident 43: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T03:46:41.950Z INFO  incident 43: step 2 of 4 (decide) started
+2026-12-22T03:46:45.609Z INFO  incident 43: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T03:46:45.609Z INFO  incident 43: step 3 of 4 (respond) started
+2026-12-22T03:46:45.629Z INFO  incident 43: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T03:46:45.630Z INFO  incident 43: step 4 of 4 (output) started
+2026-12-22T03:46:45.633Z INFO  incident 43: checkpoint saved, every step done
+2026-12-22T03:46:45.638Z INFO  incident workflow finished {"incident":43,"status":"succeeded","run":"workflow_run_81f1a8b5-bce3-4633-a894-247e67ec13d7"}
+2026-12-22T03:48:35.333Z INFO  sentinel {"lines":65,"bad":0,"duplicates":0,"opened":[44],"lost_track":false}
+2026-12-22T03:48:35.350Z INFO  incident 44: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T03:48:35.350Z INFO  incident 44: step 1 of 4 (analyse) started
+2026-12-22T03:48:38.555Z INFO  incident 44: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T03:48:38.555Z INFO  incident 44: step 2 of 4 (decide) started
+2026-12-22T03:48:44.360Z INFO  incident 44: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T03:48:44.360Z INFO  incident 44: step 3 of 4 (respond) started
+2026-12-22T03:48:44.393Z INFO  incident 44: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T03:48:44.393Z INFO  incident 44: step 4 of 4 (output) started
+2026-12-22T03:48:44.400Z INFO  incident 44: checkpoint saved, every step done
+2026-12-22T03:48:44.414Z INFO  incident workflow finished {"incident":44,"status":"succeeded","run":"workflow_run_fb83fac6-073b-4992-ad7e-0aff1a16d223"}
+2026-12-22T03:48:45.470Z INFO  incident 44: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T03:48:45.470Z INFO  incident 44: step 1 of 4 (analyse) started
+2026-12-22T03:48:48.737Z INFO  incident 44: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T03:48:48.737Z INFO  incident 44: step 2 of 4 (decide) started
+2026-12-22T03:48:52.450Z INFO  incident 44: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T03:48:52.450Z INFO  incident 44: step 3 of 4 (respond) started
+2026-12-22T03:48:52.485Z INFO  incident 44: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T03:48:52.485Z INFO  incident 44: step 4 of 4 (output) started
+2026-12-22T03:48:52.494Z INFO  incident 44: checkpoint saved, every step done
+2026-12-22T03:48:52.508Z INFO  incident workflow finished {"incident":44,"status":"succeeded","run":"workflow_run_942056c1-61bf-41b8-80a5-a88f3ae11be4"}
+2026-12-22T04:01:38.644Z INFO  sentinel {"lines":5,"bad":0,"duplicates":0,"opened":[45],"lost_track":false}
+2026-12-22T04:01:38.661Z INFO  incident 45: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:01:38.661Z INFO  incident 45: step 1 of 4 (analyse) started
+2026-12-22T04:01:41.736Z INFO  incident 45: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:01:41.737Z INFO  incident 45: step 2 of 4 (decide) started
+2026-12-22T04:01:47.959Z INFO  incident 45: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:01:47.959Z INFO  incident 45: step 3 of 4 (respond) started
+2026-12-22T04:01:47.990Z INFO  incident 45: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:01:47.990Z INFO  incident 45: step 4 of 4 (output) started
+2026-12-22T04:01:47.997Z INFO  incident 45: checkpoint saved, every step done
+2026-12-22T04:01:48.011Z INFO  incident workflow finished {"incident":45,"status":"succeeded","run":"workflow_run_cad4e91e-8011-4c1e-a8d7-867a429edac8"}
+2026-12-22T04:01:48.761Z INFO  incident 45: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:01:48.761Z INFO  incident 45: step 1 of 4 (analyse) started
+2026-12-22T04:01:51.608Z INFO  incident 45: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:01:51.608Z INFO  incident 45: step 2 of 4 (decide) started
+2026-12-22T04:01:56.402Z INFO  incident 45: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:01:56.403Z INFO  incident 45: step 3 of 4 (respond) started
+2026-12-22T04:01:56.432Z INFO  incident 45: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:01:56.434Z INFO  incident 45: step 4 of 4 (output) started
+2026-12-22T04:01:56.441Z INFO  incident 45: checkpoint saved, every step done
+2026-12-22T04:01:56.454Z INFO  incident workflow finished {"incident":45,"status":"succeeded","run":"workflow_run_3d484e2f-5f10-4235-b9b3-58fee5be44ac"}
+2026-12-22T04:17:50.771Z INFO  sentinel {"lines":6,"bad":0,"duplicates":0,"opened":[46],"lost_track":false}
+2026-12-22T04:17:50.782Z INFO  incident 46: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:17:50.782Z INFO  incident 46: step 1 of 4 (analyse) started
+2026-12-22T04:17:54.129Z INFO  incident 46: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:17:54.130Z INFO  incident 46: step 2 of 4 (decide) started
+2026-12-22T04:18:01.730Z INFO  incident 46: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:18:01.731Z INFO  incident 46: step 3 of 4 (respond) started
+2026-12-22T04:18:01.807Z INFO  incident 46: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:18:01.807Z INFO  incident 46: step 4 of 4 (output) started
+2026-12-22T04:18:01.817Z INFO  incident 46: checkpoint saved, every step done
+2026-12-22T04:18:01.843Z INFO  incident workflow finished {"incident":46,"status":"succeeded","run":"workflow_run_f86d3b40-8e8d-466b-99ff-3d0e96c7baf2"}
+2026-12-22T04:18:03.290Z INFO  fix for incident 46: checkpoint saved, next is step 1 of 6 (prepare)
+2026-12-22T04:18:03.291Z INFO  fix for incident 46: step 1 of 6 (prepare) started
+2026-12-22T04:18:04.564Z INFO  vortex not ready: Tirion runs without SonarQube checks {"incident":46}
+2026-12-22T04:18:04.580Z INFO  fix for incident 46: checkpoint saved, next is step 2 of 6 (fix)
+2026-12-22T04:18:04.581Z INFO  fix for incident 46: step 2 of 6 (fix) started
+2026-12-22T04:18:04.593Z INFO  fix skipped {"incident":46,"reason":"the nightly cap of 4 Tirion runs is reached"}
+2026-12-22T04:18:04.605Z INFO  fix for incident 46: checkpoint saved, next is step 3 of 6 (judge)
+2026-12-22T04:18:04.605Z INFO  fix for incident 46: step 3 of 6 (judge) started
+2026-12-22T04:18:04.629Z INFO  fix for incident 46: checkpoint saved, next is step 4 of 6 (pr)
+2026-12-22T04:18:04.630Z INFO  fix for incident 46: step 4 of 6 (pr) started
+2026-12-22T04:18:04.649Z INFO  fix for incident 46: checkpoint saved, next is step 5 of 6 (sonar)
+2026-12-22T04:18:04.649Z INFO  fix for incident 46: step 5 of 6 (sonar) started
+2026-12-22T04:18:04.669Z INFO  fix for incident 46: checkpoint saved, next is step 6 of 6 (output)
+2026-12-22T04:18:04.670Z INFO  fix for incident 46: step 6 of 6 (output) started
+2026-12-22T04:18:04.679Z INFO  fix for incident 46: checkpoint saved, every step done
+2026-12-22T04:18:04.710Z INFO  fix workflow finished {"fix":7,"status":"succeeded"}
+2026-12-22T04:18:05.354Z INFO  fix worktree removed {"fix":7,"status":"skipped"}
+2026-12-22T04:25:02.962Z INFO  sentinel {"lines":40,"bad":0,"duplicates":0,"opened":[47],"lost_track":false}
+2026-12-22T04:25:02.980Z INFO  incident 47: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:25:02.980Z INFO  incident 47: step 1 of 4 (analyse) started
+2026-12-22T04:25:06.664Z INFO  incident 47: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:25:06.664Z INFO  incident 47: step 2 of 4 (decide) started
+2026-12-22T04:25:09.561Z INFO  incident 47: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:25:09.561Z INFO  incident 47: step 3 of 4 (respond) started
+2026-12-22T04:25:09.598Z INFO  incident 47: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:25:09.598Z INFO  incident 47: step 4 of 4 (output) started
+2026-12-22T04:25:09.605Z INFO  incident 47: checkpoint saved, every step done
+2026-12-22T04:25:09.619Z INFO  incident workflow finished {"incident":47,"status":"succeeded","run":"workflow_run_f7aa9f2f-6c3e-4e89-b866-ac7880066d23"}
+2026-12-22T04:25:11.092Z INFO  incident 47: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:25:11.092Z INFO  incident 47: step 1 of 4 (analyse) started
+2026-12-22T04:25:14.620Z INFO  incident 47: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:25:14.620Z INFO  incident 47: step 2 of 4 (decide) started
+2026-12-22T04:25:18.517Z INFO  incident 47: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:25:18.517Z INFO  incident 47: step 3 of 4 (respond) started
+2026-12-22T04:25:18.547Z INFO  incident 47: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:25:18.547Z INFO  incident 47: step 4 of 4 (output) started
+2026-12-22T04:25:18.554Z INFO  incident 47: checkpoint saved, every step done
+2026-12-22T04:25:18.567Z INFO  incident workflow finished {"incident":47,"status":"succeeded","run":"workflow_run_d0cd365d-992c-461c-b8aa-473967275667"}
+2026-12-22T04:28:24.036Z INFO  sentinel {"lines":5,"bad":0,"duplicates":0,"opened":[48],"lost_track":false}
+2026-12-22T04:28:24.055Z INFO  incident 48: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:28:24.055Z INFO  incident 48: step 1 of 4 (analyse) started
+2026-12-22T04:28:27.507Z INFO  incident 48: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:28:27.507Z INFO  incident 48: step 2 of 4 (decide) started
+2026-12-22T04:28:30.421Z INFO  incident 48: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:28:30.422Z INFO  incident 48: step 3 of 4 (respond) started
+2026-12-22T04:28:30.446Z INFO  incident 48: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:28:30.447Z INFO  incident 48: step 4 of 4 (output) started
+2026-12-22T04:28:30.454Z INFO  incident 48: checkpoint saved, every step done
+2026-12-22T04:28:30.468Z INFO  incident workflow finished {"incident":48,"status":"succeeded","run":"workflow_run_1e505d33-0d95-4b73-b528-469c08cfab8a"}
+2026-12-22T04:28:32.155Z INFO  incident 48: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:28:32.155Z INFO  incident 48: step 1 of 4 (analyse) started
+2026-12-22T04:28:35.273Z INFO  incident 48: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:28:35.274Z INFO  incident 48: step 2 of 4 (decide) started
+2026-12-22T04:28:38.064Z INFO  incident 48: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:28:38.065Z INFO  incident 48: step 3 of 4 (respond) started
+2026-12-22T04:28:38.087Z INFO  incident 48: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:28:38.088Z INFO  incident 48: step 4 of 4 (output) started
+2026-12-22T04:28:38.095Z INFO  incident 48: checkpoint saved, every step done
+2026-12-22T04:28:38.108Z INFO  incident workflow finished {"incident":48,"status":"succeeded","run":"workflow_run_cbff9062-645e-47c6-96ca-72a6d5d57be2"}
+2026-12-22T04:28:38.226Z INFO  incident 48: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:28:38.226Z INFO  incident 48: step 1 of 4 (analyse) started
+2026-12-22T04:28:38.242Z INFO  incident 48: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:28:38.242Z INFO  incident 48: step 2 of 4 (decide) started
+2026-12-22T04:28:38.263Z INFO  incident 48: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:28:38.263Z INFO  incident 48: step 3 of 4 (respond) started
+2026-12-22T04:28:38.285Z INFO  incident 48: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:28:38.285Z INFO  incident 48: step 4 of 4 (output) started
+2026-12-22T04:28:38.292Z INFO  incident 48: checkpoint saved, every step done
+2026-12-22T04:28:38.306Z INFO  incident workflow finished {"incident":48,"status":"succeeded","run":"workflow_run_736f7d75-6660-4d79-b9a9-5d53424f55b4"}
+2026-12-22T04:30:02.667Z INFO  sentinel {"lines":11,"bad":0,"duplicates":0,"opened":[49],"lost_track":false}
+2026-12-22T04:30:02.748Z INFO  incident 49: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:30:02.748Z INFO  incident 49: step 1 of 4 (analyse) started
+2026-12-22T04:30:06.979Z INFO  incident 49: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:30:06.980Z INFO  incident 49: step 2 of 4 (decide) started
+2026-12-22T04:30:09.937Z INFO  incident 49: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:30:09.937Z INFO  incident 49: step 3 of 4 (respond) started
+2026-12-22T04:30:09.970Z INFO  incident 49: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:30:09.970Z INFO  incident 49: step 4 of 4 (output) started
+2026-12-22T04:30:09.978Z INFO  incident 49: checkpoint saved, every step done
+2026-12-22T04:30:09.991Z INFO  incident workflow finished {"incident":49,"status":"succeeded","run":"workflow_run_ab29f27e-35e6-4003-b9ce-2bccb44af198"}
+2026-12-22T04:30:10.780Z INFO  incident 49: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:30:10.780Z INFO  incident 49: step 1 of 4 (analyse) started
+2026-12-22T04:30:13.923Z INFO  incident 49: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:30:13.923Z INFO  incident 49: step 2 of 4 (decide) started
+2026-12-22T04:30:17.002Z INFO  incident 49: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:30:17.002Z INFO  incident 49: step 3 of 4 (respond) started
+2026-12-22T04:30:17.035Z INFO  incident 49: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:30:17.035Z INFO  incident 49: step 4 of 4 (output) started
+2026-12-22T04:30:17.042Z INFO  incident 49: checkpoint saved, every step done
+2026-12-22T04:30:17.055Z INFO  incident workflow finished {"incident":49,"status":"succeeded","run":"workflow_run_9b84fdb9-aa37-42d8-85f7-c227100d38bd"}
+2026-12-22T04:34:01.663Z INFO  sentinel {"lines":5,"bad":0,"duplicates":0,"opened":[50],"lost_track":false}
+2026-12-22T04:34:01.679Z INFO  incident 50: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:34:01.679Z INFO  incident 50: step 1 of 4 (analyse) started
+2026-12-22T04:34:06.636Z INFO  incident 50: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:34:06.637Z INFO  incident 50: step 2 of 4 (decide) started
+2026-12-22T04:34:10.371Z INFO  incident 50: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:34:10.371Z INFO  incident 50: step 3 of 4 (respond) started
+2026-12-22T04:34:10.404Z INFO  incident 50: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:34:10.404Z INFO  incident 50: step 4 of 4 (output) started
+2026-12-22T04:34:10.411Z INFO  incident 50: checkpoint saved, every step done
+2026-12-22T04:34:10.424Z INFO  incident workflow finished {"incident":50,"status":"succeeded","run":"workflow_run_791e02ab-0b41-468f-ad4b-f24c7da5ccfb"}
+2026-12-22T04:48:45.563Z INFO  sentinel {"lines":6,"bad":0,"duplicates":0,"opened":[51],"lost_track":false}
+2026-12-22T04:48:45.579Z INFO  incident 51: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:48:45.580Z INFO  incident 51: step 1 of 4 (analyse) started
+2026-12-22T04:48:48.924Z INFO  incident 51: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:48:48.925Z INFO  incident 51: step 2 of 4 (decide) started
+2026-12-22T04:48:55.204Z INFO  incident 51: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:48:55.205Z INFO  incident 51: step 3 of 4 (respond) started
+2026-12-22T04:48:55.244Z INFO  incident 51: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:48:55.244Z INFO  incident 51: step 4 of 4 (output) started
+2026-12-22T04:48:55.251Z INFO  incident 51: checkpoint saved, every step done
+2026-12-22T04:48:55.265Z INFO  incident workflow finished {"incident":51,"status":"succeeded","run":"workflow_run_7e9b2de7-62d2-424a-9083-7181fdbefcbc"}
+2026-12-22T04:48:55.666Z INFO  incident 51: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:48:55.666Z INFO  incident 51: step 1 of 4 (analyse) started
+2026-12-22T04:48:56.337Z INFO  fix for incident 51: checkpoint saved, next is step 1 of 6 (prepare)
+2026-12-22T04:48:56.337Z INFO  fix for incident 51: step 1 of 6 (prepare) started
+2026-12-22T04:48:57.532Z INFO  vortex not ready: Tirion runs without SonarQube checks {"incident":51}
+2026-12-22T04:48:57.564Z INFO  fix for incident 51: checkpoint saved, next is step 2 of 6 (fix)
+2026-12-22T04:48:57.564Z INFO  fix for incident 51: step 2 of 6 (fix) started
+2026-12-22T04:48:57.591Z INFO  fix skipped {"incident":51,"reason":"the nightly cap of 4 Tirion runs is reached"}
+2026-12-22T04:48:57.673Z INFO  fix for incident 51: checkpoint saved, next is step 3 of 6 (judge)
+2026-12-22T04:48:57.680Z INFO  fix for incident 51: step 3 of 6 (judge) started
+2026-12-22T04:48:57.755Z INFO  fix for incident 51: checkpoint saved, next is step 4 of 6 (pr)
+2026-12-22T04:48:57.756Z INFO  fix for incident 51: step 4 of 6 (pr) started
+2026-12-22T04:48:57.781Z INFO  fix for incident 51: checkpoint saved, next is step 5 of 6 (sonar)
+2026-12-22T04:48:57.782Z INFO  fix for incident 51: step 5 of 6 (sonar) started
+2026-12-22T04:48:57.818Z INFO  fix for incident 51: checkpoint saved, next is step 6 of 6 (output)
+2026-12-22T04:48:57.818Z INFO  fix for incident 51: step 6 of 6 (output) started
+2026-12-22T04:48:57.824Z INFO  fix for incident 51: checkpoint saved, every step done
+2026-12-22T04:48:57.835Z INFO  fix workflow finished {"fix":8,"status":"succeeded"}
+2026-12-22T04:48:58.488Z INFO  fix worktree removed {"fix":8,"status":"skipped"}
+2026-12-22T04:48:58.750Z INFO  incident 51: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:48:58.750Z INFO  incident 51: step 2 of 4 (decide) started
+2026-12-22T04:49:05.321Z INFO  incident 51: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:49:05.321Z INFO  incident 51: step 3 of 4 (respond) started
+2026-12-22T04:49:05.345Z INFO  incident 51: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:49:05.345Z INFO  incident 51: step 4 of 4 (output) started
+2026-12-22T04:49:05.349Z INFO  incident 51: checkpoint saved, every step done
+2026-12-22T04:49:05.355Z INFO  incident workflow finished {"incident":51,"status":"succeeded","run":"workflow_run_24d682c4-915a-4315-8da8-aca6f5e930d7"}
+2026-12-22T04:51:27.107Z INFO  sentinel {"lines":7,"bad":0,"duplicates":0,"opened":[52],"lost_track":false}
+2026-12-22T04:51:27.120Z INFO  incident 52: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:51:27.121Z INFO  incident 52: step 1 of 4 (analyse) started
+2026-12-22T04:51:30.338Z INFO  incident 52: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:51:30.338Z INFO  incident 52: step 2 of 4 (decide) started
+2026-12-22T04:51:36.497Z INFO  incident 52: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:51:36.498Z INFO  incident 52: step 3 of 4 (respond) started
+2026-12-22T04:51:36.514Z INFO  incident 52: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:51:36.515Z INFO  incident 52: step 4 of 4 (output) started
+2026-12-22T04:51:36.519Z INFO  incident 52: checkpoint saved, every step done
+2026-12-22T04:51:36.525Z INFO  incident workflow finished {"incident":52,"status":"succeeded","run":"workflow_run_480afb97-2304-4977-b53d-1a3a3bd9703e"}
+2026-12-22T04:51:37.195Z INFO  incident 52: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:51:37.196Z INFO  incident 52: step 1 of 4 (analyse) started
+2026-12-22T04:51:39.206Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:51:40.664Z INFO  incident 52: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:51:40.664Z INFO  incident 52: step 2 of 4 (decide) started
+2026-12-22T04:51:41.223Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:51:45.262Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:51:45.758Z INFO  incident 52: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:51:45.758Z INFO  incident 52: step 3 of 4 (respond) started
+2026-12-22T04:51:45.769Z INFO  incident 52: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:51:45.769Z INFO  incident 52: step 4 of 4 (output) started
+2026-12-22T04:51:45.773Z INFO  incident 52: checkpoint saved, every step done
+2026-12-22T04:51:45.780Z INFO  incident workflow finished {"incident":52,"status":"succeeded","run":"workflow_run_f8257ecd-6740-449d-9b3f-d39e464b5d37"}
+2026-12-22T04:51:47.274Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:51:49.287Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:51:51.301Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:51:53.313Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:51:55.338Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:51:57.355Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:51:59.368Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:01.385Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:03.400Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:07.425Z INFO  trap log {"lines":2,"bad":0}
+2026-12-22T04:52:11.450Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:13.468Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:15.485Z INFO  trap log {"lines":2,"bad":0}
+2026-12-22T04:52:17.501Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:21.528Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:23.553Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:25.575Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:27.593Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:29.614Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:31.633Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:35.658Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:37.674Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:39.698Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:41.715Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:43.733Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:47.758Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:49.775Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:51.795Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:53.814Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:55.831Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:57.847Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:52:59.864Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:01.892Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:03.926Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:05.945Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:07.964Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:09.983Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:12.005Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:14.024Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:18.054Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:20.071Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:22.088Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:24.105Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:28.136Z INFO  trap log {"lines":2,"bad":0}
+2026-12-22T04:53:30.153Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:32.169Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:34.187Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:38.213Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:40.231Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:42.250Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:44.271Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:48.295Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:50.311Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:52.328Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:54.345Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:56.361Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:53:58.379Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:00.398Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:02.435Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:04.452Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:06.469Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:08.494Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:10.519Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:14.543Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:16.560Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:18.576Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:20.591Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:24.615Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:26.633Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:28.649Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:30.664Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:32.683Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:34.698Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:36.730Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:38.751Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:40.767Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:44.797Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:46.814Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:48.831Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:50.847Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:52.863Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:54.879Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:56.900Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:54:58.917Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:00.935Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:04.973Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:06.998Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:09.016Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:11.030Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:15.058Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:17.074Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:19.092Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:21.109Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:23.124Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:25.141Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:27.157Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:31.182Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:33.197Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:35.214Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:37.232Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:39.246Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:41.263Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:43.279Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:47.303Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:49.322Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:51.339Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:53.355Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:55.372Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:57.388Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:55:59.406Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:01.448Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:03.465Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:05.482Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:09.510Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:11.526Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:13.543Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:15.559Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:17.576Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:19.594Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:21.617Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:25.652Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:27.670Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:29.687Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:33.715Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:35.733Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:37.753Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:39.770Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:41.789Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:43.801Z INFO  sentinel {"lines":1,"bad":0,"duplicates":0,"opened":[53],"lost_track":false}
+2026-12-22T04:56:43.805Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:43.821Z INFO  incident 53: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:56:43.821Z INFO  incident 53: step 1 of 4 (analyse) started
+2026-12-22T04:56:45.833Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:47.407Z INFO  incident 53: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:56:47.408Z INFO  incident 53: step 2 of 4 (decide) started
+2026-12-22T04:56:47.854Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:49.875Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:50.238Z INFO  incident 53: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:56:50.238Z INFO  incident 53: step 3 of 4 (respond) started
+2026-12-22T04:56:50.275Z INFO  incident 53: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:56:50.276Z INFO  incident 53: step 4 of 4 (output) started
+2026-12-22T04:56:50.283Z INFO  incident 53: checkpoint saved, every step done
+2026-12-22T04:56:50.296Z INFO  incident workflow finished {"incident":53,"status":"succeeded","run":"workflow_run_d55212eb-b482-41f7-bd35-1eda74acff33"}
+2026-12-22T04:56:51.895Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:55.927Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:57.946Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:56:59.963Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:02.014Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:04.040Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:08.073Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:10.089Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:12.105Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:14.122Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:18.162Z INFO  trap log {"lines":2,"bad":0}
+2026-12-22T04:57:22.189Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:24.207Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:26.228Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:28.247Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:32.276Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:34.294Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:36.315Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:38.334Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:40.356Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:42.374Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:44.393Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:48.423Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:50.447Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:52.466Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:54.484Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:56.503Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:57:58.521Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:00.542Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:02.562Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:06.595Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:08.615Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:10.633Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:12.652Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:14.671Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:16.689Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:18.706Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:20.724Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:22.741Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:24.758Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:26.775Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:28.793Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:30.810Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:32.829Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:36.858Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:38.875Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:40.893Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:42.910Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:44.928Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:46.944Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:48.961Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:50.978Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:52.994Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:55.010Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:58:57.026Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:01.049Z INFO  trap log {"lines":2,"bad":0}
+2026-12-22T04:59:05.075Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:07.091Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:09.109Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:11.125Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:13.141Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:15.157Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:17.175Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:19.192Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:21.213Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:23.229Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:27.248Z INFO  sentinel {"lines":2,"bad":0,"duplicates":0,"opened":[54],"lost_track":false}
+2026-12-22T04:59:27.252Z INFO  trap log {"lines":2,"bad":0}
+2026-12-22T04:59:27.269Z INFO  incident 54: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T04:59:27.270Z INFO  incident 54: step 1 of 4 (analyse) started
+2026-12-22T04:59:31.288Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:32.728Z INFO  incident 54: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T04:59:32.728Z INFO  incident 54: step 2 of 4 (decide) started
+2026-12-22T04:59:33.315Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:35.334Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:35.502Z INFO  incident 54: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T04:59:35.502Z INFO  incident 54: step 3 of 4 (respond) started
+2026-12-22T04:59:35.527Z INFO  incident 54: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T04:59:35.528Z INFO  incident 54: step 4 of 4 (output) started
+2026-12-22T04:59:35.535Z INFO  incident 54: checkpoint saved, every step done
+2026-12-22T04:59:35.548Z INFO  incident workflow finished {"incident":54,"status":"succeeded","run":"workflow_run_46673916-1748-4414-a290-e7c49a59cc8a"}
+2026-12-22T04:59:37.351Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:39.368Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:41.386Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:43.403Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:45.427Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:47.451Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:51.482Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:53.499Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:55.516Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:57.531Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T04:59:59.547Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T05:00:01.662Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T05:00:03.680Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T05:00:07.705Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T05:00:09.723Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T05:02:18.306Z INFO  sentinel {"lines":39,"bad":0,"duplicates":0,"opened":[55],"lost_track":false}
+2026-12-22T05:02:18.323Z INFO  incident 55: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:02:18.323Z INFO  incident 55: step 1 of 4 (analyse) started
+2026-12-22T05:02:21.579Z INFO  incident 55: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:02:21.579Z INFO  incident 55: step 2 of 4 (decide) started
+2026-12-22T05:02:27.373Z INFO  incident 55: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:02:27.373Z INFO  incident 55: step 3 of 4 (respond) started
+2026-12-22T05:02:27.399Z INFO  incident 55: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:02:27.399Z INFO  incident 55: step 4 of 4 (output) started
+2026-12-22T05:02:27.406Z INFO  incident 55: checkpoint saved, every step done
+2026-12-22T05:02:27.420Z INFO  incident workflow finished {"incident":55,"status":"succeeded","run":"workflow_run_d5ad6df5-2061-4d48-b5e1-fe1c15ef03fc"}
+2026-12-22T05:02:28.431Z INFO  incident 55: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:02:28.431Z INFO  incident 55: step 1 of 4 (analyse) started
+2026-12-22T05:02:31.907Z INFO  incident 55: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:02:31.907Z INFO  incident 55: step 2 of 4 (decide) started
+2026-12-22T05:02:34.796Z INFO  incident 55: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:02:34.797Z INFO  incident 55: step 3 of 4 (respond) started
+2026-12-22T05:02:34.828Z INFO  incident 55: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:02:34.828Z INFO  incident 55: step 4 of 4 (output) started
+2026-12-22T05:02:34.835Z INFO  incident 55: checkpoint saved, every step done
+2026-12-22T05:02:34.849Z INFO  incident workflow finished {"incident":55,"status":"succeeded","run":"workflow_run_b4da3aa1-cb70-462a-8194-2d9916a13b8d"}
+2026-12-22T05:14:15.461Z INFO  sentinel {"lines":6,"bad":0,"duplicates":0,"opened":[56],"lost_track":false}
+2026-12-22T05:14:15.482Z INFO  incident 56: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:14:15.484Z INFO  incident 56: step 1 of 4 (analyse) started
+2026-12-22T05:14:18.697Z INFO  incident 56: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:14:18.698Z INFO  incident 56: step 2 of 4 (decide) started
+2026-12-22T05:14:24.265Z INFO  incident 56: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:14:24.266Z INFO  incident 56: step 3 of 4 (respond) started
+2026-12-22T05:14:24.299Z INFO  incident 56: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:14:24.299Z INFO  incident 56: step 4 of 4 (output) started
+2026-12-22T05:14:24.306Z INFO  incident 56: checkpoint saved, every step done
+2026-12-22T05:14:24.319Z INFO  incident workflow finished {"incident":56,"status":"succeeded","run":"workflow_run_a0fcf67f-1e61-4e11-9b5d-b2f2eaaa5aab"}
+2026-12-22T05:14:25.571Z INFO  incident 56: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:14:25.571Z INFO  incident 56: step 1 of 4 (analyse) started
+2026-12-22T05:14:28.420Z INFO  incident 56: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:14:28.420Z INFO  incident 56: step 2 of 4 (decide) started
+2026-12-22T05:14:34.770Z INFO  incident 56: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:14:34.770Z INFO  incident 56: step 3 of 4 (respond) started
+2026-12-22T05:14:34.803Z INFO  incident 56: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:14:34.803Z INFO  incident 56: step 4 of 4 (output) started
+2026-12-22T05:14:34.811Z INFO  incident 56: checkpoint saved, every step done
+2026-12-22T05:14:34.825Z INFO  incident workflow finished {"incident":56,"status":"succeeded","run":"workflow_run_81a2312d-6ea2-48a8-a3c8-44ab562f2dca"}
+2026-12-22T05:19:02.949Z INFO  sentinel {"lines":6,"bad":0,"duplicates":0,"opened":[57],"lost_track":false}
+2026-12-22T05:19:02.971Z INFO  incident 57: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:19:02.972Z INFO  incident 57: step 1 of 4 (analyse) started
+2026-12-22T05:19:06.440Z INFO  incident 57: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:19:06.440Z INFO  incident 57: step 2 of 4 (decide) started
+2026-12-22T05:19:12.609Z INFO  incident 57: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:19:12.609Z INFO  incident 57: step 3 of 4 (respond) started
+2026-12-22T05:19:12.642Z INFO  incident 57: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:19:12.643Z INFO  incident 57: step 4 of 4 (output) started
+2026-12-22T05:19:12.650Z INFO  incident 57: checkpoint saved, every step done
+2026-12-22T05:19:12.663Z INFO  incident workflow finished {"incident":57,"status":"succeeded","run":"workflow_run_3b4164de-b2b8-449c-b374-f1f6c1e57ab1"}
+2026-12-22T05:19:13.401Z INFO  fix for incident 57: checkpoint saved, next is step 1 of 6 (prepare)
+2026-12-22T05:19:13.401Z INFO  fix for incident 57: step 1 of 6 (prepare) started
+2026-12-22T05:19:14.593Z INFO  vortex not ready: Tirion runs without SonarQube checks {"incident":57}
+2026-12-22T05:19:14.613Z INFO  fix for incident 57: checkpoint saved, next is step 2 of 6 (fix)
+2026-12-22T05:19:14.613Z INFO  fix for incident 57: step 2 of 6 (fix) started
+2026-12-22T05:19:14.627Z INFO  fix skipped {"incident":57,"reason":"the nightly cap of 4 Tirion runs is reached"}
+2026-12-22T05:19:14.638Z INFO  fix for incident 57: checkpoint saved, next is step 3 of 6 (judge)
+2026-12-22T05:19:14.638Z INFO  fix for incident 57: step 3 of 6 (judge) started
+2026-12-22T05:19:14.665Z INFO  fix for incident 57: checkpoint saved, next is step 4 of 6 (pr)
+2026-12-22T05:19:14.665Z INFO  fix for incident 57: step 4 of 6 (pr) started
+2026-12-22T05:19:14.683Z INFO  fix for incident 57: checkpoint saved, next is step 5 of 6 (sonar)
+2026-12-22T05:19:14.683Z INFO  fix for incident 57: step 5 of 6 (sonar) started
+2026-12-22T05:19:14.700Z INFO  fix for incident 57: checkpoint saved, next is step 6 of 6 (output)
+2026-12-22T05:19:14.700Z INFO  fix for incident 57: step 6 of 6 (output) started
+2026-12-22T05:19:14.711Z INFO  fix for incident 57: checkpoint saved, every step done
+2026-12-22T05:19:14.728Z INFO  fix workflow finished {"fix":9,"status":"succeeded"}
+2026-12-22T05:19:15.381Z INFO  fix worktree removed {"fix":9,"status":"skipped"}
+2026-12-22T05:22:38.298Z INFO  sentinel {"lines":34,"bad":0,"duplicates":0,"opened":[58],"lost_track":false}
+2026-12-22T05:22:38.315Z INFO  incident 58: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:22:38.316Z INFO  incident 58: step 1 of 4 (analyse) started
+2026-12-22T05:22:41.981Z INFO  incident 58: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:22:41.981Z INFO  incident 58: step 2 of 4 (decide) started
+2026-12-22T05:22:47.330Z INFO  incident 58: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:22:47.330Z INFO  incident 58: step 3 of 4 (respond) started
+2026-12-22T05:22:47.354Z INFO  incident 58: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:22:47.355Z INFO  incident 58: step 4 of 4 (output) started
+2026-12-22T05:22:47.361Z INFO  incident 58: checkpoint saved, every step done
+2026-12-22T05:22:47.375Z INFO  incident workflow finished {"incident":58,"status":"succeeded","run":"workflow_run_389c62ae-5803-46bc-b915-2c988a12d4d5"}
+2026-12-22T05:22:48.429Z INFO  incident 58: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:22:48.429Z INFO  incident 58: step 1 of 4 (analyse) started
+2026-12-22T05:22:51.514Z INFO  incident 58: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:22:51.514Z INFO  incident 58: step 2 of 4 (decide) started
+2026-12-22T05:22:54.516Z INFO  incident 58: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:22:54.517Z INFO  incident 58: step 3 of 4 (respond) started
+2026-12-22T05:22:54.549Z INFO  incident 58: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:22:54.549Z INFO  incident 58: step 4 of 4 (output) started
+2026-12-22T05:22:54.556Z INFO  incident 58: checkpoint saved, every step done
+2026-12-22T05:22:54.569Z INFO  incident workflow finished {"incident":58,"status":"succeeded","run":"workflow_run_08bc6e17-65d5-4ec4-a6a4-d3514044aeef"}
+2026-12-22T05:27:52.029Z INFO  sentinel {"lines":6,"bad":0,"duplicates":0,"opened":[59],"lost_track":false}
+2026-12-22T05:27:52.046Z INFO  incident 59: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:27:52.046Z INFO  incident 59: step 1 of 4 (analyse) started
+2026-12-22T05:27:55.090Z INFO  incident 59: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:27:55.090Z INFO  incident 59: step 2 of 4 (decide) started
+2026-12-22T05:28:01.181Z INFO  incident 59: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:28:01.182Z INFO  incident 59: step 3 of 4 (respond) started
+2026-12-22T05:28:01.224Z INFO  incident 59: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:28:01.224Z INFO  incident 59: step 4 of 4 (output) started
+2026-12-22T05:28:01.232Z INFO  incident 59: checkpoint saved, every step done
+2026-12-22T05:28:01.246Z INFO  incident workflow finished {"incident":59,"status":"succeeded","run":"workflow_run_8c70fb71-6ea9-425c-92ae-32dfd7f40794"}
+2026-12-22T05:28:02.212Z INFO  incident 59: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:28:02.212Z INFO  incident 59: step 1 of 4 (analyse) started
+2026-12-22T05:28:05.347Z INFO  incident 59: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:28:05.347Z INFO  incident 59: step 2 of 4 (decide) started
+2026-12-22T05:28:08.233Z INFO  incident 59: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:28:08.234Z INFO  incident 59: step 3 of 4 (respond) started
+2026-12-22T05:28:08.259Z INFO  incident 59: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:28:08.260Z INFO  incident 59: step 4 of 4 (output) started
+2026-12-22T05:28:08.268Z INFO  incident 59: checkpoint saved, every step done
+2026-12-22T05:28:08.281Z INFO  incident workflow finished {"incident":59,"status":"succeeded","run":"workflow_run_a751df9b-6435-408f-813f-5de9b6099bc1"}
+2026-12-22T05:28:09.722Z INFO  fix for incident 59: checkpoint saved, next is step 1 of 6 (prepare)
+2026-12-22T05:28:09.722Z INFO  fix for incident 59: step 1 of 6 (prepare) started
+2026-12-22T05:28:10.816Z INFO  vortex not ready: Tirion runs without SonarQube checks {"incident":59}
+2026-12-22T05:28:10.839Z INFO  fix for incident 59: checkpoint saved, next is step 2 of 6 (fix)
+2026-12-22T05:28:10.839Z INFO  fix for incident 59: step 2 of 6 (fix) started
+2026-12-22T05:28:10.854Z INFO  fix skipped {"incident":59,"reason":"the nightly cap of 4 Tirion runs is reached"}
+2026-12-22T05:28:10.865Z INFO  fix for incident 59: checkpoint saved, next is step 3 of 6 (judge)
+2026-12-22T05:28:10.866Z INFO  fix for incident 59: step 3 of 6 (judge) started
+2026-12-22T05:28:10.884Z INFO  fix for incident 59: checkpoint saved, next is step 4 of 6 (pr)
+2026-12-22T05:28:10.884Z INFO  fix for incident 59: step 4 of 6 (pr) started
+2026-12-22T05:28:10.904Z INFO  fix for incident 59: checkpoint saved, next is step 5 of 6 (sonar)
+2026-12-22T05:28:10.904Z INFO  fix for incident 59: step 5 of 6 (sonar) started
+2026-12-22T05:28:10.926Z INFO  fix for incident 59: checkpoint saved, next is step 6 of 6 (output)
+2026-12-22T05:28:10.927Z INFO  fix for incident 59: step 6 of 6 (output) started
+2026-12-22T05:28:10.934Z INFO  fix for incident 59: checkpoint saved, every step done
+2026-12-22T05:28:10.953Z INFO  fix workflow finished {"fix":10,"status":"succeeded"}
+2026-12-22T05:28:11.610Z INFO  fix worktree removed {"fix":10,"status":"skipped"}
+2026-12-22T05:32:33.549Z INFO  sentinel {"lines":7,"bad":0,"duplicates":0,"opened":[60],"lost_track":false}
+2026-12-22T05:32:33.560Z INFO  incident 60: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:32:33.560Z INFO  incident 60: step 1 of 4 (analyse) started
+2026-12-22T05:32:36.547Z INFO  incident 60: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:32:36.547Z INFO  incident 60: step 2 of 4 (decide) started
+2026-12-22T05:32:43.342Z INFO  incident 60: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:32:43.342Z INFO  incident 60: step 3 of 4 (respond) started
+2026-12-22T05:32:43.373Z INFO  incident 60: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:32:43.373Z INFO  incident 60: step 4 of 4 (output) started
+2026-12-22T05:32:43.380Z INFO  incident 60: checkpoint saved, every step done
+2026-12-22T05:32:43.393Z INFO  incident workflow finished {"incident":60,"status":"succeeded","run":"workflow_run_0689e715-b184-4005-8a79-f6858bce8749"}
+2026-12-22T05:32:43.651Z INFO  incident 60: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:32:43.653Z INFO  incident 60: step 1 of 4 (analyse) started
+2026-12-22T05:32:46.470Z INFO  incident 60: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:32:46.470Z INFO  incident 60: step 2 of 4 (decide) started
+2026-12-22T05:32:52.570Z INFO  incident 60: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:32:52.571Z INFO  incident 60: step 3 of 4 (respond) started
+2026-12-22T05:32:52.597Z INFO  incident 60: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:32:52.597Z INFO  incident 60: step 4 of 4 (output) started
+2026-12-22T05:32:52.604Z INFO  incident 60: checkpoint saved, every step done
+2026-12-22T05:32:52.618Z INFO  incident workflow finished {"incident":60,"status":"succeeded","run":"workflow_run_cd0a44d9-676e-480c-bab7-80c6fa1fd696"}
+2026-12-22T05:32:53.859Z INFO  fix for incident 60: checkpoint saved, next is step 1 of 6 (prepare)
+2026-12-22T05:32:53.860Z INFO  fix for incident 60: step 1 of 6 (prepare) started
+2026-12-22T05:32:55.049Z INFO  vortex not ready: Tirion runs without SonarQube checks {"incident":60}
+2026-12-22T05:32:55.069Z INFO  fix for incident 60: checkpoint saved, next is step 2 of 6 (fix)
+2026-12-22T05:32:55.069Z INFO  fix for incident 60: step 2 of 6 (fix) started
+2026-12-22T05:32:55.102Z INFO  fix skipped {"incident":60,"reason":"the nightly cap of 4 Tirion runs is reached"}
+2026-12-22T05:32:55.154Z INFO  fix for incident 60: checkpoint saved, next is step 3 of 6 (judge)
+2026-12-22T05:32:55.154Z INFO  fix for incident 60: step 3 of 6 (judge) started
+2026-12-22T05:32:55.192Z INFO  fix for incident 60: checkpoint saved, next is step 4 of 6 (pr)
+2026-12-22T05:32:55.192Z INFO  fix for incident 60: step 4 of 6 (pr) started
+2026-12-22T05:32:55.280Z INFO  fix for incident 60: checkpoint saved, next is step 5 of 6 (sonar)
+2026-12-22T05:32:55.281Z INFO  fix for incident 60: step 5 of 6 (sonar) started
+2026-12-22T05:32:55.319Z INFO  fix for incident 60: checkpoint saved, next is step 6 of 6 (output)
+2026-12-22T05:32:55.319Z INFO  fix for incident 60: step 6 of 6 (output) started
+2026-12-22T05:32:55.350Z INFO  fix for incident 60: checkpoint saved, every step done
+2026-12-22T05:32:55.377Z INFO  fix workflow finished {"fix":11,"status":"succeeded"}
+2026-12-22T05:32:55.951Z INFO  fix worktree removed {"fix":11,"status":"skipped"}
+2026-12-22T05:35:56.742Z INFO  sentinel {"lines":51,"bad":0,"duplicates":0,"opened":[61],"lost_track":false}
+2026-12-22T05:35:56.752Z INFO  incident 61: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:35:56.752Z INFO  incident 61: step 1 of 4 (analyse) started
+2026-12-22T05:35:59.944Z INFO  incident 61: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:35:59.944Z INFO  incident 61: step 2 of 4 (decide) started
+2026-12-22T05:36:05.784Z INFO  incident 61: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:36:05.784Z INFO  incident 61: step 3 of 4 (respond) started
+2026-12-22T05:36:05.803Z INFO  incident 61: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:36:05.803Z INFO  incident 61: step 4 of 4 (output) started
+2026-12-22T05:36:05.806Z INFO  incident 61: checkpoint saved, every step done
+2026-12-22T05:36:05.812Z INFO  incident workflow finished {"incident":61,"status":"succeeded","run":"workflow_run_676c04d7-3471-4efe-92a1-e6b13ec99ab3"}
+2026-12-22T05:36:06.865Z INFO  incident 61: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:36:06.866Z INFO  incident 61: step 1 of 4 (analyse) started
+2026-12-22T05:36:09.740Z INFO  incident 61: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:36:09.740Z INFO  incident 61: step 2 of 4 (decide) started
+2026-12-22T05:36:13.624Z INFO  incident 61: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:36:13.624Z INFO  incident 61: step 3 of 4 (respond) started
+2026-12-22T05:36:13.645Z INFO  incident 61: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:36:13.646Z INFO  incident 61: step 4 of 4 (output) started
+2026-12-22T05:36:13.649Z INFO  incident 61: checkpoint saved, every step done
+2026-12-22T05:36:13.654Z INFO  incident workflow finished {"incident":61,"status":"succeeded","run":"workflow_run_99666bfc-ff52-49cc-9a78-43d8f6525f45"}
+2026-12-22T05:42:04.672Z INFO  sentinel {"lines":33,"bad":0,"duplicates":0,"opened":[62],"lost_track":false}
+2026-12-22T05:42:04.688Z INFO  incident 62: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:42:04.688Z INFO  incident 62: step 1 of 4 (analyse) started
+2026-12-22T05:42:07.813Z INFO  incident 62: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:42:07.813Z INFO  incident 62: step 2 of 4 (decide) started
+2026-12-22T05:42:13.425Z INFO  incident 62: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:42:13.425Z INFO  incident 62: step 3 of 4 (respond) started
+2026-12-22T05:42:13.466Z INFO  incident 62: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:42:13.467Z INFO  incident 62: step 4 of 4 (output) started
+2026-12-22T05:42:13.474Z INFO  incident 62: checkpoint saved, every step done
+2026-12-22T05:42:13.489Z INFO  incident workflow finished {"incident":62,"status":"succeeded","run":"workflow_run_4400d93f-c424-4946-a603-e25e77b2fad5"}
+2026-12-22T05:42:14.806Z INFO  incident 62: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:42:14.806Z INFO  incident 62: step 1 of 4 (analyse) started
+2026-12-22T05:42:17.846Z INFO  incident 62: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:42:17.846Z INFO  incident 62: step 2 of 4 (decide) started
+2026-12-22T05:42:21.931Z INFO  incident 62: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:42:21.931Z INFO  incident 62: step 3 of 4 (respond) started
+2026-12-22T05:42:21.964Z INFO  incident 62: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:42:21.964Z INFO  incident 62: step 4 of 4 (output) started
+2026-12-22T05:42:21.971Z INFO  incident 62: checkpoint saved, every step done
+2026-12-22T05:42:21.984Z INFO  incident workflow finished {"incident":62,"status":"succeeded","run":"workflow_run_95de1ebd-e36a-4467-91e6-559a2304f517"}
+2026-12-22T05:47:50.344Z INFO  sentinel {"lines":2,"bad":0,"duplicates":0,"opened":[63],"lost_track":false}
+2026-12-22T05:47:50.363Z INFO  incident 63: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:47:50.364Z INFO  incident 63: step 1 of 4 (analyse) started
+2026-12-22T05:47:53.506Z INFO  incident 63: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:47:53.506Z INFO  incident 63: step 2 of 4 (decide) started
+2026-12-22T05:47:56.479Z INFO  incident 63: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:47:56.480Z INFO  incident 63: step 3 of 4 (respond) started
+2026-12-22T05:47:56.513Z INFO  incident 63: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:47:56.514Z INFO  incident 63: step 4 of 4 (output) started
+2026-12-22T05:47:56.520Z INFO  incident 63: checkpoint saved, every step done
+2026-12-22T05:47:56.533Z INFO  incident workflow finished {"incident":63,"status":"succeeded","run":"workflow_run_2d103201-6966-493f-856f-ad63058bb4ac"}
+2026-12-22T05:47:58.429Z INFO  incident 63: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T05:47:58.430Z INFO  incident 63: step 1 of 4 (analyse) started
+2026-12-22T05:48:00.444Z INFO  trap log {"lines":1,"bad":0}
+2026-12-22T05:48:01.676Z INFO  incident 63: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T05:48:01.676Z INFO  incident 63: step 2 of 4 (decide) started
+2026-12-22T05:48:04.886Z INFO  incident 63: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T05:48:04.887Z INFO  incident 63: step 3 of 4 (respond) started
+2026-12-22T05:48:04.921Z INFO  incident 63: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T05:48:04.922Z INFO  incident 63: step 4 of 4 (output) started
+2026-12-22T05:48:04.929Z INFO  incident 63: checkpoint saved, every step done
+2026-12-22T05:48:04.942Z INFO  incident workflow finished {"incident":63,"status":"succeeded","run":"workflow_run_01ac82a4-3ae6-42c3-81e3-6810b73ba963"}
+2026-12-22T06:04:16.873Z INFO  night over: writing the morning report {"night":"2026-12-21","reason":"the night ended at 11:34 Asia/Kolkata"}
+2026-12-22T06:04:28.955Z INFO  morning report written {"night":"2026-12-21","path":"runs/2026-12-21/morning-report.md","writer":"template","deliveries":[]}
+2026-12-22T06:05:10.843Z INFO  sentinel {"lines":19,"bad":0,"duplicates":0,"opened":[64],"lost_track":false}
+2026-12-22T06:05:10.853Z INFO  incident 64: checkpoint saved, next is step 1 of 4 (analyse)
+2026-12-22T06:05:10.853Z INFO  incident 64: step 1 of 4 (analyse) started
+2026-12-22T06:05:14.684Z INFO  incident 64: checkpoint saved, next is step 2 of 4 (decide)
+2026-12-22T06:05:14.684Z INFO  incident 64: step 2 of 4 (decide) started
+2026-12-22T06:05:18.180Z INFO  incident 64: checkpoint saved, next is step 3 of 4 (respond)
+2026-12-22T06:05:18.180Z INFO  incident 64: step 3 of 4 (respond) started
+2026-12-22T06:05:18.213Z INFO  incident 64: checkpoint saved, next is step 4 of 4 (output)
+2026-12-22T06:05:18.213Z INFO  incident 64: step 4 of 4 (output) started
+2026-12-22T06:05:18.220Z INFO  incident 64: checkpoint saved, every step done
+2026-12-22T06:05:18.234Z INFO  incident workflow finished {"incident":64,"status":"succeeded","run":"workflow_run_50208bd0-05ef-4843-b584-2de5f6170cbc"}
+2026-12-22T06:06:23.736Z INFO  stopping: running workflows finish their current step, then pause
+2026-12-22T06:06:23.764Z INFO  night watch stopped cleanly (pid 172837)

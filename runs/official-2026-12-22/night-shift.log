@@ -1,0 +1,486 @@
+04:51  system       process started
+04:55  sentinel     flood from 1 visitor, 27 req/s
+04:55  analyst      attack: flood (80% sure)
+04:55  commander    slow down 1 visitor for 10 min
+04:55  responder    slowed v-8b62 for 10 min
+04:56  analyst      attack: flood (96% sure)
+04:56  commander    slow down 1 visitor for 10 min
+04:56  responder    slowed v-8b62 for 10 min
+04:58  sentinel     scan from 1 visitor, 8 decoy hits
+04:58  analyst      attack: scan (93% sure)
+04:58  commander    send 1 visitor to the trap for 30 min
+04:58  responder    sent v-7f65 to the trap for 30 min
+04:58  analyst      attack: scan (93% sure)
+04:58  commander    send 1 visitor to the trap for 15 min
+05:04  sentinel     flood from 1 visitor, 14 req/s
+05:04  analyst      attack: flood (80% sure)
+05:04  commander    slow down 1 visitor for 10 min
+05:04  responder    slowed v-4ebf for 10 min
+05:04  analyst      attack: flood (95% sure)
+05:04  commander    slow down 1 visitor for 10 min
+05:04  responder    slowed v-4ebf for 10 min
+05:06  responder    limit on v-8b62 expired
+05:14  sentinel     scan from 1 visitor, 3 decoy hits
+05:14  responder    limit on v-4ebf expired
+05:14  analyst      attack: scan (85% sure)
+05:14  commander    send 1 visitor to the trap for 15 min
+05:14  responder    sent v-ee4c to the trap for 15 min
+05:14  analyst      attack: scan (93% sure)
+05:14  commander    send 1 visitor to the trap for 30 min
+05:14  responder    sent v-ee4c to the trap for 30 min
+05:17  sentinel     password guessing from 1 visitor, 16 failed logins
+05:18  analyst      attack: password guessing (85% sure, the measured numbers set it)
+05:18  commander    slow down 1 visitor for 15 min
+05:18  responder    slowed v-ee7d for 15 min
+05:21  sentinel     password guessing from 1 visitor, 16 failed logins
+05:21  analyst      attack: password guessing (85% sure, the measured numbers set it)
+05:21  commander    slow down 1 visitor for 15 min
+05:21  responder    slowed v-89ac for 15 min
+05:21  analyst      attack: password guessing (93% sure)
+05:21  commander    slow down 1 visitor for 15 min
+05:21  responder    slowed v-89ac for 15 min
+05:28  responder    v-7f65 let out of the trap
+05:29  sentinel     password guessing from 1 visitor, 9 failed logins
+05:29  analyst      attack: password guessing (85% sure)
+05:29  commander    ask tirion to fix the weak spot
+05:29  commander    asked tirion to fix password_guessing
+05:29  responder    slowed v-324e for 5 min
+05:29  fixer        tirion started on password_guessing
+05:33  responder    limit on v-ee7d expired
+05:34  responder    limit on v-324e expired
+05:36  responder    limit on v-89ac expired
+05:39  fixer        tirion finished a fix for password_guessing (try 1)
+05:43  judge        scope: passed
+05:43  judge        dependencies: passed
+05:43  judge        lint: passed
+05:43  judge        typecheck: passed
+05:43  judge        tests: passed
+05:43  judge        build: passed
+05:43  judge        attack replay: passed
+05:43  judge        student rush replay: passed
+05:43  fixer        tirion fixed password_guessing (PR #1)
+05:43  sentinel     scan from 1 visitor, 10 decoy hits
+05:43  analyst      attack: scan (90% sure)
+05:43  commander    send 1 visitor to the trap for 15 min
+05:43  responder    sent v-bcd6 to the trap for 15 min
+05:43  analyst      attack: scan (93% sure)
+05:43  commander    send 1 visitor to the trap for 15 min
+05:43  responder    sent v-bcd6 to the trap for 15 min
+05:44  sentinel     flood from 1 visitor, 16 req/s
+05:44  responder    v-ee4c let out of the trap
+05:44  analyst      attack: flood (80% sure)
+05:44  commander    slow down 1 visitor for 10 min
+05:44  responder    slowed v-9ee8 for 10 min
+05:45  analyst      attack: flood (96% sure)
+05:45  commander    slow down 1 visitor for 10 min
+05:45  responder    slowed v-9ee8 for 10 min
+05:45  sonarqube    quality gate: FAILED
+05:45  sonarqube    fix failed: the SonarQube quality gate failed: SonarQube quality gate: …
+05:49  sentinel     flood from 1 visitor, 18 req/s
+05:50  analyst      attack: flood (80% sure)
+05:50  commander    slow down 1 visitor for 5 min
+05:50  responder    slowed v-fc62 for 5 min
+05:50  analyst      attack: flood (93% sure)
+05:50  commander    slow down 1 visitor for 10 min
+05:50  responder    slowed v-fc62 for 10 min
+05:55  responder    limit on v-9ee8 expired
+05:55  sentinel     password guessing from 1 visitor, 16 failed logins
+05:55  analyst      attack: password guessing (90% sure)
+05:55  commander    ask tirion to fix the weak spot
+05:55  commander    asked tirion to fix password_guessing
+05:55  responder    slowed v-8a00 for 5 min
+05:55  fixer        tirion started on password_guessing
+05:58  responder    v-bcd6 let out of the trap
+06:00  responder    limit on v-fc62 expired
+06:00  responder    limit on v-8a00 expired
+06:00  sentinel     password guessing from 1 visitor, 15 failed logins
+06:00  analyst      attack: password guessing (85% sure, the measured numbers set it)
+06:00  commander    slow down 1 visitor for 15 min
+06:00  responder    slowed v-3ccb for 15 min
+06:04  sentinel     flood from 1 visitor, 16 req/s
+06:04  analyst      attack: flood (75% sure)
+06:04  commander    slow down 1 visitor for 5 min
+06:04  responder    slowed v-cec4 for 5 min
+06:08  fixer        tirion finished a fix for password_guessing (try 1)
+06:09  responder    limit on v-cec4 expired
+06:10  sentinel     scan from 1 visitor, 10 decoy hits
+06:10  analyst      attack: scan (85% sure)
+06:10  commander    send 1 visitor to the trap for 30 min
+06:10  responder    sent v-5a04 to the trap for 30 min
+06:15  responder    limit on v-3ccb expired
+06:16  sentinel     scan from 1 visitor, 4 decoy hits
+06:17  analyst      attack: scan (90% sure)
+06:17  commander    send 1 visitor to the trap for 30 min
+06:17  responder    sent v-9779 to the trap for 30 min
+06:22  sentinel     password guessing from 1 visitor, 6 failed logins
+06:22  analyst      attack: password guessing (85% sure, the measured numbers set it)
+06:22  commander    ask tirion to fix the weak spot
+06:22  commander    asked tirion to fix password_guessing
+06:22  responder    slowed v-dade for 5 min
+06:25  sentinel     password guessing from 1 visitor, 7 failed logins
+06:25  analyst      attack: password guessing (85% sure, the measured numbers set it)
+06:25  commander    ask tirion to fix the weak spot
+06:25  commander    asked tirion to fix password_guessing
+06:25  responder    slowed v-75a4 for 5 min
+06:26  judge        scope: passed
+06:26  judge        dependencies: passed
+06:26  judge        lint: passed
+06:26  judge        typecheck: passed
+06:26  judge        tests: passed
+06:26  judge        build: passed
+06:26  judge        attack replay: passed
+06:26  judge        student rush replay: passed
+06:27  fixer        tirion fixed password_guessing (PR #2)
+06:27  responder    limit on v-dade expired
+06:29  sentinel     password guessing from 1 visitor, 14 failed logins
+06:29  analyst      attack: password guessing (85% sure)
+06:29  commander    slow down 1 visitor for 15 min
+06:29  responder    slowed v-fc50 for 15 min
+06:29  sonarqube    quality gate: FAILED
+06:29  sonarqube    fix failed: the SonarQube quality gate failed: SonarQube quality gate: …
+06:29  fixer        tirion started on password_guessing
+06:30  responder    limit on v-75a4 expired
+06:30  sentinel     scan from 1 visitor, 8 decoy hits
+06:31  analyst      attack: scan (93% sure)
+06:31  commander    send 1 visitor to the trap for 15 min
+06:31  responder    sent v-e074 to the trap for 15 min
+06:35  sentinel     flood from 1 visitor, 11 req/s
+06:35  analyst      attack: flood (80% sure)
+06:35  commander    slow down 1 visitor for 10 min
+06:35  responder    slowed v-c2e2 for 10 min
+06:40  fixer        tirion finished a fix for password_guessing (try 1)
+06:40  responder    v-5a04 let out of the trap
+06:41  sentinel     busy shared address, 17 visitors, 5 req/s
+06:41  analyst      real rush, not an attack (85% sure)
+06:41  commander    watch only, no limit
+06:41  analyst      real rush, not an attack (85% sure)
+06:41  commander    watch only, no limit
+06:44  sentinel     scan from 1 visitor, 10 decoy hits
+06:44  analyst      attack: scan (93% sure)
+06:44  commander    send 1 visitor to the trap for 15 min
+06:44  responder    sent v-e752 to the trap for 15 min
+06:44  responder    limit on v-fc50 expired
+06:45  responder    limit on v-c2e2 expired
+06:46  responder    v-e074 let out of the trap
+06:47  responder    v-9779 let out of the trap
+06:52  sentinel     scan from 1 visitor, 2 decoy hits
+06:53  analyst      attack: scan (80% sure)
+06:53  commander    send 1 visitor to the trap for 15 min
+06:53  responder    sent v-aa1c to the trap for 15 min
+06:56  sentinel     scan from 1 visitor, 4 decoy hits
+06:57  analyst      attack: scan (90% sure)
+06:57  commander    send 1 visitor to the trap for 15 min
+06:57  responder    sent v-86ba to the trap for 15 min
+06:58  judge        scope: passed
+06:58  judge        dependencies: passed
+06:58  judge        lint: passed
+06:58  judge        typecheck: passed
+06:58  judge        tests: passed
+06:58  judge        build: passed
+06:58  judge        attack replay: passed
+06:58  judge        student rush replay: passed
+06:59  fixer        tirion fixed password_guessing (PR #3)
+06:59  responder    v-e752 let out of the trap
+07:01  sonarqube    quality gate: FAILED
+07:01  sonarqube    fix failed: the SonarQube quality gate failed: SonarQube quality gate: …
+07:01  fixer        tirion started on password_guessing
+07:08  responder    v-aa1c let out of the trap
+07:12  responder    v-86ba let out of the trap
+07:12  sentinel     password guessing from 1 visitor, 6 failed logins
+07:13  analyst      attack: password guessing (85% sure, the measured numbers set it)
+07:13  commander    slow down 1 visitor for 15 min
+07:13  responder    slowed v-f875 for 15 min
+07:14  analyst      attack: password guessing (85% sure, the measured numbers set it)
+07:14  commander    slow down 1 visitor for 15 min
+07:14  responder    slowed v-f875 for 15 min
+07:16  fixer        tirion run ended without a fix (failed)
+07:16  fixer        fix failed: Tirion's run failed (incomplete: recovery_exhausted: incomp…
+07:17  sentinel     scan from 1 visitor, 10 decoy hits
+07:17  analyst      attack: scan (95% sure)
+07:17  commander    send 1 visitor to the trap for 15 min
+07:17  responder    sent v-473b to the trap for 15 min
+07:26  sentinel     password guessing from 1 visitor, 12 failed logins
+07:27  analyst      attack: password guessing (85% sure, the measured numbers set it)
+07:27  commander    slow down 1 visitor for 15 min
+07:27  responder    slowed v-7018 for 15 min
+07:27  analyst      attack: password guessing (93% sure)
+07:27  commander    slow down 1 visitor for 15 min
+07:27  responder    slowed v-7018 for 15 min
+07:29  responder    limit on v-f875 expired
+07:29  sentinel     busy shared address, 13 visitors, 4.1 req/s
+07:29  analyst      real rush, not an attack (88% sure)
+07:29  commander    watch only, no limit
+07:30  analyst      real rush, not an attack (90% sure)
+07:30  commander    watch only, no limit
+07:30  analyst      real rush, not an attack (80% sure)
+07:30  commander    watch only, no limit
+07:32  responder    v-473b let out of the trap
+07:35  sentinel     busy shared address, 10 visitors, 2.5 req/s
+07:35  analyst      real rush, not an attack (90% sure)
+07:35  commander    watch only, no limit
+07:35  analyst      real rush, not an attack (85% sure)
+07:35  commander    watch only, no limit
+07:35  analyst      unclear (50% sure)
+07:35  commander    watch only, no limit
+07:35  analyst      real rush, not an attack (80% sure)
+07:35  commander    watch only, no limit
+07:35  analyst      real rush, not an attack (80% sure)
+07:35  commander    watch only, no limit
+07:35  analyst      real rush, not an attack (80% sure)
+07:35  commander    watch only, no limit
+07:35  analyst      real rush, not an attack (80% sure)
+07:35  commander    watch only, no limit
+07:42  responder    limit on v-7018 expired
+07:42  sentinel     scan from 1 visitor, 8 decoy hits
+07:42  analyst      attack: scan (92% sure)
+07:42  commander    send 1 visitor to the trap for 15 min
+07:42  responder    sent v-2e8a to the trap for 15 min
+07:46  sentinel     flood from 1 visitor, 6.6 req/s
+07:46  analyst      attack: flood (80% sure)
+07:46  commander    slow down 1 visitor for 5 min
+07:46  responder    slowed v-5d8f for 5 min
+07:47  analyst      attack: flood (93% sure)
+07:47  commander    slow down 1 visitor for 10 min
+07:47  responder    slowed v-5d8f for 10 min
+07:56  sentinel     many errors from 1 visitor, 1.8 req/s
+07:56  analyst      attack: scan (60% sure)
+07:56  commander    watch only, no limit
+07:57  responder    limit on v-5d8f expired
+07:57  responder    v-2e8a let out of the trap
+07:57  sentinel     scan from 1 visitor, 6 decoy hits
+07:58  analyst      attack: scan (90% sure)
+07:58  commander    send 1 visitor to the trap for 15 min
+07:58  responder    sent v-3698 to the trap for 15 min
+08:04  sentinel     flood from 1 visitor, 22 req/s
+08:04  analyst      attack: flood (93% sure)
+08:04  commander    slow down 1 visitor for 10 min
+08:04  responder    slowed v-e3c1 for 10 min
+08:07  sentinel     flood from 1 visitor, 20 req/s
+08:07  analyst      attack: flood (85% sure)
+08:07  commander    slow down 1 visitor for 5 min
+08:07  responder    slowed v-2960 for 5 min
+08:07  analyst      attack: flood (93% sure)
+08:07  commander    slow down 1 visitor for 10 min
+08:07  responder    slowed v-2960 for 10 min
+08:13  responder    v-3698 let out of the trap
+08:14  responder    limit on v-e3c1 expired
+08:17  responder    limit on v-2960 expired
+08:19  sentinel     scan from 1 visitor, 10 decoy hits
+08:19  analyst      attack: scan (93% sure)
+08:19  commander    send 1 visitor to the trap for 30 min
+08:19  responder    sent v-eb83 to the trap for 30 min
+08:26  sentinel     scan from 1 visitor, 10 decoy hits
+08:26  analyst      attack: scan (92% sure)
+08:26  commander    send 1 visitor to the trap for 15 min
+08:26  responder    sent v-b993 to the trap for 15 min
+08:27  analyst      attack: scan (93% sure)
+08:27  commander    send 1 visitor to the trap for 30 min
+08:27  responder    sent v-b993 to the trap for 30 min
+08:28  sentinel     scan from 1 visitor, 7 decoy hits
+08:28  analyst      attack: scan (93% sure)
+08:28  commander    send 1 visitor to the trap for 15 min
+08:28  responder    sent v-edbd to the trap for 15 min
+08:41  sentinel     password guessing from 1 visitor, 5 failed logins
+08:41  analyst      attack: password guessing (85% sure, the measured numbers set it)
+08:41  commander    slow down 1 visitor for 15 min
+08:41  responder    slowed v-a1b4 for 15 min
+08:41  analyst      attack: password guessing (93% sure)
+08:41  commander    slow down 1 visitor for 15 min
+08:41  responder    slowed v-a1b4 for 15 min
+08:43  responder    v-edbd let out of the trap
+08:47  sentinel     password guessing from 1 visitor, 10 failed logins
+08:47  analyst      attack: password guessing (85% sure)
+08:47  commander    ask tirion to fix the weak spot
+08:47  commander    asked tirion to fix password_guessing
+08:47  responder    slowed v-fed7 for 5 min
+08:47  analyst      attack: password guessing (93% sure)
+08:47  commander    slow down 1 visitor for 15 min
+08:47  responder    slowed v-fed7 for 15 min
+08:47  fixer        tirion started on password_guessing
+08:47  fixer        fix skipped: the nightly cap of 4 Tirion runs is reached
+08:49  responder    v-eb83 let out of the trap
+08:56  responder    limit on v-a1b4 expired
+08:57  responder    v-b993 let out of the trap
+08:58  sentinel     password guessing from 1 visitor, 8 failed logins
+08:58  analyst      attack: password guessing (85% sure, the measured numbers set it)
+08:58  commander    ask tirion to fix the weak spot
+08:58  commander    asked tirion to fix password_guessing
+08:58  responder    slowed v-7a87 for 5 min
+08:58  fixer        tirion started on password_guessing
+08:58  fixer        fix skipped: the nightly cap of 4 Tirion runs is reached
+08:58  analyst      attack: password guessing (93% sure)
+08:58  commander    slow down 1 visitor for 15 min
+08:58  responder    slowed v-7a87 for 15 min
+09:02  responder    limit on v-fed7 expired
+09:10  sentinel     scan from 1 visitor, 10 decoy hits
+09:10  analyst      attack: scan (92% sure)
+09:10  commander    send 1 visitor to the trap for 30 min
+09:10  responder    sent v-e37d to the trap for 30 min
+09:10  analyst      attack: scan (90% sure)
+09:10  commander    send 1 visitor to the trap for 15 min
+09:13  responder    limit on v-7a87 expired
+09:16  sentinel     flood from 1 visitor, 14 req/s
+09:16  analyst      attack: flood (80% sure)
+09:16  commander    slow down 1 visitor for 5 min
+09:16  responder    slowed v-a0ab for 5 min
+09:16  analyst      attack: flood (95% sure)
+09:16  commander    slow down 1 visitor for 10 min
+09:16  responder    slowed v-a0ab for 10 min
+09:18  sentinel     flood from 1 visitor, 6.5 req/s
+09:18  analyst      attack: flood (80% sure)
+09:18  commander    slow down 1 visitor for 10 min
+09:18  responder    slowed v-59a7 for 10 min
+09:18  analyst      attack: flood (95% sure)
+09:18  commander    slow down 1 visitor for 10 min
+09:18  responder    slowed v-59a7 for 10 min
+09:26  responder    limit on v-a0ab expired
+09:28  responder    limit on v-59a7 expired
+09:31  sentinel     password guessing from 1 visitor, 10 failed logins
+09:31  analyst      attack: password guessing (85% sure, the measured numbers set it)
+09:31  commander    slow down 1 visitor for 15 min
+09:31  responder    slowed v-3e94 for 15 min
+09:31  analyst      attack: password guessing (93% sure)
+09:31  commander    slow down 1 visitor for 15 min
+09:31  responder    slowed v-3e94 for 15 min
+09:40  responder    v-e37d let out of the trap
+09:46  responder    limit on v-3e94 expired
+09:47  sentinel     password guessing from 1 visitor, 8 failed logins
+09:48  analyst      attack: password guessing (85% sure, the measured numbers set it)
+09:48  commander    ask tirion to fix the weak spot
+09:48  commander    asked tirion to fix password_guessing
+09:48  responder    slowed v-0a78 for 5 min
+09:48  fixer        tirion started on password_guessing
+09:48  fixer        fix skipped: the nightly cap of 4 Tirion runs is reached
+09:53  responder    limit on v-0a78 expired
+09:55  sentinel     flood from 1 visitor, 14 req/s
+09:55  analyst      attack: flood (70% sure)
+09:55  commander    slow down 1 visitor for 5 min
+09:55  responder    slowed v-6030 for 5 min
+09:55  analyst      attack: flood (93% sure)
+09:55  commander    slow down 1 visitor for 10 min
+09:55  responder    slowed v-6030 for 10 min
+09:58  sentinel     busy shared address, 11 visitors, 2.9 req/s
+09:58  analyst      real rush, not an attack (90% sure)
+09:58  commander    watch only, no limit
+09:58  analyst      real rush, not an attack (85% sure)
+09:58  commander    watch only, no limit
+09:58  analyst      real rush, not an attack (80% sure)
+09:58  commander    watch only, no limit
+10:00  sentinel     scan from 1 visitor, 10 decoy hits
+10:00  analyst      attack: scan (93% sure)
+10:00  commander    send 1 visitor to the trap for 15 min
+10:00  responder    sent v-3ed7 to the trap for 15 min
+10:00  analyst      attack: scan (90% sure)
+10:00  commander    send 1 visitor to the trap for 15 min
+10:00  responder    sent v-3ed7 to the trap for 15 min
+10:04  sentinel     scan from 1 visitor, 5 decoy hits
+10:04  analyst      attack: scan (92% sure)
+10:04  commander    send 1 visitor to the trap for 30 min
+10:04  responder    sent v-c2f0 to the trap for 30 min
+10:05  responder    limit on v-6030 expired
+10:15  responder    v-3ed7 let out of the trap
+10:18  sentinel     password guessing from 1 visitor, 6 failed logins
+10:18  analyst      attack: password guessing (85% sure, the measured numbers set it)
+10:18  commander    ask tirion to fix the weak spot
+10:18  commander    asked tirion to fix password_guessing
+10:18  responder    slowed v-f6a5 for 5 min
+10:18  fixer        tirion started on password_guessing
+10:18  fixer        fix skipped: the nightly cap of 4 Tirion runs is reached
+10:19  analyst      attack: password guessing (93% sure)
+10:19  commander    slow down 1 visitor for 30 min
+10:19  responder    slowed v-f6a5 for 30 min
+10:21  sentinel     scan from 1 visitor, 2 decoy hits
+10:21  analyst      attack: scan (60% sure)
+10:21  commander    send 1 visitor to the trap for 10 min
+10:21  responder    sent pv-451f5a788d78619b to the trap for 10 min
+10:21  analyst      attack: scan (85% sure)
+10:21  commander    slow down 1 visitor for 10 min
+10:26  sentinel     scan from 1 visitor, 1 decoy hit
+10:26  analyst      attack: scan (80% sure)
+10:26  commander    send 1 visitor to the trap for 10 min
+10:26  responder    sent pv-451f5a788d78619b to the trap for 10 min
+10:29  sentinel     scan from 1 visitor, 1 decoy hit
+10:29  analyst      attack: scan (60% sure)
+10:29  commander    watch only, no limit
+10:32  sentinel     flood from 1 visitor, 14 req/s
+10:32  analyst      attack: flood (60% sure)
+10:32  commander    watch only, no limit
+10:32  analyst      attack: flood (93% sure)
+10:32  commander    slow down 1 visitor for 10 min
+10:32  responder    slowed v-07cc for 10 min
+10:34  responder    v-c2f0 let out of the trap
+10:36  responder    pv-451f5a788d78619b let out of the trap
+10:42  responder    limit on v-07cc expired
+10:44  sentinel     password guessing from 1 visitor, 6 failed logins
+10:44  analyst      attack: password guessing (85% sure, the measured numbers set it)
+10:44  commander    slow down 1 visitor for 15 min
+10:44  responder    slowed v-9eda for 15 min
+10:44  analyst      attack: password guessing (93% sure)
+10:44  commander    slow down 1 visitor for 15 min
+10:44  responder    slowed v-9eda for 15 min
+10:49  sentinel     password guessing from 1 visitor, 18 failed logins
+10:49  responder    limit on v-f6a5 expired
+10:49  analyst      attack: password guessing (85% sure, the measured numbers set it)
+10:49  commander    ask tirion to fix the weak spot
+10:49  commander    asked tirion to fix password_guessing
+10:49  responder    slowed v-81d5 for 5 min
+10:49  fixer        tirion started on password_guessing
+10:49  fixer        fix skipped: the nightly cap of 4 Tirion runs is reached
+10:52  sentinel     flood from 1 visitor, 14 req/s
+10:52  analyst      attack: flood (60% sure)
+10:52  commander    watch only, no limit
+10:52  analyst      attack: flood (93% sure)
+10:52  commander    slow down 1 visitor for 10 min
+10:52  responder    slowed v-53f3 for 10 min
+10:54  responder    limit on v-81d5 expired
+10:57  sentinel     password guessing from 1 visitor, 7 failed logins
+10:58  analyst      attack: password guessing (85% sure, the measured numbers set it)
+10:58  commander    slow down 1 visitor for 15 min
+10:58  responder    slowed v-e27c for 15 min
+10:58  analyst      attack: password guessing (92% sure)
+10:58  commander    ask tirion to fix the weak spot
+10:58  commander    asked tirion to fix password_guessing
+10:58  fixer        tirion started on password_guessing
+10:58  fixer        fix skipped: the nightly cap of 4 Tirion runs is reached
+10:59  responder    limit on v-9eda expired
+11:02  sentinel     password guessing from 1 visitor, 12 failed logins
+11:02  analyst      attack: password guessing (85% sure, the measured numbers set it)
+11:02  commander    slow down 1 visitor for 15 min
+11:02  responder    slowed v-4e93 for 15 min
+11:02  analyst      attack: password guessing (93% sure)
+11:02  commander    ask tirion to fix the weak spot
+11:02  commander    asked tirion to fix password_guessing
+11:02  fixer        tirion started on password_guessing
+11:02  fixer        fix skipped: the nightly cap of 4 Tirion runs is reached
+11:02  responder    limit on v-53f3 expired
+11:05  sentinel     flood from 1 visitor, 5.1 req/s
+11:06  analyst      attack: flood (80% sure)
+11:06  commander    slow down 1 visitor for 10 min
+11:06  responder    slowed v-e4d1 for 10 min
+11:06  analyst      attack: flood (96% sure)
+11:06  commander    slow down 1 visitor for 10 min
+11:06  responder    slowed v-e4d1 for 10 min
+11:12  sentinel     flood from 1 visitor, 13 req/s
+11:12  analyst      attack: flood (70% sure)
+11:12  commander    slow down 1 visitor for 10 min
+11:12  responder    slowed v-165f for 10 min
+11:12  analyst      attack: flood (95% sure)
+11:12  commander    slow down 1 visitor for 10 min
+11:12  responder    slowed v-165f for 10 min
+11:13  responder    limit on v-e27c expired
+11:16  responder    limit on v-e4d1 expired
+11:17  responder    limit on v-4e93 expired
+11:17  sentinel     scan from 1 visitor, 10 decoy hits
+11:17  analyst      attack: scan (80% sure)
+11:17  commander    send 1 visitor to the trap for 15 min
+11:17  responder    sent v-4ae4 to the trap for 15 min
+11:18  analyst      attack: scan (90% sure)
+11:18  commander    send 1 visitor to the trap for 30 min
+11:18  responder    sent v-4ae4 to the trap for 30 min
+11:22  responder    limit on v-165f expired
+11:34  report       morning report written
+11:35  sentinel     many errors from 1 visitor, 1.9 req/s
+11:35  analyst      attack: scan (72% sure)
+11:35  commander    slow down 1 visitor for 5 min
+11:35  responder    slowed pv-1123ac0dd1d9730a for 5 min
+11:36  system       process stopped cleanly

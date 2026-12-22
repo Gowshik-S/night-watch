@@ -1,0 +1,978 @@
+{
+  "night_id": "2026-12-21",
+  "window": {
+    "start": "2026-12-21T06:30:00.000Z",
+    "end": "2026-12-22T06:30:00.000Z",
+    "local_start": "2026-12-21 12:00",
+    "local_end": "2026-12-22 12:00"
+  },
+  "time_zone": "Asia/Kolkata",
+  "generated_at": "2026-12-22T06:04:17.319Z",
+  "headline_facts": {
+    "attacks_stopped": 56,
+    "rushes_let_through": 4,
+    "needs_you": 11,
+    "mistakes": 13
+  },
+  "totals": {
+    "incidents": 63,
+    "decisions": 106,
+    "by_verdict": {
+      "attack": 59,
+      "real_rush": 4,
+      "unclear": 0,
+      "undecided": 0
+    },
+    "by_action": {
+      "watch": 6,
+      "slow_down": 29,
+      "trap": 20,
+      "request_fix": 8,
+      "escalate": 0,
+      "block": 0
+    },
+    "limits_applied": 56,
+    "actions_failed": 0
+  },
+  "timeline": [
+    {
+      "incident_id": 1,
+      "time": "04:55",
+      "subject": "v-8b626174",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "flood",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 600 s",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 2,
+      "time": "04:58",
+      "subject": "v-7f65d310",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 1802 s",
+      "top_path": "/root.php"
+    },
+    {
+      "incident_id": 3,
+      "time": "05:04",
+      "subject": "v-4ebff24a",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "flood",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 601 s",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 4,
+      "time": "05:14",
+      "subject": "v-ee4c1cd1",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 1802 s",
+      "top_path": "/cp/config"
+    },
+    {
+      "incident_id": 5,
+      "time": "05:17",
+      "subject": "v-ee7d201e",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 901 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 6,
+      "time": "05:21",
+      "subject": "v-89acf38f",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 900 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 7,
+      "time": "05:29",
+      "subject": "v-324eece1",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "request_fix",
+      "result": "1 visitor(s) slowed down for up to 301 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 8,
+      "time": "05:43",
+      "subject": "v-bcd625d2",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 901 s",
+      "top_path": "/.aws/credentials"
+    },
+    {
+      "incident_id": 9,
+      "time": "05:44",
+      "subject": "v-9ee8dea1",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "flood",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 601 s",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 10,
+      "time": "05:49",
+      "subject": "v-fc62aff8",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "flood",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 602 s",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 11,
+      "time": "05:55",
+      "subject": "v-8a00044e",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "request_fix",
+      "result": "1 visitor(s) slowed down for up to 301 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 12,
+      "time": "06:00",
+      "subject": "v-3ccbe8e8",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 900 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 13,
+      "time": "06:04",
+      "subject": "v-cec47da8",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "flood",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 300 s",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 14,
+      "time": "06:10",
+      "subject": "v-5a04515e",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 1801 s",
+      "top_path": "/.aws/credentials"
+    },
+    {
+      "incident_id": 15,
+      "time": "06:16",
+      "subject": "v-9779a19d",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 1802 s",
+      "top_path": "/.aws/credentials"
+    },
+    {
+      "incident_id": 16,
+      "time": "06:22",
+      "subject": "v-dade9153",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "request_fix",
+      "result": "1 visitor(s) slowed down for up to 301 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 17,
+      "time": "06:25",
+      "subject": "v-75a4805a",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "request_fix",
+      "result": "1 visitor(s) slowed down for up to 302 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 18,
+      "time": "06:29",
+      "subject": "v-fc50eed6",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 902 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 19,
+      "time": "06:30",
+      "subject": "v-e07445d9",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 900 s",
+      "top_path": "/backend/users"
+    },
+    {
+      "incident_id": 20,
+      "time": "06:35",
+      "subject": "v-c2e2a526",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "flood",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 601 s",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 21,
+      "time": "06:41",
+      "subject": "203.0.113.x",
+      "subject_kind": "address",
+      "verdict": "real_rush",
+      "attack_type": null,
+      "action": "watch",
+      "result": "watched, nobody limited",
+      "top_path": "/orders"
+    },
+    {
+      "incident_id": 22,
+      "time": "06:44",
+      "subject": "v-e7525f87",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 900 s",
+      "top_path": "/staff"
+    },
+    {
+      "incident_id": 23,
+      "time": "06:52",
+      "subject": "v-aa1c8033",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 901 s",
+      "top_path": "/administrator.php"
+    },
+    {
+      "incident_id": 24,
+      "time": "06:56",
+      "subject": "v-86ba8393",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 902 s",
+      "top_path": "/.aws/credentials"
+    },
+    {
+      "incident_id": 25,
+      "time": "07:12",
+      "subject": "v-f875cc9e",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 901 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 26,
+      "time": "07:17",
+      "subject": "v-473b04cd",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 902 s",
+      "top_path": "/cp/users"
+    },
+    {
+      "incident_id": 27,
+      "time": "07:26",
+      "subject": "v-701807b0",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 901 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 28,
+      "time": "07:29",
+      "subject": "203.0.113.x",
+      "subject_kind": "address",
+      "verdict": "real_rush",
+      "attack_type": null,
+      "action": "watch",
+      "result": "watched, nobody limited",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 29,
+      "time": "07:35",
+      "subject": "192.0.2.x",
+      "subject_kind": "address",
+      "verdict": "real_rush",
+      "attack_type": null,
+      "action": "watch",
+      "result": "watched, nobody limited",
+      "top_path": "/orders"
+    },
+    {
+      "incident_id": 30,
+      "time": "07:42",
+      "subject": "v-2e8a5e28",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 902 s",
+      "top_path": "/backend/config"
+    },
+    {
+      "incident_id": 31,
+      "time": "07:46",
+      "subject": "v-5d8ff1fe",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "flood",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 601 s",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 32,
+      "time": "07:56",
+      "subject": "pv-1123ac0dd1d9730a",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "watch",
+      "result": "watched, nobody limited",
+      "top_path": "/"
+    },
+    {
+      "incident_id": 33,
+      "time": "07:57",
+      "subject": "v-36988db6",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 902 s",
+      "top_path": "/dashboard"
+    },
+    {
+      "incident_id": 34,
+      "time": "08:04",
+      "subject": "v-e3c1d70f",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "flood",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 601 s",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 35,
+      "time": "08:07",
+      "subject": "v-2960962b",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "flood",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 602 s",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 36,
+      "time": "08:19",
+      "subject": "v-eb832540",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 1801 s",
+      "top_path": "/cp.php"
+    },
+    {
+      "incident_id": 37,
+      "time": "08:26",
+      "subject": "v-b993cffd",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 1802 s",
+      "top_path": "/backend/export"
+    },
+    {
+      "incident_id": 38,
+      "time": "08:28",
+      "subject": "v-edbd82de",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 901 s",
+      "top_path": "/dashboard.bak"
+    },
+    {
+      "incident_id": 39,
+      "time": "08:41",
+      "subject": "v-a1b47648",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 901 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 40,
+      "time": "08:47",
+      "subject": "v-fed752fb",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 901 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 41,
+      "time": "08:58",
+      "subject": "v-7a8773f8",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 901 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 42,
+      "time": "09:10",
+      "subject": "v-e37db158",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 1801 s",
+      "top_path": "/admin/login"
+    },
+    {
+      "incident_id": 43,
+      "time": "09:16",
+      "subject": "v-a0aba319",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "flood",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 602 s",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 44,
+      "time": "09:18",
+      "subject": "v-59a7503f",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "flood",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 601 s",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 45,
+      "time": "09:31",
+      "subject": "v-3e94947b",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 900 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 46,
+      "time": "09:47",
+      "subject": "v-0a78fdd2",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "request_fix",
+      "result": "1 visitor(s) slowed down for up to 301 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 47,
+      "time": "09:55",
+      "subject": "v-6030c8af",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "flood",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 601 s",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 48,
+      "time": "09:58",
+      "subject": "192.0.2.x",
+      "subject_kind": "address",
+      "verdict": "real_rush",
+      "attack_type": null,
+      "action": "watch",
+      "result": "watched, nobody limited",
+      "top_path": "/orders"
+    },
+    {
+      "incident_id": 49,
+      "time": "10:00",
+      "subject": "v-3ed7756e",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 902 s",
+      "top_path": "/cp/config"
+    },
+    {
+      "incident_id": 50,
+      "time": "10:04",
+      "subject": "v-c2f00ddc",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 1801 s",
+      "top_path": "/.aws/credentials"
+    },
+    {
+      "incident_id": 51,
+      "time": "10:18",
+      "subject": "v-f6a55483",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 1802 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 52,
+      "time": "10:21",
+      "subject": "pv-451f5a788d78619b",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "slow_down",
+      "result": "limit not applied",
+      "top_path": "/admin/.env"
+    },
+    {
+      "incident_id": 53,
+      "time": "10:26",
+      "subject": "pv-451f5a788d78619b",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 601 s",
+      "top_path": "/.git/.env"
+    },
+    {
+      "incident_id": 54,
+      "time": "10:29",
+      "subject": "pv-451f5a788d78619b",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "watch",
+      "result": "watched, nobody limited",
+      "top_path": "/administrator/phpinfo.php"
+    },
+    {
+      "incident_id": 55,
+      "time": "10:32",
+      "subject": "v-07cc0466",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "flood",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 600 s",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 56,
+      "time": "10:44",
+      "subject": "v-9edaafc9",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 900 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 57,
+      "time": "10:49",
+      "subject": "v-81d52b03",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "request_fix",
+      "result": "1 visitor(s) slowed down for up to 301 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 58,
+      "time": "10:52",
+      "subject": "v-53f3c1b7",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "flood",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 601 s",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 59,
+      "time": "10:57",
+      "subject": "v-e27cb143",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "request_fix",
+      "result": "1 visitor(s) slowed down for up to 902 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 60,
+      "time": "11:02",
+      "subject": "v-4e93db9a",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "password_guessing",
+      "action": "request_fix",
+      "result": "1 visitor(s) slowed down for up to 901 s",
+      "top_path": "/auth/login"
+    },
+    {
+      "incident_id": 61,
+      "time": "11:05",
+      "subject": "v-e4d1770d",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "flood",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 600 s",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 62,
+      "time": "11:12",
+      "subject": "v-165f1084",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "flood",
+      "action": "slow_down",
+      "result": "1 visitor(s) slowed down for up to 602 s",
+      "top_path": "/shops"
+    },
+    {
+      "incident_id": 63,
+      "time": "11:17",
+      "subject": "v-4ae4a836",
+      "subject_kind": "visitor",
+      "verdict": "attack",
+      "attack_type": "scan",
+      "action": "trap",
+      "result": "1 visitor(s) trapped for up to 972 s",
+      "top_path": "/admin/login"
+    }
+  ],
+  "mistakes": {
+    "basis": "self",
+    "items": [
+      {
+        "kind": "fix_failed",
+        "incident_id": 7,
+        "text": "Tirion's fix for incident #7 didn't make it (failed): the SonarQube quality gate failed: SonarQube quality gate: FAILURE (link removed)."
+      },
+      {
+        "kind": "fix_failed",
+        "incident_id": 11,
+        "text": "Tirion's fix for incident #11 didn't make it (failed): the SonarQube quality gate failed: SonarQube quality gate: FAILURE (link removed)."
+      },
+      {
+        "kind": "fix_failed",
+        "incident_id": 16,
+        "text": "Tirion's fix for incident #16 didn't make it (failed): the SonarQube quality gate failed: SonarQube quality gate: FAILURE (link removed)."
+      },
+      {
+        "kind": "fix_failed",
+        "incident_id": 17,
+        "text": "Tirion's fix for incident #17 didn't make it (failed): Tirion's run failed (incomplete: recovery_exhausted: incomplete)."
+      },
+      {
+        "kind": "fix_failed",
+        "incident_id": 40,
+        "text": "Tirion's fix for incident #40 didn't make it (skipped): the nightly cap of 4 Tirion runs is reached."
+      },
+      {
+        "kind": "fix_failed",
+        "incident_id": 41,
+        "text": "Tirion's fix for incident #41 didn't make it (skipped): the nightly cap of 4 Tirion runs is reached."
+      },
+      {
+        "kind": "fix_failed",
+        "incident_id": 46,
+        "text": "Tirion's fix for incident #46 didn't make it (skipped): the nightly cap of 4 Tirion runs is reached."
+      },
+      {
+        "kind": "fix_failed",
+        "incident_id": 51,
+        "text": "Tirion's fix for incident #51 didn't make it (skipped): the nightly cap of 4 Tirion runs is reached."
+      },
+      {
+        "kind": "fix_failed",
+        "incident_id": 57,
+        "text": "Tirion's fix for incident #57 didn't make it (skipped): the nightly cap of 4 Tirion runs is reached."
+      },
+      {
+        "kind": "fix_failed",
+        "incident_id": 59,
+        "text": "Tirion's fix for incident #59 didn't make it (skipped): the nightly cap of 4 Tirion runs is reached."
+      },
+      {
+        "kind": "fix_failed",
+        "incident_id": 60,
+        "text": "Tirion's fix for incident #60 didn't make it (skipped): the nightly cap of 4 Tirion runs is reached."
+      },
+      {
+        "kind": "model_fallback",
+        "incident_id": null,
+        "text": "14 agent answer(s) came from the rule-based fallback instead of the model: per-incident model call cap of 8 reached.",
+        "count": 14
+      },
+      {
+        "kind": "model_fallback",
+        "incident_id": null,
+        "text": "17 model verdict(s) were less sure than the measured numbers of a clear-cut attack, so the rule-based confidence was used as the floor.",
+        "count": 17
+      }
+    ]
+  },
+  "cost_saved": {
+    "estimate": true,
+    "blocked_requests": 34422,
+    "trapped_requests": 227,
+    "compute_seconds": 238.9,
+    "megabytes": 17.52,
+    "method": "blocked and trapped requests × the measured average time and bytes per request on the path each visitor was hitting"
+  },
+  "needs_you": [
+    {
+      "kind": "fix_failed",
+      "incident_id": 7,
+      "text": "Tirion couldn't finish the fix for incident #7; the weak spot is still open.",
+      "link": null
+    },
+    {
+      "kind": "fix_failed",
+      "incident_id": 11,
+      "text": "Tirion couldn't finish the fix for incident #11; the weak spot is still open.",
+      "link": null
+    },
+    {
+      "kind": "fix_failed",
+      "incident_id": 16,
+      "text": "Tirion couldn't finish the fix for incident #16; the weak spot is still open.",
+      "link": null
+    },
+    {
+      "kind": "fix_failed",
+      "incident_id": 17,
+      "text": "Tirion couldn't finish the fix for incident #17; the weak spot is still open.",
+      "link": null
+    },
+    {
+      "kind": "fix_failed",
+      "incident_id": 40,
+      "text": "Tirion couldn't finish the fix for incident #40; the weak spot is still open.",
+      "link": null
+    },
+    {
+      "kind": "fix_failed",
+      "incident_id": 41,
+      "text": "Tirion couldn't finish the fix for incident #41; the weak spot is still open.",
+      "link": null
+    },
+    {
+      "kind": "fix_failed",
+      "incident_id": 46,
+      "text": "Tirion couldn't finish the fix for incident #46; the weak spot is still open.",
+      "link": null
+    },
+    {
+      "kind": "fix_failed",
+      "incident_id": 51,
+      "text": "Tirion couldn't finish the fix for incident #51; the weak spot is still open.",
+      "link": null
+    },
+    {
+      "kind": "fix_failed",
+      "incident_id": 57,
+      "text": "Tirion couldn't finish the fix for incident #57; the weak spot is still open.",
+      "link": null
+    },
+    {
+      "kind": "fix_failed",
+      "incident_id": 59,
+      "text": "Tirion couldn't finish the fix for incident #59; the weak spot is still open.",
+      "link": null
+    },
+    {
+      "kind": "fix_failed",
+      "incident_id": 60,
+      "text": "Tirion couldn't finish the fix for incident #60; the weak spot is still open.",
+      "link": null
+    }
+  ],
+  "crash_resume": [],
+  "costs": {
+    "model_calls": 396,
+    "model_calls_by_agent": {
+      "analyst": 198,
+      "commander": 198
+    },
+    "rule_based_answers": 14,
+    "tirion_runs": 4,
+    "tirion_cost_usd": null
+  },
+  "fixes": [
+    {
+      "incident_id": 7,
+      "status": "failed",
+      "pull_request": "https://github.com/Gowshik-S/night-watch/pull/1"
+    },
+    {
+      "incident_id": 11,
+      "status": "failed",
+      "pull_request": "https://github.com/Gowshik-S/night-watch/pull/2"
+    },
+    {
+      "incident_id": 16,
+      "status": "failed",
+      "pull_request": "https://github.com/Gowshik-S/night-watch/pull/3"
+    },
+    {
+      "incident_id": 17,
+      "status": "failed",
+      "pull_request": null
+    },
+    {
+      "incident_id": 40,
+      "status": "skipped",
+      "pull_request": null
+    },
+    {
+      "incident_id": 41,
+      "status": "skipped",
+      "pull_request": null
+    },
+    {
+      "incident_id": 46,
+      "status": "skipped",
+      "pull_request": null
+    },
+    {
+      "incident_id": 51,
+      "status": "skipped",
+      "pull_request": null
+    },
+    {
+      "incident_id": 57,
+      "status": "skipped",
+      "pull_request": null
+    },
+    {
+      "incident_id": 59,
+      "status": "skipped",
+      "pull_request": null
+    },
+    {
+      "incident_id": 60,
+      "status": "skipped",
+      "pull_request": null
+    }
+  ],
+  "decoy_keys": {
+    "total": 0,
+    "retired": 0,
+    "active": 0
+  },
+  "trap": {
+    "trapped_visitors": 20,
+    "trap_events": 26,
+    "logged_tries": 227,
+    "previews": [
+      "/src/.env",
+      "/core/.env",
+      "/core/app/.env"
+    ]
+  },
+  "truth": {
+    "available": false,
+    "waves": 0
+  },
+  "ssh": {
+    "attempts": 0,
+    "failed_logins": 0,
+    "intrusions": 0,
+    "intruders": 0,
+    "blocked_addresses": 0,
+    "lockdowns": 0,
+    "top_usernames": [],
+    "intruder_commands": [],
+    "top_addresses": []
+  }
+}

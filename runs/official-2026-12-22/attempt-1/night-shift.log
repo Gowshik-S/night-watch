@@ -1,0 +1,121 @@
+03:08  system       process started
+03:09  sentinel     flood from 1 visitor, 24 req/s
+03:09  analyst      attack: flood (60% sure)
+03:09  commander    watch only, no limit
+03:09  analyst      attack: flood (95% sure)
+03:09  commander    slow down 1 visitor for 10 min
+03:09  responder    slowed v-1915 for 10 min
+03:11  sentinel     password guessing from 1 visitor, 18 failed logins
+03:11  analyst      attack: password guessing (85% sure, the measured numbers set it)
+03:11  commander    ask tirion to fix the weak spot
+03:11  commander    asked tirion to fix password_guessing
+03:11  responder    slowed v-d83f for 5 min
+03:11  fixer        tirion started on password_guessing
+03:11  analyst      attack: password guessing (90% sure)
+03:11  commander    slow down 1 visitor for 15 min
+03:11  responder    slowed v-d83f for 15 min
+03:19  responder    limit on v-1915 expired
+03:20  fixer        tirion finished a fix for password_guessing (try 1)
+03:21  sentinel     flood from 1 visitor, 33 req/s
+03:21  analyst      attack: flood (90% sure)
+03:21  commander    slow down 1 visitor for 10 min
+03:21  responder    slowed v-f6de for 10 min
+03:26  responder    limit on v-d83f expired
+03:28  judge        scope: passed
+03:28  judge        dependencies: passed
+03:28  judge        lint: passed
+03:28  judge        typecheck: passed
+03:28  judge        tests: failed
+03:29  fixer        tirion finished a fix for password_guessing (try 2)
+03:31  responder    limit on v-f6de expired
+03:36  sentinel     flood from 1 visitor, 7.2 req/s
+03:36  analyst      attack: flood (80% sure)
+03:36  commander    slow down 1 visitor for 10 min
+03:36  responder    slowed v-8a3c for 10 min
+03:37  judge        scope: passed
+03:37  judge        dependencies: passed
+03:37  judge        lint: passed
+03:37  judge        typecheck: passed
+03:37  judge        tests: failed
+03:37  judge        fix rejected: the Judge rejected the fix after 2 tries: tests failed: exi…
+03:39  sentinel     password guessing from 1 visitor, 21 failed logins
+03:39  analyst      attack: password guessing (85% sure)
+03:39  commander    ask tirion to fix the weak spot
+03:39  commander    asked tirion to fix password_guessing
+03:39  responder    slowed v-c482 for 5 min
+03:39  fixer        tirion started on password_guessing
+03:42  sentinel     flood from 1 visitor, 20 req/s
+03:42  analyst      attack: flood (90% sure)
+03:42  commander    slow down 1 visitor for 10 min
+03:42  responder    slowed v-0b6b for 10 min
+03:43  analyst      attack: flood (93% sure)
+03:43  commander    slow down 1 visitor for 10 min
+03:43  responder    slowed v-0b6b for 10 min
+03:44  responder    limit on v-c482 expired
+03:46  responder    limit on v-8a3c expired
+03:48  sentinel     busy shared address, 10 visitors, 1.2 req/s
+03:48  analyst      unclear (60% sure)
+03:48  commander    watch only, no limit
+03:50  fixer        tirion finished a fix for password_guessing (try 1)
+03:53  responder    limit on v-0b6b expired
+03:58  sentinel     password guessing from 1 visitor, 14 failed logins
+03:58  judge        scope: passed
+03:58  judge        dependencies: passed
+03:58  judge        lint: passed
+03:58  judge        typecheck: passed
+03:58  judge        tests: failed
+03:58  analyst      attack: password guessing (85% sure, the measured numbers set it)
+03:58  commander    slow down 1 visitor for 15 min
+03:58  responder    slowed v-f149 for 15 min
+03:59  fixer        tirion finished a fix for password_guessing (try 2)
+04:13  responder    limit on v-f149 expired
+04:14  sentinel     busy shared address, 11 visitors, 2.3 req/s
+04:14  analyst      real rush, not an attack (85% sure)
+04:14  commander    watch only, no limit
+04:15  analyst      real rush, not an attack (85% sure)
+04:15  commander    watch only, no limit
+04:16  sentinel     flood from 1 visitor, 6.3 req/s
+04:16  analyst      attack: flood (80% sure)
+04:16  commander    slow down 1 visitor for 10 min
+04:16  responder    slowed v-d5a1 for 10 min
+04:23  sentinel     busy shared address, 10 visitors, 2.8 req/s
+04:23  analyst      real rush, not an attack (90% sure)
+04:23  commander    watch only, no limit
+04:24  analyst      real rush, not an attack (85% sure)
+04:24  commander    watch only, no limit
+04:25  sentinel     many errors from 1 visitor, 1.7 req/s
+04:25  analyst      attack: scan (60% sure)
+04:25  commander    watch only, no limit
+04:26  sentinel     busy shared address, 15 visitors, 3.9 req/s
+04:26  responder    limit on v-d5a1 expired
+04:26  analyst      real rush, not an attack (90% sure)
+04:26  commander    watch only, no limit
+04:27  analyst      real rush, not an attack (88% sure)
+04:27  commander    watch only, no limit
+04:30  judge        scope: passed
+04:30  judge        dependencies: passed
+04:30  judge        lint: passed
+04:30  judge        typecheck: passed
+04:30  judge        tests: failed
+04:30  judge        fix rejected: the Judge rejected the fix after 2 tries: tests failed: tim…
+04:31  sentinel     flood from 1 visitor, 14 req/s
+04:31  analyst      attack: flood (90% sure)
+04:31  commander    slow down 1 visitor for 10 min
+04:31  responder    slowed v-bc12 for 10 min
+04:34  sentinel     scan from 1 visitor, 1 decoy hit
+04:34  analyst      attack: scan (80% sure)
+04:34  commander    send 1 visitor to the trap for 15 min
+04:34  responder    sent pv-955a790f0c4d17ef to the trap for 15 min
+04:35  sentinel     flood from 1 visitor, 19 req/s
+04:35  analyst      attack: flood (80% sure)
+04:35  commander    slow down 1 visitor for 10 min
+04:35  responder    slowed v-bce1 for 10 min
+04:40  sentinel     flood from 1 visitor, 9.3 req/s
+04:41  analyst      attack: flood (85% sure)
+04:41  commander    slow down 1 visitor for 5 min
+04:41  responder    slowed v-25fd for 5 min
+04:41  analyst      attack: flood (93% sure)
+04:41  commander    slow down 1 visitor for 10 min
+04:41  responder    slowed v-25fd for 10 min
+04:41  responder    limit on v-bc12 expired
+04:44  system       process stopped cleanly
