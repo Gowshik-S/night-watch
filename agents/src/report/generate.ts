@@ -36,6 +36,8 @@ export interface GenerateOptions {
   readonly now?: () => number;
   /** Shutdown: the model call and any send stop cleanly. */
   readonly signal?: AbortSignal | undefined;
+  /** Send again through channels that already have this night (`npm run report -- --resend`). */
+  readonly resend?: boolean;
 }
 
 export interface GeneratedReport {
@@ -88,10 +90,11 @@ async function deliverAll(
   report: RenderedReport,
   now: () => number,
   signal: AbortSignal | undefined,
+  force = false,
 ): Promise<DeliveryOutcome[]> {
   const deliveries: DeliveryOutcome[] = [];
   for (const channel of channels)
-    deliveries.push(await deliverOnce(db, channel, report, now, { signal }));
+    deliveries.push(await deliverOnce(db, channel, report, now, { signal, force }));
   return deliveries;
 }
 
@@ -151,6 +154,7 @@ export async function generateMorningReport(options: GenerateOptions): Promise<G
     rendered,
     now,
     options.signal,
+    options.resend === true,
   );
   return { reportPath, summaryPath, summary, markdown, writer, deliveries };
 }

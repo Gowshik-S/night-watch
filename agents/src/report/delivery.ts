@@ -2,10 +2,11 @@ import { z } from "zod";
 import { inTransaction, type Db } from "../db/database.js";
 import { appendEvent } from "../db/events.js";
 import { DeliveryInterrupted, type DeliveryChannel, type RenderedReport } from "./channel.js";
-import { safeText } from "./privacy.js";
+import { maskEmail, safeText } from "./privacy.js";
 
 export { DeliveryInterrupted, type DeliveryChannel, type RenderedReport } from "./channel.js";
 export { DISCORD_LIMIT, DiscordChannel, discordMessage, type DiscordOptions } from "./discord.js";
+export { GraphMailChannel, type GraphMailOptions } from "./graph-mail.js";
 
 export type DeliveryStatus = "sent" | "already_sent" | "uncertain" | "failed" | "skipped";
 
@@ -66,17 +67,26 @@ function errorText(error: unknown): string {
 export interface DeliverOptions {
   /** Shutdown: the channel stops cleanly (see `DeliveryInterrupted`). */
   readonly signal?: AbortSignal | undefined;
+  /** `npm run report -- --resend`: send even when the night was already sent (or is uncertain). */
+  readonly force?: boolean | undefined;
 }
 
 type Claim =
   { readonly skip: DeliveryStatus; readonly detail: string } | { readonly resend: boolean };
 
-function claim(db: Db, channel: DeliveryChannel, report: RenderedReport, nowMs: number): Claim {
+function claim(
+  db: Db,
+  channel: DeliveryChannel,
+  report: RenderedReport,
+  nowMs: number,
+  force: boolean,
+): Claim {
   return inTransaction(db, () => {
     const existing = deliveryRow(db, report.nightId, channel.name);
-    if (existing?.status === "sent") return { skip: "already_sent", detail: existing.detail };
+    if (existing?.status === "sent" && !force)
+      return { skip: "already_sent", detail: existing.detail };
     const resend = existing?.status === "starting";
-    if (resend && ageMs(existing, nowMs) < UNCERTAIN_RETRY_MS)
+    if (resend && !force && ageMs(existing, nowMs) < UNCERTAIN_RETRY_MS)
       return {
         skip: "uncertain",
         detail: `an earlier send was interrupted; delivery uncertain, sent again (marked as a possible duplicate) after ${String(UNCERTAIN_RETRY_MS / 60_000)} min`,
@@ -92,7 +102,7 @@ function claim(db: Db, channel: DeliveryChannel, report: RenderedReport, nowMs: 
       db,
       {
         type: "report_delivery_starting",
-        data: { night_id: report.nightId, channel: channel.name, resend },
+        data: { night_id: report.nightId, channel: channel.name, resend, forced: force },
       },
       nowMs,
     );
@@ -106,7 +116,7 @@ function claim(db: Db, channel: DeliveryChannel, report: RenderedReport, nowMs: 
  * "starting" row left by a crash means delivery is uncertain (a webhook can't be asked whether it
  * arrived): it is reported as such, and sent again after `UNCERTAIN_RETRY_MS` with a note that it
  * may be a duplicate. A failed delivery is tried again on the next run; a channel that can't send
- * at all is skipped without a row.
+ * at all is skipped without a row. `force` sends again whatever the row says.
  */
 export async function deliverOnce(
   db: Db,
@@ -117,7 +127,7 @@ export async function deliverOnce(
 ): Promise<DeliveryOutcome> {
   if (channel.unavailable !== undefined)
     return { channel: channel.name, status: "skipped", detail: channel.unavailable };
-  const claimed = claim(db, channel, report, now());
+  const claimed = claim(db, channel, report, now(), options.force === true);
   if ("skip" in claimed)
     return { channel: channel.name, status: claimed.skip, detail: claimed.detail };
   let status: "sent" | "failed";
@@ -157,15 +167,15 @@ export async function deliverOnce(
 }
 
 /**
- * Email delivery is not built yet: the channel reports itself unavailable, so setting
- * `NW_REPORT_EMAIL_TO` gives a "skipped" outcome, never a failed run.
+ * Email without Microsoft Graph settings: the channel reports itself unavailable, so setting only
+ * `NW_REPORT_EMAIL_TO` gives a "skipped" outcome naming what is missing, never a failed run.
  */
-export class EmailStubChannel implements DeliveryChannel {
+export class EmailNotConfiguredChannel implements DeliveryChannel {
   readonly name = "email";
   readonly unavailable: string;
 
-  constructor(to: string) {
-    this.unavailable = `email delivery is not built yet: skipped, nothing was sent to ${to.replace(/^[^@]*/, "…")}`;
+  constructor(to: readonly string[], missing: readonly string[]) {
+    this.unavailable = `email delivery is not configured (set ${missing.join(", ")}): skipped, nothing was sent to ${to.map(maskEmail).join(", ")}`;
   }
 
   send(): Promise<string> {

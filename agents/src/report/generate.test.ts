@@ -225,7 +225,7 @@ describe("the night-end trigger", () => {
       reportChannels(
         config({
           webhookUrl: "https://discord.com/api/webhooks/1/t",
-          emailTo: "owner@example.com",
+          email: readReportConfig({ NW_REPORT_EMAIL_TO: "owner@example.com" }).email,
         }),
       ).map((c) => c.name),
     ).toEqual(["discord", "email"]);
@@ -286,6 +286,44 @@ describe("npm run report", () => {
     expect(await reportCli(["--bogus"], env, io)).toBe(2);
   });
 
+  it("delivers an earlier night once per channel, and again only with --resend", async () => {
+    const { db, path } = testDb();
+    buildFixtureNight(db);
+    db.close();
+    const out: string[] = [];
+    const io = { out: (l: string) => out.push(l), err: (l: string) => out.push(l) };
+    const env = { NW_DB_PATH: path, NW_RUNS_DIR: tempDir("nw-runs-") };
+    const channel = counting();
+    const run = (...extra: string[]) =>
+      reportCli(
+        ["--night", FIXTURE_NIGHT, "--no-model", ...extra],
+        env,
+        io,
+        () => NOW,
+        () => [channel],
+      );
+    expect(await run()).toBe(0);
+    expect(await run()).toBe(0);
+    expect(channel.sends).toBe(1);
+    expect(out.at(-1)).toContain("test: already_sent");
+    expect(await run("--resend")).toBe(0);
+    expect(channel.sends).toBe(2);
+    expect(out.at(-1)).toBe("  test: sent (ok)");
+    const failing: DeliveryChannel = {
+      name: "down",
+      send: () => Promise.reject(new Error("down")),
+    };
+    expect(
+      await reportCli(
+        ["--night", FIXTURE_NIGHT, "--no-model"],
+        env,
+        io,
+        () => NOW,
+        () => [failing],
+      ),
+    ).toBe(1);
+  });
+
   it("keeps the underscores of env var names in the rule-based fallback note", async () => {
     const { db, path } = testDb();
     buildFixtureNight(db);
@@ -305,7 +343,7 @@ describe("npm run report", () => {
     expect(markdown).not.toContain("ANTHROPICAPIKEY");
   });
 
-  it("treats the email stub as skipped, not as a failed run", async () => {
+  it("treats email without Graph settings as skipped, not as a failed run", async () => {
     const dir = tempDir("nw-cli-");
     const out: string[] = [];
     const io = { out: (l: string) => out.push(l), err: (l: string) => out.push(l) };

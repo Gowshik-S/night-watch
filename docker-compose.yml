@@ -167,6 +167,16 @@ services:
       NW_NIGHT_END: ${NW_NIGHT_END:-}
       NW_TRUTH_DIR: /var/lib/night-watch-truth
       NW_REPORT_WEBHOOK_URL: ${NW_REPORT_WEBHOOK_URL:-}
+      # Morning report by email through Microsoft Graph (see the README). Delegated sign-in keeps
+      # its token in the graph-auth volume, which only this service mounts: sign in once with
+      # `docker compose exec agents node agents/dist/report/graph-login.js`.
+      NW_REPORT_EMAIL_TO: ${NW_REPORT_EMAIL_TO:-}
+      NW_REPORT_EMAIL_FROM: ${NW_REPORT_EMAIL_FROM:-}
+      NW_GRAPH_MODE: ${NW_GRAPH_MODE:-}
+      NW_GRAPH_TENANT_ID: ${NW_GRAPH_TENANT_ID:-}
+      NW_GRAPH_CLIENT_ID: ${NW_GRAPH_CLIENT_ID:-}
+      NW_GRAPH_CLIENT_SECRET: ${NW_GRAPH_CLIENT_SECRET:-}
+      NW_GRAPH_TOKEN_FILE: /var/lib/night-watch-graph/graph-token.json
       # The SSH watch: the decoy's log (read-only) and its control API on the control network.
       NW_SSH_TRAP_LOG_DIR: /var/log/night-watch-ssh
       NW_SSH_TRAP_INTERNAL_URL: http://ssh-trap-internal:3200
@@ -178,6 +188,7 @@ services:
       - logs:/var/log/night-watch:ro
       - trap-logs:/var/log/night-watch-trap:ro
       - ssh-trap-logs:/var/log/night-watch-ssh:ro
+      - graph-auth:/var/lib/night-watch-graph
       - ${NW_TRUTH_HOST_DIR:-./runs/truth}:/var/lib/night-watch-truth:ro
     # Time to finish running workflows after SIGTERM before Docker kills the process.
     stop_grace_period: 30s
@@ -234,3 +245,5 @@ volumes:
   # The ssh-trap's host keys and blocks, and its log (the agents read the log).
   ssh-trap-data: {}
   ssh-trap-logs: {}
+  # The delegated Microsoft sign-in (a refresh token, 0600); mounted only by the agents.
+  graph-auth: {}

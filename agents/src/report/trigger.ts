@@ -6,11 +6,14 @@ import type { Logger } from "../loop.js";
 import type { ReportConfig } from "./config.js";
 import {
   DiscordChannel,
-  EmailStubChannel,
+  EmailNotConfiguredChannel,
+  GraphMailChannel,
   needsDelivery,
   type DeliveryChannel,
   type DeliveryOutcome,
+  type GraphMailOptions,
 } from "./delivery.js";
+import type { EmailConfig } from "./email-config.js";
 import { generateMorningReport, redeliverReport, reportPaths } from "./generate.js";
 import { nightEndMs, nightIdFor, nightWindow, type NightWindow } from "./night.js";
 import { lastWaveEndedMs, readTruth, TRUTH_FILE, type TruthData } from "./truth.js";
@@ -19,8 +22,15 @@ import { lastWaveEndedMs, readTruth, TRUTH_FILE, type TruthData } from "./truth.
 export function reportChannels(config: ReportConfig): DeliveryChannel[] {
   const channels: DeliveryChannel[] = [];
   if (config.webhookUrl !== undefined) channels.push(new DiscordChannel(config.webhookUrl));
-  if (config.emailTo !== undefined) channels.push(new EmailStubChannel(config.emailTo));
+  if (config.email !== undefined) channels.push(emailChannel(config.email));
   return channels;
+}
+
+/** Email through Microsoft Graph, or a channel that is skipped while Graph isn't configured. */
+export function emailChannel(email: EmailConfig, options?: GraphMailOptions): DeliveryChannel {
+  return email.missing.length === 0
+    ? new GraphMailChannel(email, options)
+    : new EmailNotConfiguredChannel(email.to, email.missing);
 }
 
 type TriggerConfig = Pick<ReportConfig, "nightEnd" | "quietMs" | "night" | "maxWaveMs">;
