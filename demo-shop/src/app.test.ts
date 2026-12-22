@@ -324,6 +324,69 @@ describe("limits on the public shop", () => {
   });
 });
 
+describe("failed-login lockout", () => {
+  const login = (app: FastifyInstance, visitor: string, payload: object) =>
+    app.inject({
+      method: "POST",
+      url: "/auth/login",
+      headers: { "x-visitor-id": visitor },
+      payload,
+    });
+
+  it("refuses a password-guessing visitor with 429 and Retry-After, but lets students in", async () => {
+    const { app, lines } = await setup();
+    const victim = creds("victim");
+    await app.inject({ method: "POST", url: "/auth/register", payload: victim });
+    const guess = (i: number) => ({
+      username: "victim",
+      password: ["guess", String(i)].join("-") + "-xx",
+    });
+    const statuses: number[] = [];
+    for (let i = 0; i < 8; i += 1)
+      statuses.push((await login(app, "v-script", guess(i))).statusCode);
+    expect(statuses.slice(0, 5)).toEqual([401, 401, 401, 401, 401]);
+    expect(statuses.slice(5)).toEqual([429, 429, 429]);
+    const refused = await login(app, "v-script", victim);
+    expect(refused.statusCode).toBe(429);
+    expect(Number(refused.headers["retry-after"])).toBeGreaterThan(0);
+    expect(refused.json()).toEqual({ error: "too_many_requests" });
+    expect(lines.at(-1)).toMatchObject({ status: 429, outcome: "limited" });
+
+    // A class of students, each from their own visitor ID, mistyping once or twice.
+    for (let s = 0; s < 6; s += 1) {
+      const student = creds(`student-${String(s)}`);
+      const visitor = `v-student-${String(s)}`;
+      expect(
+        (await app.inject({ method: "POST", url: "/auth/register", payload: student })).statusCode,
+      ).toBe(201);
+      for (let m = 0; m < s % 3; m += 1)
+        expect((await login(app, visitor, { ...student, password: "mistyped!" })).statusCode).toBe(
+          401,
+        );
+      expect((await login(app, visitor, student)).statusCode).toBe(200);
+      expect((await login(app, visitor, student)).statusCode).toBe(200);
+    }
+  }, 30_000);
+
+  it("refuses the sign-in form too, with an HTML 429 and Retry-After", async () => {
+    const { app } = await setup();
+    const form = (password: string) =>
+      app.inject({
+        method: "POST",
+        url: "/auth/login",
+        headers: { "content-type": "application/x-www-form-urlencoded", "x-visitor-id": "v-form" },
+        payload: new URLSearchParams({ username: "nobody", password }).toString(),
+      });
+    for (let i = 0; i < 5; i += 1)
+      expect((await form(`guess-number-${String(i)}`)).statusCode).toBe(401);
+    const refused = await form("guess-number-x");
+    expect(refused.statusCode).toBe(429);
+    expect(Number(refused.headers["retry-after"])).toBeGreaterThan(0);
+    expect(refused.headers["content-type"]).toMatch(/^text\/html/);
+    expect(refused.body).toContain("Too many failed sign-ins");
+  });
+});
+
 describe("self-protection", () => {
   it("answers 503 with Retry-After when every upload slot is busy", async () => {
     let finish: () => void = () => undefined;
