@@ -175,14 +175,24 @@ export interface FakePr {
 /** A fake `gh`: pull requests and checks kept in memory. `merge` is answered but recorded. */
 export class FakeGitHub {
   readonly prs: FakePr[] = [];
-  checks: { name: string; state: string; bucket: string }[] = [
+  checks: { name: string; state: string; bucket: string; link?: string }[] = [
     { name: "SonarQube quality gate", state: "SUCCESS", bucket: "pass" },
   ];
+  /** Actions jobs by ID, answered to `gh api repos/<repo>/actions/jobs/<id>`. */
+  jobs: Record<string, { steps: { name: string; number: number; conclusion: string | null }[] }> =
+    {};
   /** The commit a branch points at on the remote (what GitHub would show as the PR's head). */
   shaOf: (branch: string) => string = () => "";
 
   handle(args: readonly string[]): { exitCode: number; stdout: string; stderr: string } {
     const flag = (name: string): string => args[args.indexOf(name) + 1] ?? "";
+    if (args[0] === "api") {
+      const job = new RegExp(`^repos/${GITHUB_REPO}/actions/jobs/(\\d+)$`).exec(args[1] ?? "");
+      const found = job === null ? undefined : this.jobs[job[1] ?? ""];
+      return found === undefined
+        ? { exitCode: 1, stdout: "", stderr: `fake gh: HTTP 404 for ${args[1] ?? ""}` }
+        : { exitCode: 0, stdout: JSON.stringify(found), stderr: "" };
+    }
     if (!args.includes("--repo"))
       return { exitCode: 1, stdout: "", stderr: "fake gh: every call needs --repo" };
     if (args[0] === "pr" && args[1] === "list") {

@@ -10,7 +10,7 @@ import {
   stopLeftoverTirion,
   type FixerDeps,
 } from "./fixer.js";
-import { gateFromChecks, type GateResult } from "./github.js";
+import { CI_BEFORE_SCAN, classifyGateFailure, gateFromChecks, type GateResult } from "./github.js";
 import { FIX_SCOPE, scopeCheck } from "./judge.js";
 import {
   finishStep,
@@ -222,7 +222,8 @@ function pauseUnlessDrained(deps: FixerDeps, ms: number): Promise<unknown> {
 
 /**
  * Step 5: waits (bounded, polling) for the SonarQube check on the pull request and records the
- * quality gate. A failed gate ends the fix (`fix_failed`, stage `sonar`). A shutdown ends the wait
+ * quality gate. A failed gate ends the fix (`fix_failed`, stage `sonar`), and so does a failed CI
+ * step before the scan, recorded as such (the gate never ran). A shutdown ends the wait
  * without recording anything, so the wait resumes after restart. Never merges, whatever the result.
  */
 export async function gateStep(deps: FixerDeps, fixId: number): Promise<Fix> {
@@ -257,6 +258,7 @@ export async function gateStep(deps: FixerDeps, fixId: number): Promise<Fix> {
     if (deps.now() + config.gatePollSeconds * 1000 > deadline) break;
     await pauseUnlessDrained(deps, config.gatePollSeconds * 1000);
   }
+  if (gate.state === "failed") gate = await failedStep(deps, gate);
   const label = `${gate.state}: ${gate.detail}`;
   const nowMs = deps.now();
   const gated = inTransaction(deps.db, () => {
@@ -264,39 +266,68 @@ export async function gateStep(deps: FixerDeps, fixId: number): Promise<Fix> {
       deps.db,
       fix,
       "quality_gate",
-      gate.state === "failed" ? "failed" : "done",
-      { state: gate.state, detail: gate.detail },
+      gate.state === "failed" || gate.state === "ci failed" ? "failed" : "done",
+      { state: gate.state, detail: gate.detail, ...("step" in gate ? { step: gate.step } : {}) },
       nowMs,
     );
     appendEvent(deps.db, sonarGateEvent(fix, gate), nowMs);
     return updateFix(deps.db, fix.id, { qualityGate: label }, nowMs);
   });
   deps.log("quality gate", { incident: fix.incidentId, state: gate.state });
-  if (gate.state === "failed")
-    return endFix(
-      deps,
-      gated,
-      "failed",
-      `the SonarQube quality gate failed: ${gate.detail}`.slice(0, 1500),
-      "sonar",
-    );
-  return gated;
+  const failure = gateFailure(gate, config.sonarCheck);
+  return failure === undefined ? gated : endFix(deps, gated, "failed", failure, "sonar");
+}
+
+/**
+ * Why a gate result fails the fix, for the night-shift log, the report and the dashboard: a CI step
+ * before the scan (`CI_BEFORE_SCAN: <step>`, the gate never ran), the scan or gate itself, or a
+ * failed check whose failed step is unknown; undefined when it does not fail the fix. Pure.
+ */
+export function gateFailure(gate: GateResult, sonarCheck: string): string | undefined {
+  if (gate.state === "ci failed") return `${CI_BEFORE_SCAN}: ${gate.step}`.slice(0, 1500);
+  if (gate.state !== "failed") return undefined;
+  const what =
+    gate.step === undefined
+      ? `the "${sonarCheck}" check failed (which step is unknown)`
+      : "the SonarQube quality gate failed";
+  return `${what}: ${gate.detail}`.slice(0, 1500);
+}
+
+/**
+ * Which step failed the SonarQube check's CI job: a step before the scan makes it `ci failed`. When
+ * the steps cannot be read the check stays failed, and the detail says why.
+ */
+async function failedStep(
+  deps: FixerDeps,
+  gate: Extract<GateResult, { state: "failed" }>,
+): Promise<GateResult> {
+  try {
+    return classifyGateFailure(gate, await deps.github.jobSteps(deps.config.repoDir, gate.link));
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    return { state: "failed", detail: `${gate.detail} (could not read which step failed: ${why})` };
+  }
 }
 
 /**
  * The dashboard's `sonar_gate` event. Its statuses are passed, failed and pending; a gate that is
- * not configured on the pull request shows as pending, with `configured: false`. Pure.
+ * not configured on the pull request shows as pending, with `configured: false`. A check whose CI
+ * job failed before the scan is `failed` with `ci_failed_step` (the gate never ran). Pure.
  */
 export function sonarGateEvent(fix: Fix, gate: GateResult): NewEvent {
   const url = /https:\/\/\S+/.exec(gate.detail)?.[0];
+  let status: "passed" | "failed" | "pending" = "pending";
+  if (gate.state === "passed") status = "passed";
+  else if (gate.state === "failed" || gate.state === "ci failed") status = "failed";
   return {
     type: "sonar_gate",
     incidentId: fix.incidentId,
     data: {
       fix_id: fix.id,
-      status: gate.state === "not configured" ? "pending" : gate.state,
+      status,
       configured: gate.state !== "not configured",
       detail: gate.detail.slice(0, 500),
+      ...(gate.state === "ci failed" ? { ci_failed_step: gate.step.slice(0, 120) } : {}),
       ...(url === undefined ? {} : { url }),
     },
   };

@@ -654,7 +654,81 @@ describe("Fixer and Judge", () => {
     db.close();
   });
 
+  /** A failed "SonarQube quality gate" check whose CI job failed at `failedStep`. */
+  function failedGateJob(failedStep: string): FakeGitHub {
+    const github = new FakeGitHub();
+    const link = "https://github.com/night-watch-test/demo/actions/runs/11/job/22";
+    github.checks = [{ name: "SonarQube quality gate", state: "FAILURE", bucket: "fail", link }];
+    const names = ["Set up job", "Run npm ci", "Run npm test", "SonarQube Cloud scan"];
+    const at = names.indexOf(failedStep);
+    github.jobs["22"] = {
+      steps: names.map((name, i) => {
+        let conclusion = "skipped";
+        if (i < at) conclusion = "success";
+        else if (i === at) conclusion = "failure";
+        return { name, number: i + 1, conclusion };
+      }),
+    };
+    return github;
+  }
+
   it("ends the fix when the SonarQube quality gate fails", async () => {
+    const { db } = testDb();
+    const fixture = await gitFixture();
+    await passwordGuessingIncident(db);
+    const github = failedGateJob("SonarQube Cloud scan");
+    const h = fixerHarness(db, fixture, { github });
+    await new FixerService(h.deps).drain();
+    const [fix] = listFixes(db);
+    expect(fix?.status).toBe("failed");
+    expect(fix?.failure).toMatch(
+      /^the SonarQube quality gate failed: .*\(failed step: SonarQube Cloud scan\)$/,
+    );
+    expect(fix?.qualityGate).toMatch(/^failed: /);
+    const gate = listEvents(db, { type: "sonar_gate" })[0]?.data;
+    expect(gate).toMatchObject({ status: "failed", configured: true });
+    expect(gate).not.toHaveProperty("ci_failed_step");
+    expect(
+      h.records.filter((r) => r.command === "gh" && r.args[0] === "api").map((r) => r.args),
+    ).toEqual([["api", "repos/night-watch-test/demo/actions/jobs/22"]]);
+    expect(listEvents(db, { type: "fix_failed" }).map((e) => e.data)).toEqual([
+      expect.objectContaining({ stage: "sonar", status: "failed" }),
+    ]);
+    expect(github.prs).toHaveLength(1);
+    expectNoMerge(h.records);
+    db.close();
+  });
+
+  it("records CI checks that failed before the SonarQube scan, not a failed quality gate", async () => {
+    const { db } = testDb();
+    const fixture = await gitFixture();
+    await passwordGuessingIncident(db);
+    const h = fixerHarness(db, fixture, { github: failedGateJob("Run npm test") });
+    await new FixerService(h.deps).drain();
+    const [fix] = listFixes(db);
+    expect(fix?.status).toBe("failed");
+    expect(fix?.failure).toBe("CI checks failed before the SonarQube scan: npm test");
+    expect(fix?.qualityGate).toMatch(/^ci failed: .*\(failed step: Run npm test\)$/);
+    expect(listSteps(db, fix?.id ?? 0).find((s) => s.key === "quality_gate")).toMatchObject({
+      status: "failed",
+      detail: { state: "ci failed", step: "npm test" },
+    });
+    expect(listEvents(db, { type: "sonar_gate" })[0]?.data).toMatchObject({
+      status: "failed",
+      ci_failed_step: "npm test",
+    });
+    expect(listEvents(db, { type: "fix_failed" }).map((e) => e.data)).toEqual([
+      expect.objectContaining({
+        stage: "sonar",
+        status: "failed",
+        reason: "CI checks failed before the SonarQube scan: npm test",
+      }),
+    ]);
+    expectNoMerge(h.records);
+    db.close();
+  });
+
+  it("does not call it a failed quality gate when the failed step cannot be read", async () => {
     const { db } = testDb();
     const fixture = await gitFixture();
     await passwordGuessingIncident(db);
@@ -664,13 +738,10 @@ describe("Fixer and Judge", () => {
     await new FixerService(h.deps).drain();
     const [fix] = listFixes(db);
     expect(fix?.status).toBe("failed");
-    expect(fix?.failure).toMatch(/quality gate failed/);
+    expect(fix?.failure).toMatch(
+      /^the "SonarQube quality gate" check failed \(which step is unknown\): .*could not read which step failed: no Actions job/,
+    );
     expect(listEvents(db, { type: "sonar_gate" })[0]?.data).toMatchObject({ status: "failed" });
-    expect(listEvents(db, { type: "fix_failed" }).map((e) => e.data)).toEqual([
-      expect.objectContaining({ stage: "sonar", status: "failed" }),
-    ]);
-    expect(github.prs).toHaveLength(1);
-    expectNoMerge(h.records);
     db.close();
   });
 

@@ -217,13 +217,16 @@ repository.
 
 **What it opens:** when an attack hits one of the shop's weak spots, the Fixer runs Tirion headless
 in a git worktree `../night-watch-fixes/<db-id>-<incident>` on branch
-`fix/nw-<db-id>-incident-<incident>`. The Judge runs lint, typecheck, tests and build on a clean
+`fix/nw-<db-id>-incident-<incident>`. The Judge runs a Prettier check on the files the fix changed,
+then lint, typecheck, tests and build on a clean
 checkout of the fix (lint, typecheck and build for the whole repository; the tests only for the fix
 scope, `npx vitest run demo-shop` without coverage and with `NW_JUDGE_TEST_TIMEOUT_MS`, default
 60000, per test and hook, so they pass on a small, busy server), replays the attack (it must now be refused) and a recorded student rush (it
 must still succeed), then pushes the branch and opens one pull request per incident. It then waits
 for the pull request's `SonarQube quality gate` check (`NW_SONAR_CHECK`); a failed gate fails the
-fix. The full suite still runs in CI on the pull request, and the Judge already waits for the
+fix. When that check fails at a step before the scan (such as `npm test`), the fix is recorded as
+"CI checks failed before the SonarQube scan: <step>" instead, in the log, the report and the
+dashboard. The full suite still runs in CI on the pull request, and the Judge already waits for the
 "SonarQube quality gate" check, whose CI job runs the full `npm test` first, so a fix that breaks
 anything else still never passes. When the tests fail, the failure keeps Vitest's failed test names
 and summary. Nothing is ever merged automatically. Tirion runs are capped (`NW_FIXER_MAX_RUNS` per night,

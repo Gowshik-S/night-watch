@@ -14,7 +14,14 @@ import {
   worktreeFor,
 } from "./config.js";
 import { nodeExec, tail, type Exec } from "./exec.js";
-import { gateFromChecks } from "./github.js";
+import {
+  ciFailedStepOf,
+  classifyGateFailure,
+  gateFromChecks,
+  jobIdFromLink,
+  stepLabel,
+} from "./github.js";
+import { gateFailure, sonarGateEvent } from "./publish.js";
 import {
   checkEnv,
   checkOutput,
@@ -223,6 +230,85 @@ describe("quality gate from PR checks", () => {
     );
     expect(gateFromChecks([{ name: "build", bucket: "pending" }], sonar)).toBeUndefined();
     expect(gateFromChecks([], sonar)).toBeUndefined();
+  });
+  it("keeps a failed check's link, which names its Actions job", () => {
+    const link = "https://github.com/o/r/actions/runs/123/job/456";
+    const gate = gateFromChecks([{ name: sonar, bucket: "fail", state: "FAILURE", link }], sonar);
+    expect(gate).toEqual({ state: "failed", detail: `${sonar}: FAILURE ${link}`, link });
+    expect(jobIdFromLink(link)).toBe("456");
+    expect(jobIdFromLink(`${link}?pr=1`)).toBe("456");
+    expect(jobIdFromLink("https://github.com/o/r/actions/runs/123/jobs/7")).toBe("7");
+    expect(jobIdFromLink("https://sonarcloud.io/dashboard?id=x")).toBeUndefined();
+    expect(jobIdFromLink(undefined)).toBeUndefined();
+  });
+  it("tells a failed scan from CI failing before the scan by the first failed step", () => {
+    const failed = { state: "failed" as const, detail: `${sonar}: FAILURE` };
+    const steps = (conclusions: (string | null)[]) =>
+      ["Set up job", "Run npm ci", "Run npm test", "SonarQube Cloud scan"].map((name, i) => ({
+        name,
+        number: i + 1,
+        conclusion: conclusions[i] ?? null,
+      }));
+    expect(
+      classifyGateFailure(failed, steps(["success", "success", "failure", "skipped"])),
+    ).toEqual({
+      state: "ci failed",
+      step: "npm test",
+      detail: `${sonar}: FAILURE (failed step: Run npm test)`,
+    });
+    expect(classifyGateFailure(failed, steps(["success", "timed_out"])).state).toBe("ci failed");
+    expect(
+      classifyGateFailure(failed, steps(["success", "success", "success", "failure"])),
+    ).toEqual({
+      state: "failed",
+      step: "SonarQube Cloud scan",
+      detail: `${sonar}: FAILURE (failed step: SonarQube Cloud scan)`,
+    });
+    // Steps out of order are read by number; nothing failed means the step is unknown.
+    expect(
+      classifyGateFailure(
+        failed,
+        [...steps(["success", "failure", "success", "failure"])].reverse(),
+      ).state,
+    ).toBe("ci failed");
+    expect(
+      classifyGateFailure(failed, steps(["success", "success", "success", "cancelled"])),
+    ).toMatchObject({ state: "failed", step: "SonarQube Cloud scan" });
+    expect(classifyGateFailure(failed, [])).toEqual({
+      state: "failed",
+      detail: `${sonar}: FAILURE (no failed step was reported)`,
+    });
+  });
+  it("words each failure for the log, the report and the dashboard", () => {
+    expect(gateFailure({ state: "ci failed", detail: "d", step: "npm test" }, sonar)).toBe(
+      "CI checks failed before the SonarQube scan: npm test",
+    );
+    expect(gateFailure({ state: "failed", detail: "d", step: "SonarQube Cloud scan" }, sonar)).toBe(
+      "the SonarQube quality gate failed: d",
+    );
+    expect(gateFailure({ state: "failed", detail: "d" }, sonar)).toBe(
+      `the "${sonar}" check failed (which step is unknown): d`,
+    );
+    expect(gateFailure({ state: "passed", detail: "d" }, sonar)).toBeUndefined();
+    expect(gateFailure({ state: "not configured", detail: "d" }, sonar)).toBeUndefined();
+    expect(ciFailedStepOf("CI checks failed before the SonarQube scan: npm test")).toBe("npm test");
+    expect(ciFailedStepOf("the SonarQube quality gate failed: d")).toBeUndefined();
+    expect(ciFailedStepOf(null)).toBeUndefined();
+    expect(stepLabel("Run npm run build")).toBe("npm run build");
+    expect(stepLabel("Set up job")).toBe("Set up job");
+  });
+  it("marks CI failing before the scan on the dashboard's gate event", () => {
+    const fix = { id: 3, incidentId: 9 } as Parameters<typeof sonarGateEvent>[0];
+    expect(sonarGateEvent(fix, { state: "ci failed", detail: "d", step: "npm test" }).data).toEqual(
+      { fix_id: 3, status: "failed", configured: true, detail: "d", ci_failed_step: "npm test" },
+    );
+    expect(sonarGateEvent(fix, { state: "not configured", detail: "d" }).data).toMatchObject({
+      status: "pending",
+      configured: false,
+    });
+    expect(sonarGateEvent(fix, { state: "passed", detail: "d" }).data).not.toHaveProperty(
+      "ci_failed_step",
+    );
   });
 });
 

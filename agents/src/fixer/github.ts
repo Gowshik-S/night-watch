@@ -7,12 +7,35 @@ export interface PullRequest {
   readonly state: string;
 }
 
-/** The quality gate as recorded for the morning report. */
+/**
+ * The quality gate as recorded for the morning report. `failed` is a failed scan or gate (or a
+ * failed check whose failed step could not be read); `ci failed` is the gate's CI job failing at a
+ * step before the scan (`step`, such as `npm test`), so the gate never ran. `link` is the check's
+ * page, which names its job.
+ */
 export type GateResult =
   | { readonly state: "passed"; readonly detail: string }
-  | { readonly state: "failed"; readonly detail: string }
+  | {
+      readonly state: "failed";
+      readonly detail: string;
+      readonly link?: string;
+      /** The failed scan or gate step, once the job's steps were read. */
+      readonly step?: string;
+    }
+  | { readonly state: "ci failed"; readonly detail: string; readonly step: string }
   | { readonly state: "pending"; readonly detail: string }
   | { readonly state: "not configured"; readonly detail: string };
+
+/** How a fix that failed at a CI step before the SonarQube scan is recorded, before the step. */
+export const CI_BEFORE_SCAN = "CI checks failed before the SonarQube scan";
+
+/** The CI step named in a fix's failure written with `CI_BEFORE_SCAN`, if it is one. Pure. */
+export function ciFailedStepOf(failure: string | null | undefined): string | undefined {
+  const prefix = `${CI_BEFORE_SCAN}: `;
+  if (failure?.startsWith(prefix) !== true) return undefined;
+  const step = failure.slice(prefix.length).split("\n")[0]?.trim() ?? "";
+  return step === "" ? undefined : step;
+}
 
 const prList = z.array(
   z
@@ -78,7 +101,7 @@ export function gateFromChecks(
     const detail = `${sonar.name}: ${sonar.state ?? bucket}${sonar.link === undefined ? "" : ` ${sonar.link}`}`;
     if (bucket === "pass" || bucket === "success") return { state: "passed", detail };
     if (["fail", "failure", "error", "cancel", "cancelled", "action_required"].includes(bucket))
-      return { state: "failed", detail };
+      return { state: "failed", detail, ...(sonar.link === undefined ? {} : { link: sonar.link }) };
     if (SKIPPED.includes(bucket))
       return { state: "not configured", detail: `${detail} (the check was skipped)` };
     return undefined;
@@ -94,10 +117,61 @@ export function gateFromChecks(
     : undefined;
 }
 
+const jobView = z
+  .object({
+    steps: z
+      .array(
+        z
+          .object({
+            name: z.string(),
+            number: z.number(),
+            conclusion: z.string().nullable().optional(),
+          })
+          .loose(),
+      )
+      .default([]),
+  })
+  .loose();
+export type JobStep = z.infer<typeof jobView>["steps"][number];
+
+/** The Actions job ID in a check's link (`.../actions/runs/<run>/job/<job>`). Pure. */
+export function jobIdFromLink(link: string | undefined): string | undefined {
+  return /\/actions\/runs\/\d+\/jobs?\/(\d+)(?:[/?#]|$)/.exec(link ?? "")?.[1];
+}
+
+const STEP_FAILED = ["failure", "cancelled", "timed_out"];
+/** The gate job's steps that are the scan or the gate itself. */
+const SCAN_STEP = /sonar|scan|quality gate/i;
+
+/** A step's name as people say it: `Run npm test` is `npm test`. Pure. */
+export function stepLabel(name: string): string {
+  return name.replace(/^Run\s+/, "").trim();
+}
+
 /**
- * The GitHub CLI calls the Judge makes, every one with `--repo` (the repository of the remote Night
- * Watch pushes to, never whatever the working folder's settings say). There is deliberately no
- * merge call.
+ * What a failed SonarQube check really means, from its job's steps: the first failed step is the
+ * scan (or the gate), so the quality gate failed; or it is a step before the scan (`npm ci`, `npm
+ * test`), so CI failed and the gate never ran. Without a failed step it stays a failed check, with
+ * that said. Pure.
+ */
+export function classifyGateFailure(
+  gate: Extract<GateResult, { state: "failed" }>,
+  steps: readonly JobStep[],
+): GateResult {
+  const failed = [...steps]
+    .sort((a, b) => a.number - b.number)
+    .find((s) => STEP_FAILED.includes((s.conclusion ?? "").toLowerCase()));
+  if (failed === undefined)
+    return { state: "failed", detail: `${gate.detail} (no failed step was reported)` };
+  const detail = `${gate.detail} (failed step: ${failed.name})`;
+  if (SCAN_STEP.test(failed.name)) return { state: "failed", detail, step: stepLabel(failed.name) };
+  return { state: "ci failed", detail, step: stepLabel(failed.name) };
+}
+
+/**
+ * The GitHub CLI calls the Judge makes, every one naming the repository of the remote Night Watch
+ * pushes to (with `--repo`, or in the path for `gh api`), never whatever the working folder's
+ * settings say. There is deliberately no merge call.
  */
 export class GitHub {
   private readonly env: NodeJS.ProcessEnv;
@@ -171,5 +245,18 @@ export class GitHub {
     if (result.stdout.trim().startsWith("[")) return checkList.parse(JSON.parse(result.stdout));
     if (/no checks/i.test(result.stderr) || result.exitCode === 0) return [];
     throw new Error(`gh pr checks failed: ${tail(result.stderr, 1000)}`);
+  }
+
+  /** The steps of the Actions job a check's `link` points at. */
+  async jobSteps(cwd: string, link: string | undefined): Promise<JobStep[]> {
+    const job = jobIdFromLink(link);
+    if (job === undefined) throw new Error(`no Actions job in the check's link: ${link ?? "none"}`);
+    const result = await this.exec(
+      this.ghCommand,
+      ["api", `repos/${this.repo}/actions/jobs/${job}`],
+      { cwd, env: this.env, timeoutMs: 120_000 },
+    );
+    if (result.exitCode !== 0) throw new Error(`gh api failed: ${tail(result.stderr, 1000)}`);
+    return jobView.parse(JSON.parse(result.stdout)).steps;
   }
 }
