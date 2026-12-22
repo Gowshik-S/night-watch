@@ -13,6 +13,14 @@ export class HttpError extends Error {
   }
 }
 
+/** A 429 that tells the client when to try again (sent as `retry-after`). */
+export class TooManyRequestsError extends HttpError {
+  constructor(readonly retryAfterSeconds: number) {
+    super(429, "too_many_requests");
+    this.name = "TooManyRequestsError";
+  }
+}
+
 export interface ValidationIssue {
   readonly path: string;
   readonly message: string;
@@ -125,7 +133,9 @@ export function harden(app: FastifyInstance, pages?: HtmlPages): void {
   });
   app.setErrorHandler(async (error, request, reply) => {
     const status = statusOf(error);
-    if (status === 503) reply.header("retry-after", "1");
+    if (error instanceof TooManyRequestsError)
+      reply.header("retry-after", String(error.retryAfterSeconds));
+    else if (status === 503) reply.header("retry-after", "1");
     else if (status >= 500) request.log.error({ err: error }, "request failed");
     if (pages?.wantsHtml(request) === true)
       return reply.code(status).type(HTML).send(pages.error(request, status));
