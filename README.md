@@ -134,6 +134,105 @@ It is built only from the database's append-only `events` table, with addresses 
 secrets copied. It is append-only and crash-safe: it remembers the last event it wrote, so a
 restart never duplicates a line. It is shown at the top of the morning report and in the dashboard.
 
+## Morning report by email (Microsoft Graph)
+
+The morning report can also arrive as an HTML email, sent through Microsoft Graph with nothing but
+Node's own `fetch`. The email carries the headline, What happened, What went wrong, Server cost
+saved, Needs you, Crash and resume, Cost of the night and the first 12 rows of the timeline, with
+addresses masked as in the report. The only links are the report's own GitHub pull request links.
+It is sent at most once per night, like the Discord message: each send is recorded in
+`report_deliveries`, an interrupted one counts as uncertain and is sent again later marked as a
+possible duplicate, and the night-shift log says `morning report emailed to g…@example.com` or
+`email failed: <reason>`. The client secret and tokens are never logged, shown in an error or
+written to a report.
+
+With only `NW_REPORT_EMAIL_TO` set, email is skipped ("not configured") and nothing fails. Pick one
+of two sign-in modes.
+
+### App-only (work or school Microsoft 365, unattended, recommended)
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), open **App registrations**
+   and choose **New registration**. Name it (for example `Night Watch mailer`), pick **Accounts in
+   this organizational directory only**, leave the redirect URI empty and choose **Register**.
+2. On the app's **Overview**, copy the **Application (client) ID** into `NW_GRAPH_CLIENT_ID` and the
+   **Directory (tenant) ID** into `NW_GRAPH_TENANT_ID`.
+3. Under **API permissions**, choose **Add a permission**, **Microsoft Graph**, **Application
+   permissions**, tick **Mail.Send** and add it. Then choose **Grant admin consent for <your
+   tenant>** (an administrator must do this). The status must turn to "Granted".
+4. Under **Certificates & secrets**, choose **New client secret**, pick an expiry and copy its
+   **Value** (not the Secret ID) into `NW_GRAPH_CLIENT_SECRET`. It is shown only once; note the
+   expiry date, since sending stops when it expires.
+5. Set `NW_REPORT_EMAIL_FROM` to the mailbox that sends the report (its user principal name; a
+   shared mailbox works) and `NW_REPORT_EMAIL_TO` to one or more addresses, comma-separated.
+6. Recommended: Mail.Send as an application permission may send as **any** mailbox in the tenant.
+   Limit the app to the one sending mailbox with an Exchange Online application access policy. Put
+   the mailbox in a mail-enabled security group, then in Exchange Online PowerShell run:
+
+   ```powershell
+   New-ApplicationAccessPolicy -AppId <client id> -PolicyScopeGroupId night-watch-senders@contoso.com -AccessRight RestrictAccess -Description "Night Watch sends only as its own mailbox"
+   Test-ApplicationAccessPolicy -Identity night-watch@contoso.com -AppId <client id>
+   ```
+
+   The policy can take a while to apply. (Microsoft now also offers RBAC for Applications in
+   Exchange Online for the same purpose.)
+
+```bash
+NW_REPORT_EMAIL_TO="you@contoso.com,ops@contoso.com"
+NW_REPORT_EMAIL_FROM=night-watch@contoso.com
+NW_GRAPH_TENANT_ID=<directory (tenant) id>
+NW_GRAPH_CLIENT_ID=<application (client) id>
+NW_GRAPH_CLIENT_SECRET=<client secret value>
+```
+
+The agents get a token with the client-credentials flow (cached in memory until shortly before it
+expires) and post to `/v1.0/users/{from}/sendMail` with `saveToSentItems`, so the report also lands
+in the mailbox's Sent Items.
+
+### Delegated (personal Outlook.com, or a tenant without admin rights)
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), signed in with an account
+   that may register apps in some directory, open **App registrations**, **New registration**.
+   For Outlook.com pick **Personal Microsoft accounts only** (or **Accounts in any organizational
+   directory and personal Microsoft accounts**), leave the redirect URI empty and register.
+2. Copy the **Application (client) ID** into `NW_GRAPH_CLIENT_ID`.
+3. Under **Authentication**, set **Allow public client flows** to **Yes** and save. The device-code
+   sign-in needs it; no client secret is used.
+4. Under **API permissions**, add **Microsoft Graph**, **Delegated permissions**, **Mail.Send** and
+   **offline_access**.
+5. Set `NW_GRAPH_MODE=delegated`, `NW_GRAPH_CLIENT_ID` and `NW_REPORT_EMAIL_TO`.
+   `NW_GRAPH_TENANT_ID` defaults to `consumers` (personal accounts); for a work account use
+   `organizations` or your tenant's ID. The report is sent as the signed-in person, so
+   `NW_REPORT_EMAIL_FROM` is not used.
+6. Sign in once:
+
+   ```bash
+   npm run graph-login
+   # in Docker (the token goes to the agents-only graph-auth volume):
+   docker compose exec agents node agents/dist/report/graph-login.js
+   ```
+
+   It prints Microsoft's message: open the page it names (https://microsoft.com/devicelogin), enter
+   the code, sign in and accept. The refresh token is saved to `NW_GRAPH_TOKEN_FILE` (default
+   `~/.night-watch/graph-token.json`, mode 0600); a path inside the repository is refused.
+
+The agents then refresh an access token from it, save the rotated refresh token Microsoft sends back
+(atomically, 0600) and post to `/v1.0/me/sendMail`. If the sign-in expires or is revoked, the log
+says `email failed: ... run npm run graph-login again`.
+
+### Sending and resending
+
+Both calls have a 15-second time limit and one retry on 429 or 5xx that honours `Retry-After`. A
+401 or 403 names what to check (the Mail.Send permission, admin consent, an access policy, the
+mailbox). Errors carry only HTTP status and Microsoft's error codes, never the response body.
+
+To (re)deliver an earlier night to every configured channel:
+
+```bash
+npm run report -- --night YYYY-MM-DD            # channels that already have it are skipped
+npm run report -- --night YYYY-MM-DD --resend   # sends again, even to channels that have it
+docker compose exec agents node agents/dist/report/cli.js --night YYYY-MM-DD --resend
+```
+
 ## The SSH watch
 
 On a public cloud server, port 22 can be a decoy (`ssh-trap/`) while the real sshd is reachable only
@@ -384,7 +483,8 @@ on the same machine, run `docker compose down` first.
 - Limits live in the demo shop's memory; after a shop restart the Responder applies them again.
 - The Fixer only works on the three known weak spots, needs `tirion` and `gh` on the host, and does
   not run inside Docker.
-- Email delivery of the report is not built (only the file and Discord).
+- Email delivery needs a Microsoft Graph app registration (Microsoft 365 or Outlook.com); there is
+  no plain SMTP option.
 - The Key Keeper (key rotation, phase 10) is a stretch goal and is not built.
 
 ## Commands
@@ -395,7 +495,8 @@ on the same machine, run `docker compose down` first.
 | `npm run night`                          | Shop and trap in Docker, agents on the host with the Fixer on    |
 | `npm run server-night`                   | Like `night`, on a public server with Caddy and the SSH decoy    |
 | `npm run demo:pull-the-plug`             | The crash test: kill the agents mid-incident, then resume        |
-| `npm run report -- [--night YYYY-MM-DD]` | Writes the morning report (agents on the host)                   |
+| `npm run report -- [--night YYYY-MM-DD]` | Writes and delivers the morning report (`--resend` sends again)  |
+| `npm run graph-login`                    | One-time Microsoft sign-in for emailing the report (delegated)   |
 | `npm run night-log -- [--night <id>]`    | Rewrites the night-shift log from the events table               |
 | `npm run dashboard`                      | Runs the read-only dashboard on the host                         |
 | `npm run build`                          | Compiles every workspace to its `dist/` folder                   |
