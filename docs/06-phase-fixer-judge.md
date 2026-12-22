@@ -67,7 +67,7 @@ The shop's protections that do exist (global caps on concurrent uploads and pass
 
 ### The quality gate check
 
-The Judge expects a pull-request check named exactly **`SonarQube quality gate`** (the default of `NW_SONAR_CHECK`, matched without regard to case). It is the `sonarqube` job in `.github/workflows/ci.yml`, which runs on every push and every `pull_request` event, so the Fixer's pull requests get a result:
+The Judge expects a pull-request check named exactly **`SonarQube quality gate`** (the default of `NW_SONAR_CHECK`, matched without regard to case). It is the `sonarqube` job in `.github/workflows/ci.yml`, which runs on every push to `main` and every `pull_request` event (a fix branch is checked once, through its pull request: the free SonarQube Cloud plan analyses only `main` and pull requests), so the Fixer's pull requests get a result:
 
 - It scans with `-Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300`, so the job (and the check) fails when SonarQube Cloud's quality gate fails or is not computed within 300 seconds. On a pull request the gate is the one for the pull request's new code.
 - Without `SONAR_TOKEN` (a fork's pull request, or a repository without SonarQube Cloud) the job is skipped and the check shows as skipped. The Judge records a skipped check as "not configured", never as passed.

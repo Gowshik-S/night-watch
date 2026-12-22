@@ -324,7 +324,7 @@ on the same machine, run `docker compose down` first.
 - **Vortex checks Tirion's changes.** Tirion's SonarQube connection checks the files it changed and
   fixes what it finds, before the Judge sees the fix.
 - **CI waits for the quality gate.** The `SonarQube quality gate` job in
-  [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every push and pull request, scans
+  [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every push to `main` and every pull request, scans
   with `-Dsonar.qualitygate.wait=true` and fails when SonarQube Cloud's gate fails. The Judge reads
   that check on its own pull requests. Without `SONAR_TOKEN` the job is skipped and the Judge
   records the gate as "not configured", never as passed.
@@ -371,7 +371,7 @@ on the same machine, run `docker compose down` first.
 
 - Tirion (main tool): wrote the code, and runs headless as the Fixer agent's worker.
 - Omega (`@future-agi/*`): runs the agent team, the hand-offs and the crash-safe checkpoints.
-- SonarQube Cloud: checks every push and pull request; its quality gate must pass on `main`.
+- SonarQube Cloud: checks every push to `main` and every pull request; its quality gate must pass on `main`.
 - Claude: planning and review
 
 ## Known limits
