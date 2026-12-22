@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildShopApp, isLocalHealthCheck, logPath, payloadBytes } from "./app.js";
 import { SECURITY_HEADERS } from "./http.js";
 import { LimitStore } from "./limits.js";
+import { DEFAULT_LOGIN_WINDOW_MS, LoginGuard } from "./login-guard.js";
 import type { UnsequencedLine } from "./request-log.js";
 import { UserStore } from "./users.js";
 
@@ -25,6 +26,7 @@ async function setup(
     users?: UserStore;
     maxConcurrentUploads?: number;
     sleep?: () => Promise<unknown>;
+    loginGuard?: LoginGuard;
   } = {},
 ) {
   const lines: RequestLogLine[] = [];
@@ -38,6 +40,7 @@ async function setup(
     ...(options.maxConcurrentUploads === undefined
       ? {}
       : { maxConcurrentUploads: options.maxConcurrentUploads }),
+    ...(options.loginGuard === undefined ? {} : { loginGuard: options.loginGuard }),
     health: () => ({ status: "ok", boot_id: BOOT }),
     requestLog: {
       write: (line: UnsequencedLine) => {
@@ -321,6 +324,90 @@ describe("limits on the public shop", () => {
       await app.inject({ method: "POST", url: "/upload", headers, payload: buildFakePdf(1, 2048) });
     }
     expect(slept).toHaveLength(2);
+  });
+});
+
+describe("failed-login lockout on /auth/login", () => {
+  async function guarded() {
+    const clock = { ms: Date.now() };
+    const shop = await setup({ loginGuard: new LoginGuard({ now: () => clock.ms }) });
+    for (const name of ["alice", "carol"]) {
+      await shop.app.inject({ method: "POST", url: "/auth/register", payload: creds(name) });
+    }
+    const login = (
+      visitor: string,
+      payload: string | object,
+      headers: Record<string, string> = {},
+    ) =>
+      shop.app.inject({
+        method: "POST",
+        url: "/auth/login",
+        headers: { "x-visitor-id": visitor, ...headers },
+        payload,
+      });
+    return { ...shop, clock, login };
+  }
+  /** A wrong password, built at run time like `creds`. */
+  const wrong = (username: string) => ({
+    username,
+    password: ["wrong", "guess", username].join("-"),
+  });
+
+  it("refuses guessing with 429 and Retry-After, for the account and the visitor, until the window passes", async () => {
+    const { lines, clock, login } = await guarded();
+    for (let i = 0; i < 3; i += 1)
+      expect((await login("v-guess", wrong("alice"))).statusCode).toBe(401);
+
+    const refused = await login("v-guess", wrong("alice"));
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toEqual({ error: "too_many_requests" });
+    expect(Number(refused.headers["retry-after"])).toBe(DEFAULT_LOGIN_WINDOW_MS / 1000);
+    expect(lines.at(-1)).toMatchObject({ status: 429, outcome: "limited" });
+    // The right password doesn't get through either, so a refusal never reveals a correct guess.
+    expect((await login("v-guess", creds("alice"))).statusCode).toBe(429);
+    // The account is locked for other visitors, and the visitor for other accounts.
+    expect((await login("v-other", creds("alice"))).statusCode).toBe(429);
+    expect((await login("v-guess", creds("carol"))).statusCode).toBe(429);
+    expect((await login("v-other", creds("carol"))).statusCode).toBe(200);
+
+    clock.ms += DEFAULT_LOGIN_WINDOW_MS - 1500;
+    expect((await login("v-guess", creds("alice"))).headers["retry-after"]).toBe("2");
+    clock.ms += 1500;
+    expect((await login("v-guess", creds("alice"))).statusCode).toBe(200);
+  });
+
+  it("lets a customer who mistyped twice sign in, and never counts successful logins", async () => {
+    const { login } = await guarded();
+    for (let i = 0; i < 2; i += 1)
+      expect((await login("v-student", wrong("alice"))).statusCode).toBe(401);
+    for (let i = 0; i < 5; i += 1)
+      expect((await login("v-student", creds("alice"))).statusCode).toBe(200);
+  });
+
+  it("locks out guessing through the sign-in form too, with an HTML page", async () => {
+    const { login } = await guarded();
+    const formHeaders = { "content-type": "application/x-www-form-urlencoded" };
+    const guess = () =>
+      login("v-form", new URLSearchParams(wrong("alice")).toString(), formHeaders);
+    for (let i = 0; i < 3; i += 1) expect((await guess()).statusCode).toBe(401);
+    const refused = await guess();
+    expect(refused.statusCode).toBe(429);
+    expect(refused.headers["content-type"]).toMatch(/^text\/html/);
+    expect(Number(refused.headers["retry-after"])).toBeGreaterThan(0);
+  });
+
+  it("guards logins with a default lockout when none is given", async () => {
+    const { app } = await setup();
+    const guess = () =>
+      app.inject({
+        method: "POST",
+        url: "/auth/login",
+        headers: { "x-visitor-id": "v-script" },
+        payload: wrong("nobody"),
+      });
+    const statuses: number[] = [];
+    for (let i = 0; i < 5; i += 1) statuses.push((await guess()).statusCode);
+    expect(statuses).toEqual([401, 401, 401, 429, 429]);
   });
 });
 

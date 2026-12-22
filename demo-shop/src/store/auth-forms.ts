@@ -10,7 +10,7 @@ const INVALID_FORM =
  * The submitted username when it is safe to show back (it matches the username rules), else "".
  * The password is never shown back or logged.
  */
-function shownUsername(body: unknown): string {
+export function shownUsername(body: unknown): string {
   if (typeof body !== "object" || body === null || !("username" in body)) return "";
   const parsed = credentialsSchema.shape.username.safeParse(body.username);
   return parsed.success ? parsed.data : "";
@@ -25,7 +25,7 @@ function credentialsFrom(body: unknown): Credentials | undefined {
 export async function loginForm(
   request: FastifyRequest,
   reply: FastifyReply,
-  users: UserStore,
+  users: Pick<UserStore, "verify">,
 ): Promise<FastifyReply> {
   const credentials = credentialsFrom(request.body);
   const username = shownUsername(request.body);
