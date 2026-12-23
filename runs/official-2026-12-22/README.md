@@ -48,4 +48,6 @@ Exact entries: [run-starts-and-stops.txt](run-starts-and-stops.txt).
 - `night-shift.log`: one line per meaningful moment.
 - `night-watch.log`: the agents' detailed run log.
 - `morning-report.md`, `summary.json`: the Reporter's output.
+- `morning-report.html` is a printable page made after the run by `npm run report-page` from
+  `summary.json` and `report-notes.json`, the notes a person added.
 - `attempt-1/`: logs of the stopped first attempt.

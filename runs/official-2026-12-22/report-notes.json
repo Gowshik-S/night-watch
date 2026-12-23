@@ -1,0 +1,7 @@
+{
+  "watched": "Untouched window: 04:49 to 10:49 IST (57 of the 63 incidents). The totals cover the full run, about 6 h 45 min.",
+  "drills": "59 of the 63 incidents were our own planned drills on a public test server.",
+  "corrections": [
+    "The report says the SonarQube quality gate failed for incidents 7, 11 and 16. In fact CI failed before the SonarQube scan ran, so the gate never gave a result."
+  ]
+}

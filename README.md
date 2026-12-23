@@ -516,6 +516,7 @@ was a replay: nothing was blocked on QuillPrint.
 | `npm run server-night`                   | Like `night`, on a public server with Caddy and the SSH decoy    |
 | `npm run demo:pull-the-plug`             | The crash test: kill the agents mid-incident, then resume        |
 | `npm run report -- [--night YYYY-MM-DD]` | Writes and delivers the morning report (`--resend` sends again)  |
+| `npm run report-page -- <in> <out>`      | A printable HTML page from `summary.json`, optional notes last   |
 | `npm run graph-login`                    | One-time Microsoft sign-in for emailing the report (delegated)   |
 | `npm run night-log -- [--night <id>]`    | Rewrites the night-shift log from the events table               |
 | `npm run dashboard`                      | Runs the read-only dashboard on the host                         |
