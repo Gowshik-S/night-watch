@@ -22,7 +22,7 @@ flowchart LR
   C -- one action from a fixed list --> R[Responder<br/>plain code]
   R -- slow down or trap, always with an expiry --> shop
   C -- request_fix --> F[Fixer<br/>runs Tirion headless]
-  F -- fix and a test, checked by Vortex --> J[Judge<br/>plain code]
+  F -- fix and a test --> J[Judge<br/>plain code]
   J -- tests, attack replay, rush replay --> PR[Pull request<br/>never merged by Night Watch]
   PR --> Q[SonarQube quality gate<br/>CI check]
   Q -- passed or failed --> J
@@ -33,7 +33,7 @@ flowchart LR
 Omega agents hand every code change to Tirion, and nothing merges until SonarQube passes it: the
 Fixer gives the weak spot and the evidence to Tirion, the Judge only opens a pull request when the
 tests and both replays pass, and the fix only counts once the `SonarQube quality gate` check on
-that pull request has passed. A person merges.
+that pull request has passed. A GitHub rule on `main` requires that check too. A person merges.
 
 | Agent     | Uses AI?                | Job                                                                        |
 | --------- | ----------------------- | -------------------------------------------------------------------------- |
@@ -310,7 +310,8 @@ NW_ENV_FILE=/path/outside/the/repo/night.env npm run night
 ```
 
 **What it needs:** `tirion` on your `PATH` and signed in, with Vortex set up (the `TIRION_VORTEX_*`
-variables; when `tirion vortex status` fails, fixes are skipped and recorded), `gh` signed in with
+variables; when `tirion vortex status` fails, fixes are skipped and recorded, unless
+`NW_FIXER_REQUIRE_VORTEX=false`, as in our runs), `gh` signed in with
 rights to push branches and open pull requests, and a git remote (`NW_GIT_REMOTE`, default
 `origin`). It starts the demo shop and the trap in Docker and runs the agents on the host with the
 Fixer on. Tirion can read and write anything your user can, so keep the env file outside the
@@ -422,14 +423,18 @@ on the same machine, run `docker compose down` first.
 - **The Fixer runs Tirion headless** (`tirion --prompt ... --format result-json
 --prompt-permission-mode fail-on-ask --timeout ...`) through Omega's command subagent runner, so
   an unattended run never waits for a person.
-- **Vortex checks Tirion's changes.** Tirion's SonarQube connection checks the files it changed and
-  fixes what it finds, before the Judge sees the fix.
+- **Vortex is supported, but was off in our runs.** Vortex is Tirion's own SonarQube connection. It was
+  not available on our free SonarQube Cloud plan, so the fixes in this repository were checked by the
+  quality gate in CI instead.
 - **CI waits for the quality gate.** The `SonarQube quality gate` job in
   [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every push to `main` and every pull request, scans
   with `-Dsonar.qualitygate.wait=true` and fails when SonarQube Cloud's gate fails. The Judge reads
   that check on its own pull requests. Without `SONAR_TOKEN` the job is skipped and the Judge
   records the gate as "not configured", never as passed.
-- Commits where SonarQube issues were found and fixed: _links to be added_.
+- **GitHub enforces it.** Since 23 December 2026, a rule on `main` refuses any change until the
+  `SonarQube quality gate` and the build and test checks have passed.
+- Commits where SonarQube issues were found and fixed: [reliability](https://github.com/Gowshik-S/night-watch/commit/28aa87d),
+  [slow regular expressions](https://github.com/Gowshik-S/night-watch/commit/ed9e9c7) and [security](https://github.com/Gowshik-S/night-watch/commit/7f0f4a3).
 
 ## Safety rules
 
@@ -453,10 +458,10 @@ on the same machine, run `docker compose down` first.
 
 ## Results
 
-**Six unattended hours on a public server** (22 Dec 2026, 04:49 to 10:49 IST,
+**Over six unattended hours on a public server** (22 Dec 2026, untouched from 04:49 to 10:49 IST,
 [run record](runs/official-2026-12-22/README.md),
-[morning report](runs/official-2026-12-22/morning-report.png)): 63 incidents, 56 limits applied with 0 failures, all
-4 simulated student rushes let through, 0 crashes. 59 of the 63 incidents were our own planned drills; 16
+[morning report](runs/official-2026-12-22/morning-report.png)). The full run of about 6 h 45 min had 63 incidents (57 of them in the
+untouched six hours), 56 limits applied with 0 failures, all 4 simulated student rushes let through, 0 crashes. 59 of the 63 incidents were our own planned drills; 16
 real visitors also reached the site. Tirion opened 3 pull requests; CI stopped all three, and nothing merged.
 
 **The full fix path** ([pull request #4](https://github.com/Gowshik-S/night-watch/pull/4), after the run):
