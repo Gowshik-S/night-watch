@@ -4,7 +4,7 @@ A team of AI agents, built on Omega, that guards a website overnight. It tells a
 rushes, slows attackers down or traps them, has Tirion fix the weak spot they hit, and writes an
 honest morning report. Built for the WeMakeDevs **Night Shift** hackathon.
 
-**[Watch the demo video](https://youtu.be/XZuc2rYev8I)** (2 min 36 s)
+**[Watch the demo video](https://youtu.be/Cu7S6fLfARk)** (2 min 55 s)
 
 **The problem.** When traffic suddenly jumps, it is either an attack (bots flooding pages,
 guessing passwords, scanning for secret files) or a real rush (a whole class uploading assignments
