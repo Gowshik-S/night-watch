@@ -460,7 +460,7 @@ real visitors also reached the site. Tirion opened 3 pull requests; CI stopped a
 Tirion's fix passed all 9 Judge checks and the SonarQube quality gate, and waits for a person to merge it.
 
 **Three days of real production traffic, replayed** ([method and totals](runs/quillprint-replay-2026-12-22/README.md)):
-the detection rules read 23,958 requests from the log of QuillPrint, the author's own startup. They flagged 60
+the detection rules read 23,958 requests from the log of [QuillPrint](https://quillprint.in), the author's own startup. They flagged 60
 scanners looking for secret files or admin pages, 37 of them between 10 PM and 6 AM, and raised 1 false alarm. This
 was a replay: nothing was blocked on QuillPrint.
 
