@@ -465,7 +465,8 @@ untouched six hours), 56 limits applied with 0 failures, all 4 simulated student
 real visitors also reached the site. Tirion opened 3 pull requests; CI stopped all three, and nothing merged.
 
 **The full fix path** ([pull request #4](https://github.com/Gowshik-S/night-watch/pull/4), after the run):
-Tirion's fix passed all 9 Judge checks and the SonarQube quality gate, and waits for a person to merge it.
+Tirion's fix passed all 9 Judge checks and the SonarQube quality gate, and was merged on 23 December on the author's
+go-ahead. The demo shop now locks a login for up to a minute after 5 wrong passwords.
 
 **Three days of real production traffic, replayed** ([method and totals](runs/quillprint-replay-2026-12-22/README.md)):
 the detection rules read 23,958 requests from the log of [QuillPrint](https://quillprint.in), the author's own startup. They flagged 60
@@ -480,9 +481,9 @@ was a replay: nothing was blocked on QuillPrint.
   There the SSH decoy also sees real internet bots; the morning report masks their addresses.
 - **The data is fake.** All addresses come from the documentation ranges (192.0.2.0/24,
   198.51.100.0/24, 203.0.113.0/24) and the shop's data is generated in memory.
-- **The demo shop's weak spots are intentional**: no failed-login lockout, no per-visitor limit on
-  sign-ups and no per-visitor upload quota. They are real gaps in how the shop was first written,
-  left in on purpose so the Fixer has something honest to fix. See
+- **The demo shop's weak spots are intentional**: no per-visitor limit on sign-ups and no per-visitor
+  upload quota. A third, no failed-login lockout, was fixed by Tirion in pull request #4. They are real
+  gaps in how the shop was first written, left in on purpose so the Fixer has something honest to fix. See
   [the list of weak spots](docs/06-phase-fixer-judge.md#known-weak-spots-in-the-demo-shop-intentional-for-the-fixer).
 - **Not tested live by the test suite:** Discord delivery and the Fixer's push and pull request
   are tested against stand-ins, not the real services. The quality gate result on a real pull
@@ -507,7 +508,8 @@ was a replay: nothing was blocked on QuillPrint.
   the traffic script can act as many visitors. A real app must use the real connection address, as
   public mode does (see [Running on a public server](#running-on-a-public-server)).
 - Limits live in the demo shop's memory; after a shop restart the Responder applies them again.
-- The Fixer only works on the three known weak spots, needs `tirion` and `gh` on the host, and does
+- The Fixer only works on the three known weak spots and does not know yet that the login one is fixed, so a
+  password attack can still ask Tirion for that fix. It also needs `tirion` and `gh` on the host, and does
   not run inside Docker.
 - Email delivery needs a Microsoft Graph app registration (Microsoft 365 or Outlook.com); there is
   no plain SMTP option.

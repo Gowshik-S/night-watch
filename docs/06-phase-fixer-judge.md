@@ -42,7 +42,7 @@ These are real gaps in the demo shop as it was first written. They are left in o
 
 | Weak spot | Where | What an attack shows | Commander signal |
 |---|---|---|---|
-| No failed-login lockout | `POST /auth/login` (`demo-shop/src/routes.ts`, `users.ts`) | Every guess gets a 401 for as long as the caller keeps trying: no per-account or per-visitor limit on failed logins | `password_guessing` |
+| No failed-login lockout (fixed by Tirion in [pull request #4](https://github.com/Gowshik-S/night-watch/pull/4), merged 23 December) | `POST /auth/login` (`demo-shop/src/routes.ts`, `users.ts`) | Every guess gets a 401 for as long as the caller keeps trying: no per-account or per-visitor limit on failed logins | `password_guessing` |
 | No per-visitor limit on sign-ups | `POST /auth/register` (`demo-shop/src/routes.ts`) | One visitor can create accounts without limit (the store only drops the oldest when full) | `unlimited_endpoint_flood` on `/auth/register` |
 | No per-visitor upload quota | `POST /upload` (`demo-shop/src/routes.ts`, `config.ts`) | Files right up to the size limit are accepted as often as a visitor sends them; only a global concurrency cap exists | `unlimited_endpoint_flood` on `/upload` |
 
