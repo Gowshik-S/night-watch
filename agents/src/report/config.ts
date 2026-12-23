@@ -1,5 +1,6 @@
 import { readNightRules, type NightRules } from "@night-watch/shared";
 import { z } from "zod";
+import { readEmailConfig, type EmailConfig } from "./email-config.js";
 import { DEFAULT_MAX_WAVE_MS } from "./truth.js";
 import { discordWebhookProblem } from "./webhook.js";
 
@@ -15,7 +16,6 @@ const schema = z.object({
       message: "must be a Discord webhook: https://discord.com/api/webhooks/...",
     })
     .optional(),
-  NW_REPORT_EMAIL_TO: z.email().optional(),
   NW_REPORT_MODEL_CALLS: intFrom(2, 0, 10),
   NW_NIGHT_END: z
     .string()
@@ -32,7 +32,8 @@ export interface ReportConfig {
   readonly truthDir: string | undefined;
   /** Discord webhook (a secret: never logged or written to a report). */
   readonly webhookUrl: string | undefined;
-  readonly emailTo: string | undefined;
+  /** Email through Microsoft Graph (`NW_REPORT_EMAIL_TO` and `NW_GRAPH_*`), or undefined. */
+  readonly email: EmailConfig | undefined;
   readonly maxModelCalls: number;
   /** Time zone and cutoff of a night (`NW_TIMEZONE`, `NW_NIGHT_CUTOFF`). */
   readonly night: NightRules;
@@ -61,7 +62,7 @@ export function readReportConfig(env: NodeJS.ProcessEnv): ReportConfig {
     runsDir: parsed.NW_RUNS_DIR,
     truthDir: parsed.NW_TRUTH_DIR,
     webhookUrl: parsed.NW_REPORT_WEBHOOK_URL,
-    emailTo: parsed.NW_REPORT_EMAIL_TO,
+    email: readEmailConfig(present),
     maxModelCalls: parsed.NW_REPORT_MODEL_CALLS,
     night,
     nightEnd: parsed.NW_NIGHT_END,

@@ -1,7 +1,10 @@
 name: CI
 
+# Pushes are checked only on main; every other branch is checked once, through its pull request
+# (the free SonarQube Cloud plan analyses only main and pull requests).
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:

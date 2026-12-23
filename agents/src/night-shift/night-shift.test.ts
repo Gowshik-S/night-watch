@@ -255,6 +255,22 @@ describe("night-shift line format", () => {
     expect(lines(event("report_delivered", { ok: false, channel: "discord" }))).toEqual([
       "02:14  report       morning report not sent (discord)",
     ]);
+    const email = (ok: boolean, detail?: string) =>
+      lines(
+        event("report_delivered", {
+          ok,
+          channel: "email",
+          ...(detail === undefined ? {} : { detail }),
+        }),
+      );
+    expect(email(true, "emailed to g…@example.com")).toEqual([
+      "02:14  report       morning report emailed to g…@example.com",
+    ]);
+    expect(email(true, "ok")).toEqual(["02:14  report       morning report emailed"]);
+    expect(email(false, "Graph refused the send (HTTP 403)")).toEqual([
+      "02:14  report       email failed: Graph refused the send (HTTP 403)",
+    ]);
+    expect(email(false)).toEqual(["02:14  report       email failed: no reason given"]);
     for (const type of ["model_call", "fix_step_done", "windows_pruned", "made_up_kind"])
       expect(lines(event(type, {}))).toEqual([]);
   });

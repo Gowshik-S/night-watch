@@ -17,7 +17,7 @@ import {
   DISCORD_LIMIT,
   DiscordChannel,
   discordMessage,
-  EmailStubChannel,
+  EmailNotConfiguredChannel,
   FAILED_RETRY_MS,
   MAX_ATTEMPTS,
   needsDelivery,
@@ -351,15 +351,33 @@ describe("deliverOnce", () => {
     expect(needsDelivery(db, FIXTURE_NIGHT, failing, T0 + 10 * FAILED_RETRY_MS)).toBe(false);
   });
 
-  it("skips the email stub: not built, so not a failure", async () => {
+  it("skips email while Graph isn't configured: not a failure", async () => {
     const { db, report: r } = report();
-    const email = new EmailStubChannel("owner@example.com");
+    const email = new EmailNotConfiguredChannel(["owner@example.com"], ["NW_GRAPH_CLIENT_ID"]);
     const outcome = await deliverOnce(db, email, r, () => T0);
     expect(outcome.status).toBe("skipped");
-    expect(outcome.detail).toContain("not built");
+    expect(outcome.detail).toContain("not configured (set NW_GRAPH_CLIENT_ID)");
+    expect(outcome.detail).toContain("o…@example.com");
     expect(outcome.detail).not.toContain("owner@");
     expect(deliveryRow(db, FIXTURE_NIGHT, "email")).toBeUndefined();
     expect(needsDelivery(db, FIXTURE_NIGHT, email, T0)).toBe(false);
-    await expect(email.send()).rejects.toThrow(/not built/);
+    await expect(email.send()).rejects.toThrow(/not configured/);
+  });
+
+  it("sends again with force (--resend), even after a send or an uncertain one", async () => {
+    const { db, report: r } = report();
+    const channel = counting();
+    expect((await deliverOnce(db, channel, r, () => T0)).status).toBe("sent");
+    expect((await deliverOnce(db, channel, r, () => T0)).status).toBe("already_sent");
+    expect((await deliverOnce(db, channel, r, () => T0, { force: true })).status).toBe("sent");
+    expect(channel.sends).toBe(2);
+    expect(deliveryRow(db, FIXTURE_NIGHT, "test")?.attempts).toBe(2);
+    db.prepare("UPDATE report_deliveries SET status = 'starting' WHERE channel = 'test'").run();
+    expect((await deliverOnce(db, channel, r, () => T0)).status).toBe("uncertain");
+    expect((await deliverOnce(db, channel, r, () => T0, { force: true })).status).toBe("sent");
+    expect(listEvents(db, { type: "report_delivery_starting" }).at(-1)?.data).toMatchObject({
+      resend: true,
+      forced: true,
+    });
   });
 });

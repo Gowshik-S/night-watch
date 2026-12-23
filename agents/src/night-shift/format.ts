@@ -353,6 +353,15 @@ function prOpened(e: ShiftEvent): Moment[] {
 
 function reportDelivered(e: ShiftEvent): Moment {
   const channel = plainText(str(e.data, "channel") ?? "channel", 20);
+  if (channel === "email") {
+    const detail = plainText(str(e.data, "detail") ?? "", 160);
+    if (e.data.ok === true)
+      return [
+        "report",
+        detail.startsWith("emailed to ") ? `morning report ${detail}` : "morning report emailed",
+      ];
+    return ["report", `email failed: ${detail === "" ? "no reason given" : detail}`];
+  }
   return [
     "report",
     e.data.ok === true

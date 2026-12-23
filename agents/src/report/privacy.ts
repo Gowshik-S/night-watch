@@ -146,6 +146,13 @@ export function safeText(text: string, max = 200): string {
   return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
 }
 
+/** An email address as reports and logs show it: the first letter and the domain (`g…@example.com`). */
+export function maskEmail(address: string): string {
+  const at = address.lastIndexOf("@");
+  if (at < 1) return "…";
+  return `${address.slice(0, 1)}…${address.slice(at)}`;
+}
+
 /** Webhook URLs carry a token: only ever show the host. */
 export function redactUrl(url: string): string {
   try {

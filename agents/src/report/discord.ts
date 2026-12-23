@@ -60,7 +60,7 @@ export function retryAfterMs(response: Response): number | undefined {
 }
 
 /** Waits `ms`; resolves false at once if `signal` aborts. */
-function pause(ms: number, signal: AbortSignal | undefined): Promise<boolean> {
+export function pause(ms: number, signal: AbortSignal | undefined): Promise<boolean> {
   return new Promise((resolve) => {
     if (signal?.aborted === true) {
       resolve(false);

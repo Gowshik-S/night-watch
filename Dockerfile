@@ -37,10 +37,10 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 FROM base AS runtime
 ENV NODE_ENV=production
 RUN mkdir -p /var/lib/night-watch /var/log/night-watch /var/log/night-watch-trap \
-    /var/lib/night-watch-ssh /var/log/night-watch-ssh \
+    /var/lib/night-watch-ssh /var/log/night-watch-ssh /var/lib/night-watch-graph \
   && chown node:node /var/lib/night-watch /var/log/night-watch /var/log/night-watch-trap \
-    /var/lib/night-watch-ssh /var/log/night-watch-ssh \
-  && chmod 700 /var/lib/night-watch-ssh
+    /var/lib/night-watch-ssh /var/log/night-watch-ssh /var/lib/night-watch-graph \
+  && chmod 700 /var/lib/night-watch-ssh /var/lib/night-watch-graph
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./
 COPY --from=build /app/shared/package.json shared/
