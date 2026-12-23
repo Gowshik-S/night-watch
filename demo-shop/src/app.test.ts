@@ -87,6 +87,68 @@ describe("public routes", () => {
     expect(wrong.json()).toEqual({ error: "invalid_credentials" });
   });
 
+  it("refuses password guessing with 429 and retry-after, per account and per visitor", async () => {
+    const { app, lines } = await setup();
+    const alice = creds("alice");
+    await app.inject({ method: "POST", url: "/auth/register", payload: alice });
+    const login = (payload: object, visitor: string) =>
+      app.inject({
+        method: "POST",
+        url: "/auth/login",
+        payload,
+        headers: { "x-visitor-id": visitor },
+      });
+    const guess = { username: "alice", password: creds("guess").password };
+    for (let i = 0; i < 5; i += 1) expect((await login(guess, "v-attacker")).statusCode).toBe(401);
+    const refused = await login(guess, "v-attacker");
+    expect(refused.statusCode).toBe(429);
+    expect(Number(refused.headers["retry-after"])).toBeGreaterThan(0);
+    expect(refused.json()).toEqual({ error: "too_many_requests" });
+    expect(lines.at(-1)).toMatchObject({ status: 429, outcome: "limited" });
+    // The account is locked for everyone until the window passes, even with the right password.
+    expect((await login(alice, "v-alice")).statusCode).toBe(429);
+    // And the visitor is locked for every account.
+    expect((await login(creds("bob"), "v-attacker")).statusCode).toBe(429);
+    expect((await login(creds("carol"), "v-other")).statusCode).toBe(401);
+  });
+
+  it("refuses guessing through the sign-in form with an HTML 429", async () => {
+    const { app } = await setup();
+    const form = (password: string) =>
+      app.inject({
+        method: "POST",
+        url: "/auth/login",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          accept: "text/html",
+          "x-visitor-id": "v-form",
+        },
+        payload: new URLSearchParams({ username: "dave", password }).toString(),
+      });
+    for (let i = 0; i < 5; i += 1)
+      expect((await form(`guess-${String(i)}-xxxx`)).statusCode).toBe(401);
+    const refused = await form("guess-last-xxxx");
+    expect(refused.statusCode).toBe(429);
+    expect(Number(refused.headers["retry-after"])).toBeGreaterThan(0);
+    expect(refused.headers["content-type"]).toMatch(/^text\/html/);
+  });
+
+  it("lets a customer who mistyped a couple of times log in, and never counts successes", async () => {
+    const { app } = await setup();
+    const erin = creds("erin");
+    const headers = { "x-visitor-id": "v-erin" };
+    await app.inject({ method: "POST", url: "/auth/register", payload: erin, headers });
+    const wrong = { username: "erin", password: creds("typo").password };
+    for (let i = 0; i < 2; i += 1) {
+      const res = await app.inject({ method: "POST", url: "/auth/login", payload: wrong, headers });
+      expect(res.statusCode).toBe(401);
+    }
+    for (let i = 0; i < 10; i += 1) {
+      const res = await app.inject({ method: "POST", url: "/auth/login", payload: erin, headers });
+      expect(res.statusCode).toBe(200);
+    }
+  });
+
   it("rejects invalid bodies with details and no echo of the input", async () => {
     const { app } = await setup();
     const res = await app.inject({
