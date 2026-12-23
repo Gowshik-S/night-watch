@@ -1,5 +1,7 @@
 # Official unattended run: 22 Dec 2026
 
+**[See the designed morning report](morning-report.png)** (a picture of `morning-report.html`, made after the run from its saved data)
+
 Night Watch ran on a live server on the open internet (AWS Lightsail `web-prod-01`, Mumbai) guarding
 https://shop.gowshik.in, a test copy of QuillPrint with fake products, plus a decoy SSH server on
 port 22. Nobody touched the agents, the server or the traffic during the window below.

@@ -454,7 +454,8 @@ on the same machine, run `docker compose down` first.
 ## Results
 
 **Six unattended hours on a public server** (22 Dec 2026, 04:49 to 10:49 IST,
-[run record](runs/official-2026-12-22/README.md)): 63 incidents, 56 limits applied with 0 failures, all
+[run record](runs/official-2026-12-22/README.md),
+[morning report](runs/official-2026-12-22/morning-report.png)): 63 incidents, 56 limits applied with 0 failures, all
 4 simulated student rushes let through, 0 crashes. 59 of the 63 incidents were our own planned drills; 16
 real visitors also reached the site. Tirion opened 3 pull requests; CI stopped all three, and nothing merged.
 
