@@ -489,6 +489,7 @@ was a replay: nothing was blocked on QuillPrint.
 - Claude (Claude Code): planning, prompts for Tirion, reviews and test runs, setting up and deploying the
   server, running the drills, the run notes, the QuillPrint log replay and editing the video. The Analyst,
   Commander and Reporter also run on a Claude model (Sonnet), and Tirion used Claude models (Opus).
+- ElevenLabs: the demo video's voiceover, using a clone of the author's own voice.
 
 ## Known limits
 
