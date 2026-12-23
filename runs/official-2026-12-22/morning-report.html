@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>Morning report, 21 to 22 December 2026 | Night Watch</title>
+<style>
+:root{--night:#1A1026;--plum:#3A2550;--paper:#FBF6EC;--ink:#241A30;--soft:#5A4D66;--line:#DDD0BC;--amber:#FFB547;--red:#B3261E;--green:#8FD6A8}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:#EDE4D3;color:var(--ink);font:400 19px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sheet{max-width:1200px;margin:0 auto;background:var(--paper)}
+h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}
+ul{list-style:none}
+header{background:var(--night);color:var(--paper);padding:48px 64px 40px}
+.brand{display:flex;justify-content:space-between;gap:8px 24px;flex-wrap:wrap;color:var(--amber);font-weight:600}
+.brand span:last-child{color:#D9CDE4;font-weight:400}
+h1{font-size:76px;line-height:1.02;letter-spacing:-.03em;font-weight:750;margin:36px 0 10px}
+.date{font-size:24px;color:#D9CDE4}
+.verdict{font-size:32px;line-height:1.3;font-weight:600;text-wrap:balance;margin-top:32px;padding-left:20px;border-left:6px solid var(--amber)}
+.dawn{height:72px;background:linear-gradient(180deg,var(--night) 0%,#4B3058 35%,#C99A7B 72%,var(--paper) 100%)}
+main{padding:16px 64px 24px}
+section,.notes{margin-top:64px}
+h2{font-size:38px;line-height:1.15;letter-spacing:-.02em;font-weight:700;margin-bottom:12px}
+h3{font-size:22px;line-height:1.3;font-weight:650;margin-bottom:6px}
+.lead{color:var(--soft);max-width:44em;margin-bottom:24px}
+.numbers{display:grid;grid-template-columns:repeat(4,1fr);margin-top:0}
+.numbers div{display:flex;flex-direction:column;padding:4px 20px 4px 24px;border-left:2px solid var(--line)}
+.numbers div:first-child{border-left:0;padding-left:0}
+.numbers dt{order:2;font-weight:650;line-height:1.3;margin-top:8px}
+.numbers .big{order:1;font-size:80px;line-height:1;font-weight:750;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.numbers .big small{font-size:32px;letter-spacing:-.01em;font-weight:600}
+.numbers .sub{order:3;color:var(--soft);font-size:17px}
+.bad{color:var(--red)}
+.strip{background:var(--night);color:var(--paper);border-radius:14px;padding:28px 32px 24px}
+.scroll{overflow-x:auto}
+.scroll:focus-visible{outline:3px solid var(--amber);outline-offset:6px}
+.scroll svg{display:block;width:100%;min-width:760px;height:auto}
+svg text{fill:var(--paper);font-family:inherit}
+.row{font-size:18px;font-weight:600}
+.hour{font-size:16px;text-anchor:middle;font-variant-numeric:tabular-nums}
+.tick{stroke:var(--plum);stroke-width:1.5}
+.midnight{stroke:#A892BC;stroke-dasharray:4 4}
+.track{stroke:var(--plum);stroke-width:1.5}
+.mark{--c:var(--paper);fill:var(--c);stroke:var(--night);stroke-width:1.5}
+.mark.flood{--c:var(--amber)}
+.mark.scan{--c:#C6A6F2}
+.mark.password{--c:#F4DDBB}
+.mark.ssh{--c:#8EC5F0}
+.mark.rush{--c:var(--green)}
+.mark.watched{fill:var(--night);stroke:var(--c);stroke-width:3}
+.legend{display:flex;flex-wrap:wrap;gap:6px 28px;margin-top:20px;padding-top:18px;border-top:1.5px solid var(--plum);font-size:17px}
+.legend li{display:flex;align-items:center;gap:8px}
+.legend svg{width:24px;height:24px;flex:none}
+.wrong h2{font-size:54px;color:var(--red)}
+.reasons>li{display:grid;grid-template-columns:104px 1fr;gap:4px 24px;padding:20px 0;border-top:2px solid var(--line);break-inside:avoid}
+.reasons .count{font-size:56px;line-height:1;font-weight:750;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.reasons .text{font-size:23px;line-height:1.4;max-width:38em;overflow-wrap:anywhere}
+.reasons .minor .text{font-size:19px}
+.reasons .minor .count{font-size:36px;color:var(--soft)}
+.ids{color:var(--soft);margin-top:6px;font-variant-numeric:tabular-nums}
+.restarts{margin-top:32px}
+.restarts li{margin-top:6px}
+.needs .count{color:var(--ink)}
+.links{display:flex;flex-wrap:wrap;gap:6px 24px;margin-top:10px}
+a{color:#5B2A86;font-weight:600;text-underline-offset:3px}
+a:focus-visible{outline:3px solid var(--plum);outline-offset:3px}
+.did{display:grid;grid-template-columns:3fr 2fr;gap:32px 64px}
+.bars li{display:grid;grid-template-columns:13em 1fr 2.5em;align-items:center;gap:16px;padding:8px 0}
+.bars .bar{height:14px;border-radius:7px;background:var(--plum)}
+.bars b{font-size:22px;text-align:right;font-variant-numeric:tabular-nums}
+.facts li{padding:10px 0;border-top:1.5px solid var(--line);overflow-wrap:anywhere}
+.facts li:first-child{border-top:0;padding-top:4px}
+.notes{background:#FFF0D2;border:2px dashed #A86A00;border-radius:14px;padding:32px 36px;break-inside:avoid}
+.notes h2{font-size:30px}
+.notes h3{font-size:19px;margin-top:20px}
+.notes li{margin-top:6px;padding-left:18px;border-left:4px solid var(--amber)}
+footer{padding:24px 64px 48px;color:var(--soft);font-size:17px}
+footer p{border-top:2px solid var(--line);padding-top:20px}
+@media (max-width:760px){
+body{font-size:17px}
+header{padding:28px 20px 24px}
+h1{font-size:50px;margin-top:28px}
+.date{font-size:19px}
+.verdict{font-size:24px;padding-left:14px}
+.dawn{height:48px}
+main{padding:8px 20px 16px}
+section,.notes{margin-top:48px}
+.numbers{grid-template-columns:1fr 1fr;gap:32px 0;margin-top:0}
+.numbers div:nth-child(odd){border-left:0;padding-left:0}
+.numbers .big{font-size:58px}
+.numbers .big small{font-size:24px}
+h2{font-size:30px}
+.wrong h2{font-size:40px}
+.strip{padding:20px 16px}
+.reasons>li{grid-template-columns:56px 1fr;gap:4px 14px}
+.reasons .count{font-size:38px}
+.reasons .minor .count{font-size:26px}
+.reasons .text{font-size:19px}
+.reasons .minor .text{font-size:17px}
+.did{grid-template-columns:1fr}
+.bars li{grid-template-columns:9.5em 1fr 2em;gap:10px}
+.notes{padding:24px 20px}
+footer{padding:16px 20px 32px}
+}
+@media print{
+@page{margin:10mm}
+body{font-size:12pt;background:var(--paper)}
+.sheet{max-width:none}
+header{padding:28px 36px}
+main,footer{padding-left:36px;padding-right:36px}
+h1{font-size:52px;margin-top:20px}
+.verdict{font-size:24px;margin-top:20px}
+section,.notes{margin-top:36px}
+.numbers{grid-template-columns:repeat(4,1fr);margin-top:0}
+.numbers div,.numbers div:nth-child(odd){padding:0 8px 0 14px;border-left:2px solid var(--line)}
+.numbers div:first-child{padding-left:0;border-left:0}
+.numbers .big{font-size:48px}
+.numbers .big small{font-size:18px}
+.numbers dt{font-size:11pt}
+.numbers .sub{font-size:10pt}
+.legend{font-size:10pt}
+.night{break-inside:avoid}
+.scroll{overflow:visible}
+.scroll svg{min-width:0}
+h2,h3{break-after:avoid}
+}
+</style>
+</head>
+<body>
+<div class="sheet">
+<header><p class="brand"><span>Night Watch</span><span>Times in Asia/Kolkata</span></p>
+<h1>Morning report</h1>
+<p class="date">Night of 21 to 22 December 2026</p>
+<p class="verdict">56 limits applied, 0 failed. 4 real rushes let through. No crashes.</p></header>
+<div class="dawn"></div>
+<main>
+<dl class="numbers"><div><dt>Incidents</dt><dd class="big">63</dd><dd class="sub">59 attacks, 4 real rushes</dd></div><div><dt>Limits applied</dt><dd class="big">56</dd><dd class="sub">0 failed</dd></div><div><dt>Real rushes let through</dt><dd class="big">4</dd><dd class="sub">of 4 seen</dd></div><div><dt>Fixes finished</dt><dd class="big bad">0 <small>of 4 tried</small></dd><dd class="sub">7 more skipped</dd></div></dl>
+<section class="night"><h2>The night, hour by hour</h2>
+<p class="lead">First to last incident: 04:55 to 11:17, Asia/Kolkata time.</p>
+<div class="strip"><div class="scroll" role="region" aria-label="Timeline, scrolls sideways on a small screen" tabindex="0"><svg viewBox="0 0 1120 236" role="img" aria-label="Timeline of 63 incidents from 04:55 to 11:17, Asia/Kolkata time: bot floods 16, scanners 23, password guessing 20, real rushes 4."><line class="tick" x1="210" x2="210" y1="14" y2="198"/><text class="hour" x="210" y="224">04:00</text><line class="tick" x1="320" x2="320" y1="14" y2="198"/><text class="hour" x="320" y="224">05:00</text><line class="tick" x1="430" x2="430" y1="14" y2="198"/><text class="hour" x="430" y="224">06:00</text><line class="tick" x1="540" x2="540" y1="14" y2="198"/><text class="hour" x="540" y="224">07:00</text><line class="tick" x1="650" x2="650" y1="14" y2="198"/><text class="hour" x="650" y="224">08:00</text><line class="tick" x1="760" x2="760" y1="14" y2="198"/><text class="hour" x="760" y="224">09:00</text><line class="tick" x1="870" x2="870" y1="14" y2="198"/><text class="hour" x="870" y="224">10:00</text><line class="tick" x1="980" x2="980" y1="14" y2="198"/><text class="hour" x="980" y="224">11:00</text><line class="tick" x1="1090" x2="1090" y1="14" y2="198"/><text class="hour" x="1090" y="224">12:00</text><text class="row" x="0" y="43">Bot flood</text><line class="track" x1="210" x2="1090" y1="37" y2="37"/><g class="mark flood" transform="translate(310.8 37)"><title>#1 at 04:55, Bot flood</title><circle r="8"/></g><g class="mark flood" transform="translate(327.3 37)"><title>#3 at 05:04, Bot flood</title><circle r="8"/></g><g class="mark flood" transform="translate(400.7 37)"><title>#9 at 05:44, Bot flood</title><circle r="8"/></g><g class="mark flood" transform="translate(409.8 37)"><title>#10 at 05:49, Bot flood</title><circle r="8"/></g><g class="mark flood" transform="translate(437.3 37)"><title>#13 at 06:04, Bot flood</title><circle r="8"/></g><g class="mark flood" transform="translate(494.2 37)"><title>#20 at 06:35, Bot flood</title><circle r="8"/></g><g class="mark flood" transform="translate(624.3 37)"><title>#31 at 07:46, Bot flood</title><circle r="8"/></g><g class="mark flood" transform="translate(657.3 37)"><title>#34 at 08:04, Bot flood</title><circle r="8"/></g><g class="mark flood" transform="translate(662.8 37)"><title>#35 at 08:07, Bot flood</title><circle r="8"/></g><g class="mark flood" transform="translate(789.3 37)"><title>#43 at 09:16, Bot flood</title><circle r="8"/></g><g class="mark flood" transform="translate(793 37)"><title>#44 at 09:18, Bot flood</title><circle r="8"/></g><g class="mark flood" transform="translate(860.8 37)"><title>#47 at 09:55, Bot flood</title><circle r="8"/></g><g class="mark flood" transform="translate(928.7 37)"><title>#55 at 10:32, Bot flood</title><circle r="8"/></g><g class="mark flood" transform="translate(965.3 37)"><title>#58 at 10:52, Bot flood</title><circle r="8"/></g><g class="mark flood" transform="translate(989.2 37)"><title>#61 at 11:05, Bot flood</title><circle r="8"/></g><g class="mark flood" transform="translate(1002 37)"><title>#62 at 11:12, Bot flood</title><circle r="8"/></g><text class="row" x="0" y="89">Scanner</text><line class="track" x1="210" x2="1090" y1="83" y2="83"/><g class="mark scan" transform="translate(316.3 83)"><title>#2 at 04:58, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(345.7 83)"><title>#4 at 05:14, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(398.8 83)"><title>#8 at 05:43, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(448.3 83)"><title>#14 at 06:10, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(459.3 83)"><title>#15 at 06:16, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(485 83)"><title>#19 at 06:30, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(510.7 83)"><title>#22 at 06:44, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(525.3 83)"><title>#23 at 06:52, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(532.7 83)"><title>#24 at 06:56, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(571.2 83)"><title>#26 at 07:17, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(617 83)"><title>#30 at 07:42, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan watched" transform="translate(642.7 83)"><title>#32 at 07:56, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(644.5 83)"><title>#33 at 07:57, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(684.8 83)"><title>#36 at 08:19, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(697.7 83)"><title>#37 at 08:26, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(701.3 83)"><title>#38 at 08:28, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(778.3 83)"><title>#42 at 09:10, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(870 83)"><title>#49 at 10:00, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(877.3 83)"><title>#50 at 10:04, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(908.5 83)"><title>#52 at 10:21, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(917.7 83)"><title>#53 at 10:26, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan watched" transform="translate(923.2 83)"><title>#54 at 10:29, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><g class="mark scan" transform="translate(1011.2 83)"><title>#63 at 11:17, Scanner</title><path d="M0-10 10 0 0 10-10 0Z"/></g><text class="row" x="0" y="135">Password guessing</text><line class="track" x1="210" x2="1090" y1="129" y2="129"/><g class="mark password" transform="translate(351.2 129)"><title>#5 at 05:17, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(358.5 129)"><title>#6 at 05:21, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(373.2 129)"><title>#7 at 05:29, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(420.8 129)"><title>#11 at 05:55, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(430 129)"><title>#12 at 06:00, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(470.3 129)"><title>#16 at 06:22, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(475.8 129)"><title>#17 at 06:25, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(483.2 129)"><title>#18 at 06:29, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(562 129)"><title>#25 at 07:12, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(587.7 129)"><title>#27 at 07:26, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(725.2 129)"><title>#39 at 08:41, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(736.2 129)"><title>#40 at 08:47, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(756.3 129)"><title>#41 at 08:58, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(816.8 129)"><title>#45 at 09:31, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(846.2 129)"><title>#46 at 09:47, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(903 129)"><title>#51 at 10:18, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(950.7 129)"><title>#56 at 10:44, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(959.8 129)"><title>#57 at 10:49, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(974.5 129)"><title>#59 at 10:57, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><g class="mark password" transform="translate(983.7 129)"><title>#60 at 11:02, Password guessing</title><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g><text class="row" x="0" y="181">Real rush</text><line class="track" x1="210" x2="1090" y1="175" y2="175"/><g class="mark rush watched" transform="translate(505.2 175)"><title>#21 at 06:41, Real rush</title><rect x="-12" y="-7" width="24" height="14" rx="7"/></g><g class="mark rush watched" transform="translate(593.2 175)"><title>#28 at 07:29, Real rush</title><rect x="-12" y="-7" width="24" height="14" rx="7"/></g><g class="mark rush watched" transform="translate(604.2 175)"><title>#29 at 07:35, Real rush</title><rect x="-12" y="-7" width="24" height="14" rx="7"/></g><g class="mark rush watched" transform="translate(866.3 175)"><title>#48 at 09:58, Real rush</title><rect x="-12" y="-7" width="24" height="14" rx="7"/></g></svg></div>
+<ul class="legend"><li><svg viewBox="-14 -14 28 28" aria-hidden="true"><g class="mark flood"><circle r="8"/></g></svg>Bot flood: 16</li><li><svg viewBox="-14 -14 28 28" aria-hidden="true"><g class="mark scan"><path d="M0-10 10 0 0 10-10 0Z"/></g></svg>Scanner: 23</li><li><svg viewBox="-14 -14 28 28" aria-hidden="true"><g class="mark password"><rect x="-7.5" y="-7.5" width="15" height="15" rx="2"/></g></svg>Password guessing: 20</li><li><svg viewBox="-14 -14 28 28" aria-hidden="true"><g class="mark rush watched"><rect x="-12" y="-7" width="24" height="14" rx="7"/></g></svg>Real rush: 4</li><li><svg viewBox="-14 -14 28 28" aria-hidden="true"><g class="mark plain"><circle r="8"/></g></svg>Filled: the agents acted</li><li><svg viewBox="-14 -14 28 28" aria-hidden="true"><g class="mark plain watched"><circle r="8"/></g></svg>Outline: watched, no action</li></ul></div></section>
+<section class="wrong"><h2>What went wrong</h2><p class="lead">What the agents could see in their own records. The night was not checked against a list of planned traffic. A person added 1 correction after the run: see the box near the end.</p><ul class="reasons"><li class="major"><span class="count bad">3</span><div><p class="text">Tirion&#39;s fix for these incidents didn&#39;t make it (failed): the SonarQube quality gate failed: SonarQube quality gate: FAILURE.</p><p class="ids">Incidents #7, #11, #16</p></div></li><li class="major"><span class="count bad">1</span><div><p class="text">Tirion&#39;s fix for incident #17 didn&#39;t make it (failed): Tirion&#39;s run failed (incomplete: recovery_exhausted: incomplete).</p><p class="ids">Incident #17</p></div></li><li class="major"><span class="count bad">7</span><div><p class="text">Tirion&#39;s fix for these incidents didn&#39;t make it (skipped): the nightly cap of 4 Tirion runs is reached.</p><p class="ids">Incidents #40, #41, #46, #51, #57, #59, #60</p></div></li><li class="minor"><span class="count">14</span><div><p class="text">agent answers came from the rule-based fallback instead of the model: per-incident model call cap of 8 reached.</p></div></li><li class="minor"><span class="count">17</span><div><p class="text">model verdicts were less sure than the measured numbers of a clear-cut attack, so the rule-based confidence was used as the floor.</p></div></li></ul></section>
+<section class="needs"><h2>Needs you</h2><ul class="reasons"><li><span class="count">11</span><div><h3>Weak spots still open</h3><p>Tirion couldn&#39;t finish the fix for these incidents; the weak spot is still open.</p><p class="ids">Incidents #7, #11, #16, #17, #40, #41, #46, #51, #57, #59, #60</p><ul class="links"><li><a href="https://github.com/Gowshik-S/night-watch/pull/1">Pull request 1</a> for #7</li><li><a href="https://github.com/Gowshik-S/night-watch/pull/2">Pull request 2</a> for #11</li><li><a href="https://github.com/Gowshik-S/night-watch/pull/3">Pull request 3</a> for #16</li></ul></div></li></ul></section>
+<section><h2>What the agents did</h2><div class="did"><div><h3>Last decision for each incident</h3><ul class="bars"><li><span>Slowed down</span><span class="bar" style="width:100%"></span><b>29</b></li><li><span>Sent to the trap</span><span class="bar" style="width:69%"></span><b>20</b></li><li><span>Asked for a fix</span><span class="bar" style="width:28%"></span><b>8</b></li><li><span>Only watched</span><span class="bar" style="width:21%"></span><b>6</b></li></ul></div><div><h3>Behind the scenes</h3><ul class="facts"><li>The trap held 20 visitors and logged 227 tries, such as /src/.env, /core/.env, /core/app/.env.</li><li>396 model calls.</li><li>14 answers came from fixed rules, not a model.</li><li>4 Tirion runs to write fixes.</li></ul></div></div></section>
+<aside class="notes" aria-labelledby="notes-title"><h2 id="notes-title">Added by a person after the run</h2><p>The agents did not write or check this box.</p><h3>What was watched</h3><p>Untouched window: 04:49 to 10:49 IST (57 of the 63 incidents). The totals cover the full run, about 6 h 45 min.</p><h3>Drills</h3><p>59 of the 63 incidents were our own planned drills on a public test server.</p><h3>Corrections</h3><ul><li>The report says the SonarQube quality gate failed for incidents 7, 11 and 16. In fact CI failed before the SonarQube scan ran, so the gate never gave a result.</li></ul></aside>
+</main>
+<footer><p>Made from summary.json, generated 2026-12-22 11:34 Asia/Kolkata. Addresses are masked.</p></footer>
+</div>
+</body>
+</html>

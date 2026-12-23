@@ -9,6 +9,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/main.js",
     "report": "node dist/report/cli.js",
+    "report-page": "node dist/report/page-cli.js",
     "graph-login": "node dist/report/graph-login.js",
     "night-log": "node dist/night-shift/cli.js"
   },

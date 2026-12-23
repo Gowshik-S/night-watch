@@ -29,6 +29,7 @@
     "server-night": "bash scripts/server-night.sh",
     "dashboard": "npm run build --workspace @night-watch/shared --workspace @night-watch/dashboard && npm run start --workspace @night-watch/dashboard",
     "report": "npm run build --workspace @night-watch/shared --workspace @night-watch/agents && npm run report --workspace @night-watch/agents --",
+    "report-page": "npm run build --workspace @night-watch/shared --workspace @night-watch/agents && npm run report-page --workspace @night-watch/agents --",
     "graph-login": "npm run build --workspace @night-watch/shared --workspace @night-watch/agents && npm run graph-login --workspace @night-watch/agents --",
     "night-log": "npm run build --workspace @night-watch/shared --workspace @night-watch/agents && npm run night-log --workspace @night-watch/agents --"
   },
