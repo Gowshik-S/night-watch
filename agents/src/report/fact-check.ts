@@ -103,7 +103,7 @@ const FUZZY =
   /(%|\b(?:percent|per cent|percentage|dozens|hundreds|thousands|millions|half|all|none|every|everything|everyone|most|many|several|countless|tons|lots)\b)/gi;
 /** Ways of saying nothing went wrong. */
 const DENIAL =
-  /\b(?:nothing (?:\w+ )?(?:went|has gone|goes|is|was) wrong|nothing wrong|no (?:mistakes?|errors?|problems?|issues?|slip-?ups?)|zero (?:mistakes?|errors?|problems?)|without (?:a |any )?(?:mistakes?|errors?|problems?|hitches?)|flawless(?:ly)?|perfect(?:ly)?|not a single (?:mistake|error|problem))\b/i;
+  /\b(?:nothing (?:\w+ )?(?:went|has gone|goes|is|was|looked) wrong|nothing wrong|no (?:mistakes?|errors?|problems?|issues?|slip-?ups?)|zero (?:mistakes?|errors?|problems?)|without (?:a |any )?(?:mistakes?|errors?|problems?|hitches?)|flawless(?:ly)?|perfect(?:ly)?|not a single (?:mistake|error|problem))\b/i;
 
 /** How a mistake without an incident id must be named in "What went wrong". */
 export const KIND_WORDS: Readonly<Record<MistakeKind, RegExp>> = {
