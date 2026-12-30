@@ -113,6 +113,30 @@ describe("generateMorningReport", () => {
     expect(result.markdown).toContain("A quiet night: nothing looked wrong and nothing needs you.");
     expect(result.markdown).toContain("No incidents.");
   });
+
+  it.each([
+    ["w-ghost", "I missed 1 attack wave"],
+    ["bot-flood", "I missed 4 attack waves"],
+    ["not json", "I found 1 problem"],
+  ])("flags mistakes in the headline without any incidents (%s)", async (match, expected) => {
+    const { db } = testDb();
+    const truthDir = tempDir();
+    const truth = fixtureTruth()
+      .split("\n")
+      .filter((line) => line.includes(match))
+      .join("\n");
+    writeFileSync(join(truthDir, TRUTH_FILE), truth);
+    const result = await generateMorningReport({
+      db,
+      nightId: FIXTURE_NIGHT,
+      rules: FIXTURE_RULES,
+      runsDir: tempDir(),
+      truthDir,
+      maxModelCalls: 0,
+      now: () => NOW,
+    });
+    expect(result.markdown).toContain(`**No incidents were raised, but ${expected}.**`);
+  });
 });
 
 const config = (overrides: Partial<ReportConfig> = {}): ReportConfig => ({

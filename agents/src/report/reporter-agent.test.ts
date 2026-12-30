@@ -118,6 +118,7 @@ describe("tricks the fact check catches", () => {
       "A flawless night.",
       "No mistakes tonight.",
       "Nothing really went wrong.",
+      "A quiet night: nothing looked wrong and nothing needs you.",
     ])
       expect(checkReportText(withWrong(fullWrong, denial), summary).join()).toMatch(
         /but the summary has 3/,

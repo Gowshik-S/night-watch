@@ -35,8 +35,14 @@ function plural(n: number, one: string, many: string): string {
 /** The deterministic one-line summary. */
 export function templateHeadline(s: NightSummary): string {
   const f = s.headline_facts;
-  if (s.totals.incidents === 0 && f.needs_you === 0)
+  if (s.totals.incidents === 0 && f.needs_you === 0) {
+    const missed = s.mistakes.items.filter((item) => item.kind === "missed_wave").length;
+    if (missed > 0)
+      return `No incidents were raised, but I missed ${plural(missed, "attack wave", "attack waves")}.`;
+    if (f.mistakes > 0)
+      return `No incidents were raised, but I found ${plural(f.mistakes, "problem", "problems")}.`;
     return "A quiet night: nothing looked wrong and nothing needs you.";
+  }
   const parts = [
     plural(f.attacks_stopped, "attack stopped", "attacks stopped"),
     plural(f.rushes_let_through, "real rush let through", "real rushes let through"),
